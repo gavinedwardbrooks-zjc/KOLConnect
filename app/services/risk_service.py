@@ -54,6 +54,50 @@ class RiskService:
         return bool(text and text != "未抓取到")
 
     @classmethod
+    def _date_values(cls, value: object) -> list[date]:
+        if isinstance(value, (list, tuple)):
+            raw_items = list(value)
+        else:
+            text = cls._text(value)
+            if not text:
+                raw_items = []
+            elif text.startswith("["):
+                try:
+                    parsed = json.loads(text)
+                except (TypeError, json.JSONDecodeError):
+                    parsed = [text]
+                raw_items = parsed if isinstance(parsed, list) else [text]
+            else:
+                raw_items = [text]
+        dates: list[date] = []
+        for item in raw_items:
+            parsed_date = cls._date(item)
+            if parsed_date is not None and parsed_date not in dates:
+                dates.append(parsed_date)
+        return dates
+
+    @classmethod
+    def _publish_dates(cls, relation: dict[str, Any]) -> list[date]:
+        dates = cls._date_values(relation.get("planned_publish_dates"))
+        publish_date = cls._date(relation.get("publish_date"))
+        if publish_date is not None and publish_date not in dates:
+            dates.append(publish_date)
+        return dates
+
+    @classmethod
+    def _is_past_publish_date(cls, relation: dict[str, Any], today: date) -> bool:
+        return any(value < today for value in cls._publish_dates(relation))
+
+    @classmethod
+    def _include_missing_publish_link(cls, relation: dict[str, Any], today: date) -> bool:
+        if not cls._links_empty(relation.get("publish_links")):
+            return False
+        stage = cls._text(relation.get("stage"))
+        if stage == "completed":
+            return True
+        return stage == "executing" and cls._is_past_publish_date(relation, today)
+
+    @classmethod
     def _missing_publish_links(
         cls,
         source: dict[str, list[dict[str, Any]]],
@@ -76,12 +120,10 @@ class RiskService:
             relation_campaign_id = cls._text(relation.get("campaign_id"))
             if campaign_id and relation_campaign_id != campaign_id:
                 continue
-            if cls._text(relation.get("stage")) != "completed":
-                continue
-            if not cls._links_empty(relation.get("publish_links")):
+            if not cls._include_missing_publish_link(relation, today):
                 continue
             publish_date = cls._text(relation.get("publish_date"))
-            parsed_date = cls._date(publish_date)
+            overdue = cls._is_past_publish_date(relation, today)
             campaign = campaigns.get(relation_campaign_id, {})
             creator_id = cls._text(relation.get("creator_id"))
             creator = creators.get(creator_id, {})
@@ -90,10 +132,11 @@ class RiskService:
                 "campaign_name": cls._text(campaign.get("name")),
                 "creator_id": creator_id,
                 "creator_name": cls._text(creator.get("name")),
-                "stage": "completed",
+                "stage": cls._text(relation.get("stage")),
                 "publish_links": "",
                 "publish_date": publish_date,
-                "risk_level": "high" if parsed_date is not None and parsed_date < today else "low",
+                "risk_level": "high" if overdue else "low",
+                "overdue": "true" if overdue else "false",
             })
         records.sort(
             key=lambda row: (

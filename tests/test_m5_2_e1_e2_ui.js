@@ -18,10 +18,13 @@ for (const key of [
   "campaignDetailTableStage",
   "campaignDetailTablePublishDate",
   "campaignDetailTablePublishLink",
-  "campaignDetailTableRisk",
+  "campaignDetailTablePublishNote",
 ]) {
   assert.match(html, new RegExp(`<th data-i18n="${key}">`));
 }
+assert.doesNotMatch(html, /data-i18n="campaignDetailTableRisk"/);
+assert.match(html, /待补发布链接/);
+assert.doesNotMatch(html, /发布风险/);
 assert.match(dashboard, /KOLConnectAPI\.get\("\/api\/risks"/);
 assert.match(dashboard, /renderRiskSummary/);
 assert.match(campaign, /missing-publish-links/);

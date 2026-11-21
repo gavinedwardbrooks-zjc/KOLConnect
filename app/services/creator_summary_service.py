@@ -70,6 +70,8 @@ class CreatorSummaryService:
             "language": str(creator.get("language") or ""),
             "content_category": str(creator.get("content_category") or ""),
             "bio": str(creator.get("bio") or ""),
+            "email": str(creator.get("email") or ""),
+            "quote": self._stored_value(creator.get("quote")),
             "insight_level": insight_level,
         }
         campaign_creator_count = max(0, int(source_data.get("campaign_creator_count") or 0))

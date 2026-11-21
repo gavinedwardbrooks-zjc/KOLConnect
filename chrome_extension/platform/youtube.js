@@ -2,6 +2,7 @@ import {
   CONTENT_DETAIL_CONCURRENCY,
   CONTENT_DETAIL_DELAY_MS,
   finalizeContentAnalysis,
+  inferSourceOrderNewestFirst,
   mapWithConcurrency,
   parsePublishedText
 } from "../core/content_analysis.js";
@@ -1019,7 +1020,7 @@ export async function collectRecentContent(tabId, options = {}) {
     range: options.range,
     now: options.now,
     excludePinned: options.excludePinned !== false,
-    sourceOrderNewestFirst: false,
+    sourceOrderNewestFirst: inferSourceOrderNewestFirst(enriched.videos),
     sourceExhausted: false,
     sourceLimitReached: discovered.length >= 30,
     contentType: target.contentType

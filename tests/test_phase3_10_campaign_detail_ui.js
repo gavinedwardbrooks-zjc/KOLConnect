@@ -172,6 +172,7 @@ async function run() {
   };
   let campaignFailure = null;
   let missingPublishFailure = false;
+  let missingPublishRecords = [];
   let fxRates = [{ currency_code: "USD", rate_per_usd: 1 }, { currency_code: "BRL", rate_per_usd: 5 }];
   let relations = [{
     id: "relation_one",
@@ -236,7 +237,7 @@ async function run() {
       if (url === "/api/publication-capture/security/session") return { csrf_token: "fixture-csrf" };
       if (url === "/api/campaigns/campaign_one/missing-publish-links") {
         if (missingPublishFailure) throw new Error("optional publishing data unavailable");
-        return { missing_publish_links: [] };
+        return { missing_publish_links: clone(missingPublishRecords) };
       }
       if (url === "/api/campaigns/campaign_one/brief") return { brief: { title: "Launch brief", must_include: "Brand" } };
       if (url === "/api/campaign-creators/relation_one/submissions") return {
@@ -338,7 +339,7 @@ async function run() {
   const notices = [];
   const navigations = [];
   const translations = {
-    campaignDetailCreatorCount: "{count} 位达人", campaignDetailMissingPublishUnavailable: "缺失发布信息暂不可用，请稍后重试。",
+    campaignDetailCreatorCount: "{count} 位达人", campaignDetailRecordCount: "{count} 条", campaignDetailMissingPublishUnavailable: "待补发布链接暂不可用，请稍后重试。", campaignDetailMissingPublishOverdue: "已过发布日期，仍缺链接", campaignDetailMissingPublishPending: "仍缺发布链接", campaignDetailStageCompleted: "已完成",
     campaignDetailNoMissingPublish: "暂无缺失发布信息。", campaignDetailStageExecuting: "执行中", campaignDetailStageQuoted: "已报价",
     campaignDetailSelectCreator: "请选择达人", campaignDetailLoadingCreators: "正在加载达人...", campaignDetailAddCreator: "添加达人",
     campaignDetailSaveRelation: "保存合作记录", campaignSaving: "正在保存...", campaignDetailCreatorRequired: "请选择要加入 Campaign 的达人。",
@@ -436,10 +437,42 @@ async function run() {
   await registeredPage.load({ campaignId: "campaign_one" });
   assert.equal(elements.get("campaign-detail-error").hidden, true);
   assert.equal(elements.get("campaign-detail-content").hidden, false);
-  assert.equal(elements.get("campaign-missing-publish-empty").textContent, "缺失发布信息暂不可用，请稍后重试。");
+  assert.equal(elements.get("campaign-missing-publish-empty").textContent, "待补发布链接暂不可用，请稍后重试。");
+  assert.equal(elements.get("campaign-detail-panel-overview-risks").hidden, false);
   missingPublishFailure = false;
   await registeredPage.load({ campaignId: "campaign_one" });
-  assert.equal(elements.get("campaign-missing-publish-empty").textContent, "暂无缺失发布信息。");
+  assert.equal(elements.get("campaign-detail-panel-overview-risks").hidden, true);
+  assert.equal(elements.get("campaign-missing-publish-table-wrap").hidden, true);
+
+  missingPublishRecords = [
+    {
+      campaign_name: "Brazil Launch", creator_name: "Ana", stage: "executing",
+      publish_date: "2026-08-20", publish_links: "", overdue: "true", risk_level: "high",
+    },
+    {
+      campaign_name: "Brazil Launch", creator_name: "Bella", stage: "completed",
+      publish_date: "2026-09-01", publish_links: "", overdue: "false", risk_level: "low",
+    },
+  ];
+  await registeredPage.load({ campaignId: "campaign_one" });
+  assert.equal(elements.get("campaign-detail-panel-overview-risks").hidden, false);
+  assert.equal(elements.get("campaign-missing-publish-table-wrap").hidden, false);
+  assert.equal(elements.get("campaign-missing-publish-empty").hidden, true);
+  assert.equal(elements.get("campaign-missing-publish-count").textContent, "2 条");
+  const overdueRow = elements.get("campaign-missing-publish-body").children[0];
+  const pendingRow = elements.get("campaign-missing-publish-body").children[1];
+  assert.equal(overdueRow.children[1].textContent, "Ana");
+  assert.equal(overdueRow.children[2].textContent, "执行中");
+  assert.equal(overdueRow.children[5].textContent, "已过发布日期，仍缺链接");
+  assert.equal(pendingRow.children[1].textContent, "Bella");
+  assert.equal(pendingRow.children[2].textContent, "已完成");
+  assert.equal(pendingRow.children[5].textContent, "仍缺发布链接");
+  const missingPublishText = [
+    overdueRow.children[0].textContent, overdueRow.children[5].textContent,
+    pendingRow.children[0].textContent, pendingRow.children[5].textContent,
+  ].join(" ");
+  assert.doesNotMatch(missingPublishText, /HIGH|LOW|Risk/i);
+  missingPublishRecords = [];
 
   const originalRelations = relations;
   relations = [];
@@ -726,6 +759,16 @@ async function run() {
   assert.match(styles, /\.campaign-detail-error\[hidden\]\s*\{\s*display:\s*none/);
   assert.match(spec, /PROJECT_ROOT\s*\/\s*"webapp"/);
   assert.match(html, /<script src="pages\/campaign-detail\.js"><\/script>/);
+  assert.match(html, /待补发布链接/);
+  assert.doesNotMatch(html, /发布风险/);
+  assert.doesNotMatch(html, /data-i18n="campaignDetailTableRisk"/);
+  assert.doesNotMatch(html, />Risk</);
+  assert.match(html, /data-i18n="campaignDetailTableCampaign">项目</);
+  assert.match(html, /data-i18n="campaignDetailTableCreator">达人</);
+  assert.match(html, /data-i18n="campaignDetailTableStage">合作阶段</);
+  assert.match(html, /data-i18n="campaignDetailTablePublishDate">发布日期</);
+  assert.match(html, /data-i18n="campaignDetailTablePublishLink">发布链接</);
+  assert.match(html, /data-i18n="campaignDetailTablePublishNote">说明</);
   assert.match(html, /id="campaign-creator-quote-unit"/);
   assert.match(html, /option value="video"/);
   assert.match(html, /option value="post"/);

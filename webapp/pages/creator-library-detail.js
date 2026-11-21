@@ -159,7 +159,6 @@
     if (!key || key === selectedAccountKey) return;
     selectedAccountKey = key;
     render(detail);
-    renderIntelligence(intelligence);
   }
 
   function renderList(id, items, emptyText) {
@@ -270,37 +269,6 @@
     return t("creatorUnrecorded");
   }
 
-  function followerBandLabel(value) {
-    const labels = {
-      "<10K": "creatorFollowerBandUnder10k",
-      "10K-50K": "creatorFollowerBand10k50k",
-      "50K-100K": "creatorFollowerBand50k100k",
-      "100K-500K": "creatorFollowerBand100k500k",
-      "500K-1M": "creatorFollowerBand500k1m",
-      "1M-5M": "creatorFollowerBand1m5m",
-      "5M+": "creatorFollowerBand5mPlus",
-      "multi_account": "creatorFollowerBandMultiAccount",
-    };
-    return labels[value] ? t(labels[value]) : unrecordedLabel();
-  }
-
-  function engagementBandLabel(value) {
-    return value === "recorded_metrics_available" ? t("creatorEngagementBandRecorded") : unrecordedLabel();
-  }
-
-  function priceBandLabel(value) {
-    return value === "recorded_data_available" ? t("creatorPriceBandRecorded") : unrecordedLabel();
-  }
-
-  function intelligenceConfidenceLabel(value) {
-    return {
-      high: t("creatorAiConfidenceHigh"),
-      medium: t("creatorAiConfidenceMedium"),
-      low: t("creatorAiConfidenceLow"),
-      insufficient: t("creatorDataInsufficient"),
-    }[value] || unrecordedLabel();
-  }
-
   function summaryMetric(measurement) {
     if (!measurement || !hasRecordedValue(measurement.value)) return unrecordedLabel();
     const source = measurement.source === "creator_snapshot" ? t("creatorSummarySourceSnapshot") : t("creatorSummarySourceInsights");
@@ -332,16 +300,8 @@
     [
       "creator-ai-summary-profile",
       "creator-ai-summary-performance",
-      "creator-ai-summary-observations",
       "creator-ai-summary-limitations",
-      "creator-intelligence-audience",
     ].forEach(id => element(id)?.replaceChildren());
-    [
-      "creator-intelligence-follower-band",
-      "creator-intelligence-engagement-band",
-      "creator-intelligence-price-band",
-      "creator-intelligence-confidence",
-    ].forEach(id => setText(id, unrecordedLabel()));
     resetAIDecision();
   }
 
@@ -504,74 +464,65 @@
     }
   }
 
-  function renderIntelligence(intelligence) {
-    if (!intelligence || typeof intelligence !== "object") return;
-    const account = selectedAccount(detail);
-    const accountSignal = (Array.isArray(intelligence.accounts) ? intelligence.accounts : []).find(
-      item => String(item?.account_uid || "") === String(account?.account_uid || ""),
-    );
-    renderDefinitionList(element("creator-intelligence-audience"), [
-      [t("creatorFieldCountry"), hasRecordedValue(intelligence.audience_signals?.country) ? intelligence.audience_signals.country : unrecordedLabel()],
-      [t("creatorFieldLanguage"), hasRecordedValue(intelligence.audience_signals?.language) ? intelligence.audience_signals.language : unrecordedLabel()],
-      [t("creatorFieldPlatform"), (intelligence.audience_signals?.platforms || []).filter(hasRecordedValue).join(" · ") || unrecordedLabel()],
-    ]);
-    setText("creator-intelligence-follower-band", followerBandLabel(accountSignal?.follower_band || intelligence.follower_band));
-    setText("creator-intelligence-engagement-band", engagementBandLabel(intelligence.engagement_band));
-    setText("creator-intelligence-price-band", priceBandLabel(intelligence.price_band));
-    setText("creator-intelligence-confidence", intelligenceConfidenceLabel(intelligence.confidence));
+  function isUsableEmail(value) {
+    const text = String(value || "").trim();
+    return hasRecordedValue(text) && text !== "未抓取到";
+  }
+
+  function formatRecordedQuote(value) {
+    if (!hasRecordedValue(value)) return "";
+    const numeric = Number(String(value).replace(/,/g, ""));
+    return Number.isFinite(numeric) ? formatMetric(numeric) : String(value).trim();
   }
 
   function renderAISummary(data) {
     intelligence = data?.intelligence || null;
     const profile = data?.profile || {};
     const performance = data?.performance || {};
-    const limitations = Array.isArray(data?.limitations) ? data.limitations : [];
-    const observations = Array.isArray(data?.observations) ? data.observations : [];
     const dataStatus = data?.data_status || "insufficient";
     const freshnessStatus = data?.freshness?.status || "unknown";
     const content = element("creator-ai-summary-content");
     if (content) content.hidden = false;
-    const profileEntries = [
+    const basicEntries = [
       [t("creatorFieldName"), profile.name],
       [t("creatorFieldPlatform"), profile.platform],
-      [t("creatorFieldFollowers"), profile.followers],
-      [t("creatorFieldCountry"), profile.country],
+      [t("creatorFieldFollowers"), hasRecordedValue(profile.followers) ? formatMetric(profile.followers) : ""],
       [t("creatorFieldLanguage"), profile.language],
       [t("creatorFieldContentType"), profile.content_category],
+      [t("creatorFieldCountry"), profile.country],
+      [t("creatorFieldProfileUrl"), profile.profile_url],
+      [t("creatorFieldEmail"), isUsableEmail(profile.email) ? String(profile.email).trim() : ""],
+      [t("creatorFieldQuote"), formatRecordedQuote(profile.quote)],
     ];
     const performanceEntries = [
       [t("creatorFieldAverageViews"), performance.average_views],
       [t("creatorFieldMedianViews"), performance.median_views],
       [t("creatorFieldVideoCount"), performance.video_count],
-      [t("creatorFieldScore"), performance.creator_score],
-      [t("creatorFieldStability"), performance.stability],
     ];
     renderDefinitionList(
       element("creator-ai-summary-profile"),
-      profileEntries.filter(([, value]) => hasRecordedValue(value)),
+      basicEntries.filter(([, value]) => hasRecordedValue(value)),
     );
-    renderDefinitionList(
-      element("creator-ai-summary-performance"),
-      performanceEntries
-        .filter(([, measurement]) => measurement && hasRecordedValue(measurement.value))
-        .map(([label, measurement]) => [label, summaryMetric(measurement)]),
-    );
-    const statusLabel = { sufficient: t("creatorDataSufficient"), partial: t("creatorDataPartial"), insufficient: t("creatorDataInsufficient") }[dataStatus] || t("creatorDataInsufficient");
-    setText("creator-ai-summary-data-status", statusLabel);
-    setText("creator-ai-summary-freshness", summaryFreshnessLabel(freshnessStatus));
-    renderList("creator-ai-summary-observations", observations, t("creatorSummaryNoFacts"));
-    const limitationMessages = limitations.map(item => item?.message).filter(Boolean);
-    const pendingMessages = [...limitationMessages];
-    for (const [label] of profileEntries.filter(([, value]) => !hasRecordedValue(value))) {
-      const message = t("creatorPendingField", { field: label });
-      if (!pendingMessages.includes(message)) pendingMessages.push(message);
+    const performanceRows = performanceEntries
+      .filter(([, measurement]) => measurement && hasRecordedValue(measurement.value))
+      .map(([label, measurement]) => [label, summaryMetric(measurement)]);
+    if (performanceRows.length) {
+      performanceRows.push([t("creatorDataUpdated"), summaryFreshnessLabel(freshnessStatus)]);
     }
-    for (const [label] of performanceEntries.filter(([, measurement]) => !(measurement && hasRecordedValue(measurement.value)))) {
+    renderDefinitionList(element("creator-ai-summary-performance"), performanceRows);
+    const pendingFields = [
+      [t("creatorFieldCountry"), profile.country],
+      [t("creatorFieldEmail"), isUsableEmail(profile.email) ? String(profile.email).trim() : ""],
+      [t("creatorFieldProfileUrl"), profile.profile_url],
+      [t("creatorFieldQuote"), formatRecordedQuote(profile.quote)],
+    ];
+    const pendingMessages = [];
+    for (const [label, value] of pendingFields) {
+      if (hasRecordedValue(value)) continue;
       const message = t("creatorPendingField", { field: label });
       if (!pendingMessages.includes(message)) pendingMessages.push(message);
     }
     renderList("creator-ai-summary-limitations", pendingMessages, t("creatorSummaryNoLimits"));
-    renderIntelligence(intelligence);
     if (dataStatus === "insufficient") {
       setText("creator-ai-summary-status", t("creatorSummaryInsufficient"));
     } else if (freshnessStatus === "stale") {

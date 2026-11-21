@@ -718,20 +718,14 @@
           <div class="creator-ai-summary-content" id="creator-ai-summary-content" hidden>
             <div class="creator-ai-summary-grid">
               <section><h3 data-i18n="creatorBasicProfile">基础资料</h3><dl id="creator-ai-summary-profile"></dl></section>
-              <section><h3 data-i18n="creatorPerformanceData">表现数据</h3><dl id="creator-ai-summary-performance"></dl></section>
-              <section><h3 data-i18n="creatorDataStatus">数据状态</h3><p id="creator-ai-summary-data-status">--</p></section>
-              <section><h3 data-i18n="creatorDataUpdated">数据更新时间</h3><p id="creator-ai-summary-freshness">--</p></section>
-            </div>
-            <div class="creator-ai-summary-notes">
-              <section><h3 data-i18n="creatorFactSummary">事实摘要</h3><ul id="creator-ai-summary-observations"></ul></section>
-              <section><h3 data-i18n="creatorDataLimitations">待补资料</h3><ul id="creator-ai-summary-limitations"></ul></section>
-            </div>
-            <div class="creator-ai-summary-grid creator-intelligence-grid">
-              <section><h3 data-i18n="creatorAudienceSignals">受众信号</h3><dl id="creator-intelligence-audience"></dl></section>
-              <section><h3 data-i18n="creatorFollowerBand">粉丝区间</h3><p id="creator-intelligence-follower-band">--</p></section>
-              <section><h3 data-i18n="creatorEngagementBand">互动率区间</h3><p id="creator-intelligence-engagement-band">--</p></section>
-              <section><h3 data-i18n="creatorPriceBand">报价区间</h3><p id="creator-intelligence-price-band">--</p></section>
-              <section><h3 data-i18n="creatorConfidence">可信度</h3><p id="creator-intelligence-confidence">--</p></section>
+              <section>
+                <h3 data-i18n="creatorPerformanceData">表现数据</h3>
+                <dl id="creator-ai-summary-performance"></dl>
+              </section>
+              <section class="creator-ai-summary-pending">
+                <h3 data-i18n="creatorDataLimitations">待补资料</h3>
+                <ul id="creator-ai-summary-limitations"></ul>
+              </section>
             </div>
           </div>
           <div class="creator-ai-decision-panel">
@@ -1554,7 +1548,7 @@
                   <th data-i18n="campaignPlatformLabel">平台</th>
                   <th data-i18n="campaignBudgetLabel">预算</th>
                   <th data-i18n="campaignDateRangeLabel">起止日期</th>
-                  <th data-i18n="campaignOwnerLabel">负责人</th>
+                  <th class="campaign-owner-col" data-i18n="campaignOwnerLabel">负责人</th>
                   <th class="campaign-actions-col" data-i18n="commonActions">操作</th>
                 </tr>
               </thead>
@@ -1650,15 +1644,15 @@
             </div>
           </section>
 
-          <section class="section-card campaign-detail-section" id="campaign-detail-panel-overview-risks" data-campaign-section="publish-risks" data-campaign-tab-panel="overview">
+          <section class="section-card campaign-detail-section" id="campaign-detail-panel-overview-risks" data-campaign-section="publish-risks" data-campaign-tab-panel="overview" hidden>
             <div class="campaign-detail-section-heading">
-              <div><p class="eyebrow" data-i18n="campaignDetailPublishingRisksEyebrow">PUBLISHING RISKS</p><h2 data-i18n="campaignDetailMissingPublish">缺失发布信息</h2></div>
+              <div><p class="eyebrow" data-i18n="campaignDetailPublishingRisksEyebrow">待补发布链接</p><h2 data-i18n="campaignDetailMissingPublish">待补发布链接</h2></div>
               <span class="campaign-list-count" id="campaign-missing-publish-count" data-i18n="campaignDetailInitialRecordCount">0 条</span>
             </div>
-            <div class="campaign-detail-message" id="campaign-missing-publish-empty" data-i18n="campaignDetailNoMissingPublish">暂无缺失发布信息。</div>
+            <div class="campaign-detail-message" id="campaign-missing-publish-empty" hidden></div>
             <div class="review-table-wrap" id="campaign-missing-publish-table-wrap" hidden>
               <table class="review-table campaign-missing-publish-table">
-                <thead><tr><th data-i18n="campaignDetailTableCampaign">Campaign</th><th data-i18n="campaignDetailTableCreator">Creator</th><th data-i18n="campaignDetailTableStage">Stage</th><th data-i18n="campaignDetailTablePublishDate">Publish Date</th><th data-i18n="campaignDetailTablePublishLink">Publish Link</th><th data-i18n="campaignDetailTableRisk">Risk</th></tr></thead>
+                <thead><tr><th data-i18n="campaignDetailTableCampaign">项目</th><th data-i18n="campaignDetailTableCreator">达人</th><th data-i18n="campaignDetailTableStage">合作阶段</th><th data-i18n="campaignDetailTablePublishDate">发布日期</th><th data-i18n="campaignDetailTablePublishLink">发布链接</th><th data-i18n="campaignDetailTablePublishNote">说明</th></tr></thead>
                 <tbody id="campaign-missing-publish-body"></tbody>
               </table>
             </div>

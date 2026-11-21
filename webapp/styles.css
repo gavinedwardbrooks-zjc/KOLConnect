@@ -411,7 +411,7 @@ body {
 .campaign-list-heading {
   justify-content: space-between;
   gap: 16px;
-  padding: 22px 24px 16px;
+  padding: 22px 14px 16px 24px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -429,8 +429,11 @@ body {
 }
 
 .campaign-list-count {
+  margin: 0;
   color: var(--muted);
   font-size: 13px;
+  text-align: right;
+  white-space: nowrap;
 }
 
 .product-list-message,
@@ -3033,6 +3036,8 @@ button {
 .creator-ai-decision-content[hidden] { display: none !important; }
 .creator-ai-summary-grid, .creator-ai-summary-notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .creator-ai-summary-grid section, .creator-ai-summary-notes section { border-top: 1px solid var(--border); padding-top: 12px; }
+.creator-ai-summary-pending { grid-column: 1 / -1; }
+.creator-ai-summary-pending ul { display: grid; gap: 6px; margin: 9px 0 0; padding-left: 18px; color: var(--muted); line-height: 1.45; }
 .creator-ai-summary-grid dl { display: grid; grid-template-columns: minmax(92px, 0.45fr) 1fr; gap: 7px 12px; margin: 9px 0 0; }
 .creator-ai-summary-grid dt { color: var(--muted); }
 .creator-ai-summary-grid dd { margin: 0; overflow-wrap: anywhere; }
@@ -3130,20 +3135,39 @@ button {
 
 .review-table.campaign-table { width: 100%; min-width: 0; table-layout: auto; }
 .campaign-table th:nth-child(3), .campaign-table td:nth-child(3) { width: 4.5rem; }
+.campaign-table th.campaign-owner-col,
+.campaign-table td.campaign-owner-cell,
 .campaign-table th.campaign-actions-col,
 .campaign-table td.campaign-actions-cell {
   position: sticky;
-  right: 0;
   z-index: 1;
-  width: 1%;
-  min-width: 168px;
-  padding-right: 14px;
   white-space: nowrap;
   background: var(--surface);
+}
+
+.campaign-table th.campaign-owner-col,
+.campaign-table th.campaign-actions-col {
+  z-index: 3;
+  background: var(--surface-muted);
+}
+
+.campaign-table th.campaign-actions-col,
+.campaign-table td.campaign-actions-cell {
+  right: 0;
+  width: 13.5rem;
+  min-width: 13.5rem;
+  padding-right: 14px;
+}
+
+.campaign-table th.campaign-owner-col,
+.campaign-table td.campaign-owner-cell {
+  right: 13.5rem;
+  width: 6.5rem;
+  min-width: 6.5rem;
   box-shadow: -10px 0 12px -12px rgba(24, 34, 28, 0.28);
 }
 
-#campaign-list-table-wrap { overflow-x: auto; }
+#campaign-list-table-wrap { overflow-x: auto; overflow-y: hidden; }
 
 .campaign-status-cell,
 .campaign-platform-cell,

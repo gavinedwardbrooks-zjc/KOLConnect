@@ -1,6 +1,7 @@
 import {
   contentItem,
   finalizeContentAnalysis,
+  inferSourceOrderNewestFirst,
 } from "../core/content_analysis.js";
 import {
   applyPublicProfileFields,
@@ -343,14 +344,14 @@ export async function collectRecentContent(tabId, options = {}) {
   const state = await captureState(tabId, profile, fallback);
   if (state.stopped) throw new Error(state.stopped);
   const analysis = finalizeContentAnalysis(state.items, {
-    limit: Math.min(20, Number(options.limit) || 20),
-    maximumCount: 20,
+    limit: Math.min(30, Number(options.limit) || 30),
+    maximumCount: 30,
     range: options.range,
     now: options.now,
     excludePinned: options.excludePinned !== false,
-    sourceOrderNewestFirst: false,
+    sourceOrderNewestFirst: inferSourceOrderNewestFirst(state.items),
     sourceExhausted: false,
-    sourceLimitReached: state.items.length >= 20,
+    sourceLimitReached: state.items.length >= 30,
     contentType: "video",
   });
   const layers = state.items.map((item) => item.capture_layer);

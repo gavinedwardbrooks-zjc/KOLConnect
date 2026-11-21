@@ -71,11 +71,13 @@ class MissingPublishLinksTests(unittest.TestCase):
         self.assertEqual(
             {
                 "campaign_id", "campaign_name", "creator_id", "creator_name",
-                "stage", "publish_links", "publish_date", "risk_level",
+                "stage", "publish_links", "publish_date", "risk_level", "overdue",
             },
             set(records[0]),
         )
         self.assertEqual("Alice", records[0]["creator_name"])
+        self.assertEqual("completed", records[0]["stage"])
+        self.assertEqual("false", records[0]["overdue"])
 
     def test_completed_existing_link_is_excluded(self):
         self.assertEqual(
@@ -84,18 +86,43 @@ class MissingPublishLinksTests(unittest.TestCase):
             .get_missing_publish_links("campaign_1", today=date(2026, 8, 21)),
         )
 
-    def test_executing_empty_link_is_excluded(self):
+    def test_executing_empty_link_without_due_date_is_excluded(self):
         self.assertEqual(
             [],
             self.service([relation("creator_1", stage="executing")])
             .get_missing_publish_links("campaign_1", today=date(2026, 8, 21)),
         )
 
+    def test_executing_future_publish_date_is_excluded(self):
+        self.assertEqual(
+            [],
+            self.service([relation("creator_1", stage="executing", publish_date="2026-08-22")])
+            .get_missing_publish_links("campaign_1", today=date(2026, 8, 21)),
+        )
+
+    def test_executing_past_publish_date_is_included(self):
+        records = self.service([
+            relation("creator_1", stage="executing", publish_date="2026-08-20")
+        ]).get_missing_publish_links("campaign_1", today=date(2026, 8, 21))
+        self.assertEqual(1, len(records))
+        self.assertEqual("executing", records[0]["stage"])
+        self.assertEqual("true", records[0]["overdue"])
+        self.assertEqual("high", records[0]["risk_level"])
+
+    def test_executing_past_planned_date_is_included(self):
+        records = self.service([{
+            **relation("creator_1", stage="executing"),
+            "planned_publish_dates": ["2026-08-10", "2026-09-01"],
+        }]).get_missing_publish_links("campaign_1", today=date(2026, 8, 21))
+        self.assertEqual(1, len(records))
+        self.assertEqual("true", records[0]["overdue"])
+
     def test_expired_publish_date_is_high(self):
         record = self.service([
             relation("creator_1", publish_date="2026-08-20")
         ]).get_missing_publish_links("campaign_1", today=date(2026, 8, 21))[0]
         self.assertEqual("high", record["risk_level"])
+        self.assertEqual("true", record["overdue"])
 
     def test_empty_publish_date_is_low(self):
         record = self.service([relation("creator_1")]).get_missing_publish_links(

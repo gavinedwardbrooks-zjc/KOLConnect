@@ -159,6 +159,28 @@ export function contentItem(raw = {}) {
   };
 }
 
+export function inferSourceOrderNewestFirst(rawItems = []) {
+  const times = [];
+  for (const raw of rawItems) {
+    if (raw?.is_pinned === true) continue;
+    const published = raw?.published_at && typeof raw.published_at === "object"
+      ? raw.published_at.value
+      : raw?.published_at;
+    if (published == null || published === "") continue;
+    const numeric = Number(published);
+    const date = Number.isFinite(numeric)
+      ? new Date(numeric < 10_000_000_000 ? numeric * 1000 : numeric)
+      : new Date(published);
+    if (!Number.isNaN(date.getTime())) times.push(date.getTime());
+  }
+  if (times.length < 2) return false;
+  let inversions = 0;
+  for (let index = 1; index < times.length; index += 1) {
+    if (times[index] > times[index - 1] + 1000) inversions += 1;
+  }
+  return inversions / (times.length - 1) <= 0.25;
+}
+
 function median(values) {
   if (!values.length) return null;
   const sorted = [...values].sort((a, b) => a - b);
@@ -251,7 +273,7 @@ export function finalizeContentAnalysis(rawItems = [], options = {}) {
       return Number.isFinite(value) && value >= cutoff;
     });
   }
-  const contents = eligible.slice(0, requestedCount);
+  const contents = range.type === "last_n_days" ? eligible : eligible.slice(0, requestedCount);
   const summaryValidation = calculateViewSummary(contents);
   const views = contents.map((item) => item.views.value).filter((value) => value != null);
   const validPublished = contents.filter((item) => item.published_at.value).length;

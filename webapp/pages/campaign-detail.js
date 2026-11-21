@@ -194,7 +194,12 @@
     };
     Object.entries(panels).forEach(([name, ids]) => ids.forEach(id => {
       const panel = element(id);
-      if (panel) panel.hidden = name !== activeDetailTab;
+      if (!panel) return;
+      if (id === "campaign-detail-panel-overview-risks") {
+        panel.hidden = name !== activeDetailTab || !shouldShowMissingPublishPanel();
+        return;
+      }
+      panel.hidden = name !== activeDetailTab;
     }));
     Object.keys(panels).forEach(name => {
       const control = element(`campaign-detail-tab-${name}`);
@@ -517,27 +522,44 @@
     await reloadBriefAndSubmissions();
   }
 
+  function shouldShowMissingPublishPanel() {
+    return Boolean(missingPublishError) || missingPublishLinks.length > 0;
+  }
+
+  function isMissingPublishOverdue(record) {
+    const flag = String(record?.overdue || "").trim().toLowerCase();
+    if (flag === "true") return true;
+    if (flag === "false") return false;
+    return String(record?.risk_level || "").toLowerCase() === "high";
+  }
+
   function renderMissingPublishLinks() {
     const body = element("campaign-missing-publish-body");
     const empty = element("campaign-missing-publish-empty");
     const table = element("campaign-missing-publish-table-wrap");
     const count = element("campaign-missing-publish-count");
+    const panel = element("campaign-detail-panel-overview-risks");
     if (!body || !empty || !table || !count) return;
     body.replaceChildren();
+    const visible = shouldShowMissingPublishPanel();
+    if (panel && activeDetailTab === "overview") panel.hidden = !visible;
+    else if (panel && activeDetailTab !== "overview") panel.hidden = true;
     count.textContent = missingPublishError ? "--" : t("campaignDetailRecordCount", { count: missingPublishLinks.length });
-    empty.textContent = missingPublishError
-      ? t("campaignDetailMissingPublishUnavailable")
-      : t("campaignDetailNoMissingPublish");
-    empty.hidden = missingPublishLinks.length !== 0 && !missingPublishError;
+    empty.textContent = missingPublishError ? t("campaignDetailMissingPublishUnavailable") : "";
+    empty.hidden = !missingPublishError;
     table.hidden = missingPublishLinks.length === 0;
     missingPublishLinks.forEach(record => {
       const row = document.createElement("tr");
       row.appendChild(createCell(valueOrDash(record.campaign_name || record.campaign_id)));
       row.appendChild(createCell(valueOrDash(record.creator_name || record.creator_id)));
-      row.appendChild(createCell(valueOrDash(record.stage)));
+      row.appendChild(createCell(stageLabel(record.stage)));
       row.appendChild(createCell(valueOrDash(record.publish_date)));
       row.appendChild(createCell(valueOrDash(record.publish_links)));
-      row.appendChild(createCell(String(record.risk_level || "").toUpperCase() || "--"));
+      row.appendChild(createCell(
+        isMissingPublishOverdue(record)
+          ? t("campaignDetailMissingPublishOverdue")
+          : t("campaignDetailMissingPublishPending")
+      ));
       body.appendChild(row);
     });
   }

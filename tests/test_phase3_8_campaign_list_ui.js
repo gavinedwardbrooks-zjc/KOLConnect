@@ -432,8 +432,10 @@ async function run() {
   assert.doesNotMatch(styles, /\.review-table\.campaign-table \{[^}]*min-width:\s*1450px/);
   assert.doesNotMatch(styles, /\.campaign-table \{[^}]*min-width:\s*1450px/);
   assert.match(styles, /\.review-table\.campaign-table \{ width: 100%; min-width: 0; table-layout: auto; \}/);
-  assert.match(styles, /#campaign-list-table-wrap \{ overflow-x: auto; \}/);
+  assert.match(styles, /#campaign-list-table-wrap \{ overflow-x: auto; overflow-y: hidden; \}/);
   assert.match(styles, /\.campaign-table th\.campaign-actions-col,[\s\S]*?position: sticky;[\s\S]*?right: 0;/);
+  assert.match(styles, /\.campaign-table th\.campaign-owner-col,[\s\S]*?position: sticky;[\s\S]*?right: 13\.5rem;/);
+  assert.match(styles, /\.campaign-list-heading \{[\s\S]*?padding: 22px 14px 16px 24px;/);
   assert.match(styles, /\.campaign-name-cell,[\s\S]*?white-space: normal;[\s\S]*?overflow-wrap: anywhere;/);
   assert.match(styles, /\.campaign-table \.status-pill \{[\s\S]*?min-width: 64px;[\s\S]*?white-space: nowrap;/);
   assert.match(styles, /\.campaign-platform-value \{[\s\S]*?display: inline-flex;[\s\S]*?white-space: nowrap;/);

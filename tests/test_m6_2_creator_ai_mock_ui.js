@@ -73,6 +73,15 @@ async function run() {
   assert.match(html, /本地资料摘要/);
   assert.match(html, /根据本地已有资料自动整理，不连接模型/);
   assert.match(html, /待补资料/);
+  assert.match(html, /id="creator-ai-summary-profile"/);
+  assert.match(html, /id="creator-ai-summary-performance"/);
+  assert.doesNotMatch(html, /事实摘要/);
+  assert.doesNotMatch(html, /受众信号/);
+  assert.doesNotMatch(html, /粉丝区间/);
+  assert.doesNotMatch(html, /互动率区间/);
+  assert.doesNotMatch(html, /id="creator-intelligence-price-band"/);
+  assert.doesNotMatch(html, /id="creator-ai-summary-data-status"/);
+  assert.doesNotMatch(html, /id="creator-intelligence-confidence"/);
 
   const ids = [
     "creator-library-detail-summary", "creator-library-detail-level", "creator-library-data-meta",
@@ -86,8 +95,7 @@ async function run() {
     "creator-edit-modal", "creator-edit-modal-close", "creator-edit-cancel", "creator-edit-form",
     "creator-ai-summary-card", "creator-ai-mock-badge", "creator-ai-summary-disclosure",
     "creator-ai-summary-generate", "creator-ai-summary-status", "creator-ai-summary-content",
-    "creator-ai-summary-profile", "creator-ai-summary-performance", "creator-ai-summary-data-status",
-    "creator-ai-summary-freshness", "creator-ai-summary-observations", "creator-ai-summary-limitations",
+    "creator-ai-summary-profile", "creator-ai-summary-performance", "creator-ai-summary-limitations",
     "creator-ai-decision-generate", "creator-ai-decision-status", "creator-ai-decision-content",
     "creator-ai-decision-recommendation", "creator-ai-decision-confidence", "creator-ai-decision-summary",
     "creator-ai-decision-reasons", "creator-ai-decision-risks", "creator-ai-decision-missing",
@@ -150,7 +158,7 @@ async function run() {
           creatorSummaryPrompt: "正在整理本地资料摘要...", creatorFieldVideoCount: "视频数量", creatorDataPartial: "部分数据可用",
           creatorDataInsufficient: "数据不足", creatorDataSufficient: "数据较完整", creatorSummaryNoFacts: "暂无可展示的事实摘要。",
           creatorSummaryNoLimits: "当前没有待补资料。", creatorUnrecorded: "未记录", creatorPendingField: "{field}未记录。", creatorFieldName: "达人名称", creatorFieldPlatform: "平台", creatorFieldFollowers: "粉丝数",
-          creatorFieldCountry: "国家/地区", creatorFieldLanguage: "语言", creatorFieldContentType: "内容类型", creatorFieldAverageViews: "平均播放",
+          creatorFieldCountry: "国家/地区", creatorFieldLanguage: "语言", creatorFieldContentType: "内容类型", creatorFieldProfileUrl: "主页链接", creatorFieldEmail: "邮箱", creatorFieldQuote: "报价", creatorDataUpdated: "数据更新时间", creatorFieldAverageViews: "平均播放",
           creatorFieldMedianViews: "中位播放", creatorFieldStability: "稳定性", creatorFreshnessRecommended: "建议更新数据", creatorFreshnessUnknown: "数据更新时间未知",
           creatorSummaryTimeUnknown: "时间未知", dashboardUnnamedCreator: "未命名达人", creatorAccountCount: "{count} 个", creatorFollowers: "粉丝 {count}",
           creatorAnalysisTimeUnknown: "分析时间未知", creatorFreshnessFresh: "最新（{days} 天前）", creatorFreshnessUpdate: "建议更新（{days} 天前）", creatorFreshnessStale: "数据过期（{days} 天前）",
@@ -228,7 +236,14 @@ async function run() {
   assert.equal(elements.get("creator-ai-decision-generate").disabled, false);
   assert.equal(elements.get("creator-ai-decision-content").hidden, true);
   assert.match(elements.get("creator-ai-summary-status").textContent, /部分数据/); // 28
-  assert.match(descendantsText(elements.get("creator-ai-summary-performance")), /视频数量 30/); // 32
+  const performanceText = descendantsText(elements.get("creator-ai-summary-performance"));
+  const profileText = descendantsText(elements.get("creator-ai-summary-profile"));
+  assert.match(performanceText, /视频数量 30/); // 32
+  assert.match(performanceText, /数据更新时间/);
+  assert.doesNotMatch(performanceText, /Creator Score|稳定性|达人评分/);
+  assert.match(profileText, /达人名称/);
+  assert.doesNotMatch(profileText, /报价区间/);
+  assert.doesNotMatch(descendantsText(elements.get("creator-ai-summary-limitations")), /视频数量|中位播放|稳定性|Creator Score/);
 
   summaryRequest = deferred();
   const insufficientClick = elements.get("creator-ai-summary-generate").dispatch("click");
@@ -245,7 +260,25 @@ async function run() {
   const pendingText = descendantsText(elements.get("creator-ai-summary-limitations"));
   assert.doesNotMatch(missingVideoText, /视频数量 0(?:\D|$)/); // 33
   assert.doesNotMatch(missingVideoText, /视频数量 --/);
-  assert.match(pendingText, /视频数量/);
+  assert.doesNotMatch(pendingText, /视频数量/);
+  assert.match(pendingText, /邮箱未记录/);
+  assert.match(pendingText, /主页链接未记录/);
+  assert.match(pendingText, /报价未记录/);
+  assert.doesNotMatch(pendingText, /国家\/地区未记录/);
+
+  summaryRequest = deferred();
+  summaryRequest = deferred();
+  const quotedClick = elements.get("creator-ai-summary-generate").dispatch("click");
+  summaryRequest.resolve({ ...partial, profile: { ...partial.profile, email: "one@example.test", profile_url: "https://www.tiktok.com/@one", quote: 1500 } });
+  await quotedClick;
+  const quotedProfile = descendantsText(elements.get("creator-ai-summary-profile"));
+  const quotedPending = descendantsText(elements.get("creator-ai-summary-limitations"));
+  assert.match(quotedProfile, /报价/);
+  assert.match(quotedProfile, /1,500|1500/);
+  assert.doesNotMatch(quotedProfile, /报价区间/);
+  assert.doesNotMatch(quotedPending, /报价未记录/);
+  assert.doesNotMatch(quotedPending, /邮箱未记录/);
+  assert.doesNotMatch(quotedPending, /主页链接未记录/);
 
   summaryRequest = deferred();
   const staleClick = elements.get("creator-ai-summary-generate").dispatch("click");

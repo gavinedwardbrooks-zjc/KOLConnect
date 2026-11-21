@@ -274,7 +274,7 @@
   dataControls.append(dataRangeSelect, pinnedToggle);
   contentSection.append(
     dataControls,
-    create("p", "kol-range-hint", "按所选范围执行有界采集；若平台上限或发布时间不足，按天结果会明确标记覆盖不完整。")
+    create("p", "kol-range-hint", "按所选范围过滤样本。若平台或技术上限导致未抓全，结果会写明实际条数并标记覆盖不完整；平均播放只统计过滤后的有效样本，缺失不会记为 0。TikTok 只整理当前页已观察内容，最多 30 条，不会为凑满条数或天数暴力翻页。")
   );
   const contentStatus = create("div", "kol-content-status", "尚未分析。");
   const coreMetrics = create("div", "kol-metric-grid");
@@ -887,12 +887,25 @@
     item.engagement_rate?.missing_reason
   ].filter(Boolean);
 
-  const contentRangeLabel = (range = state.dataRange) => ({
-    "items:7": "最近7条",
-    "items:30": "最近30条",
-    "days:7": "最近7天",
-    "days:30": "最近30天"
-  })[range] || "最近30条";
+  const contentRangeLabel = (range = state.dataRange, platform = state.profile?.platform) => {
+    const labels = {
+      "items:7": "最近7条",
+      "items:30": platform === "TikTok" ? "最近最多30条" : "最近30条",
+      "days:7": "最近7天",
+      "days:30": "最近30天"
+    };
+    return labels[range] || labels["items:30"];
+  };
+
+  const refreshRangeOptionLabels = () => {
+    const options = dataRangeSelect?.options;
+    const count = Number(options?.length);
+    if (!Number.isFinite(count) || count <= 0) return;
+    for (let index = 0; index < count; index += 1) {
+      const option = options[index];
+      if (option) option.textContent = contentRangeLabel(option.value);
+    }
+  };
 
   const contentRangeRequest = (range = state.dataRange) => {
     const [kind, rawValue] = String(range).split(":");
@@ -905,6 +918,7 @@
   const contentCacheKey = () => `${state.dataRange}|pinned:${state.excludePinned}`;
 
   const updateAnalyzeContentButton = () => {
+    refreshRangeOptionLabels();
     const cached = state.contentAnalysisCache.has(contentCacheKey());
     analyzeContentButton.textContent = `${cached ? "重新采集" : "采集"}${contentRangeLabel()}`;
   };
@@ -941,9 +955,23 @@
     contentSummaryFields.coverage.textContent = `播放 ${view.metrics.validViews}/${total} · 点赞 ${view.metrics.validLikes}/${total}`;
     contentSummaryFields.weighted_engagement_rate.textContent = formatPercent(view.metrics.weightedEngagementRate);
     const coverage = analysis.range_coverage || {};
-    contentSummaryFields.time_coverage.textContent = state.dataRange.startsWith("days:")
-      ? `有效时间 ${analysis.known_publish_time_count ?? view.knownPublishedCount} 条 · 缺失 ${analysis.unknown_publish_time_count ?? view.missingPublishedCount} 条 · ${coverage.complete ? "时间边界已覆盖" : "覆盖不完整"}`
-      : `按条数采集 · 发现 ${analysis.discovered_count || 0} 条 · 返回 ${analysis.returned_count || analysis.contents?.length || 0} 条`;
+    const discoveredCount = analysis.discovered_count || 0;
+    const returnedCount = analysis.returned_count || analysis.contents?.length || 0;
+    if (state.dataRange.startsWith("days:")) {
+      const days = state.dataRange.split(":")[1];
+      const coverageNote = coverage.complete
+        ? "时间边界已覆盖"
+        : `覆盖不完整，已获取 ${returnedCount} 条，尚未确认已覆盖满 ${days} 天`;
+      contentSummaryFields.time_coverage.textContent = `有效时间 ${analysis.known_publish_time_count ?? view.knownPublishedCount} 条 · 缺失 ${analysis.unknown_publish_time_count ?? view.missingPublishedCount} 条 · ${coverageNote}`;
+    } else {
+      const targetCount = Number(String(state.dataRange).split(":")[1]) || 0;
+      const itemNote = coverage.complete
+        ? "已满足所选条数"
+        : coverage.source_limit_reached
+          ? `已达采集上限，实际获取 ${returnedCount} 条，不能视为已抓全 ${targetCount} 条`
+          : `覆盖不完整，实际获取 ${returnedCount} 条，未达到所选 ${targetCount} 条`;
+      contentSummaryFields.time_coverage.textContent = `按条数采集 · 发现 ${discoveredCount} 条 · 返回 ${returnedCount} 条 · ${itemNote}`;
+    }
     contentSummaryFields.capture_status.textContent = analysis.capture_status || "—";
     coreMetricFields.followers.textContent = formatNumber(state.profile?.followers ?? null);
     coreMetricFields.average_views.textContent = formatNumber(view.metrics.averageViews);

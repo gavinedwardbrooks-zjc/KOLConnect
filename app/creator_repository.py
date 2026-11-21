@@ -1542,8 +1542,8 @@ class CreatorRepository:
                 field: creator.get(field)
                 for field in (
                     "creator_id", "name", "platform", "profile_url", "followers",
-                    "country", "language", "content_category", "bio",
-                    "insight_level", "archived_at",
+                    "country", "language", "content_category", "bio", "email",
+                    "quote", "insight_level", "archived_at",
                 )
             },
             "insight": {
