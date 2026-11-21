@@ -32,6 +32,7 @@
   ]);
   const ENDPOINTS = Object.freeze({
     "/api/post/item_list/": "tiktok_item_list",
+    "/api/item/detail/": "tiktok_item_detail",
     "/api/user/detail/": "tiktok_user_detail",
     "/api/comment/list/": "tiktok_comment_list",
   });
@@ -114,11 +115,27 @@
     };
   }
 
-  // Only the item-list contract is consumed. Other observed endpoint families
-  // deliberately carry no user/contact/comment payload into the extension.
+  // item_list remains the profile feed contract. item_detail is normalized
+  // onto the same itemList shape so a single-video page can also reach L1.
+  // Other observed endpoint families still carry no user/contact/comment payload.
+  function itemListPayload(payload, endpointKind) {
+    if (endpointKind === "tiktok_item_list") return payload;
+    if (endpointKind !== "tiktok_item_detail" || !payload || typeof payload !== "object") return null;
+    if (Array.isArray(payload.itemList)) return payload;
+    const item = payload.itemInfo?.itemStruct || payload.itemInfo || payload.aweme_detail
+      || payload.itemStruct || payload.item;
+    if (!item || typeof item !== "object" || Array.isArray(item)) return null;
+    const normalized = { ...item };
+    if (!(typeof normalized.id === "string" && /^\d+$/.test(normalized.id))) {
+      const alt = normalized.aweme_id || normalized.awemeId || normalized.itemId || normalized.item_id;
+      if (typeof alt === "string" && /^\d+$/.test(alt)) normalized.id = alt;
+    }
+    return { itemList: [normalized] };
+  }
+
   function sanitizeCapturePayload(payload, endpointKind) {
-    if (endpointKind !== "tiktok_item_list") return {};
-    if (!payload || typeof payload !== "object" || !Array.isArray(payload.itemList)) return {};
+    const sourcePayload = itemListPayload(payload, endpointKind);
+    if (!sourcePayload || typeof sourcePayload !== "object" || !Array.isArray(sourcePayload.itemList)) return {};
     const scalar = (value, limit = 2000) => (
       typeof value === "string" ? value.slice(0, limit)
         : typeof value === "number" && Number.isFinite(value) ? value : null
@@ -131,9 +148,9 @@
       return result;
     };
     return {
-      cursor: typeof payload.cursor === "string" ? payload.cursor.slice(0, 128) : null,
-      hasMore: typeof payload.hasMore === "boolean" ? payload.hasMore : null,
-      itemList: payload.itemList.slice(0, 100).map((item) => {
+      cursor: typeof sourcePayload.cursor === "string" ? sourcePayload.cursor.slice(0, 128) : null,
+      hasMore: typeof sourcePayload.hasMore === "boolean" ? sourcePayload.hasMore : null,
+      itemList: sourcePayload.itemList.slice(0, 100).map((item) => {
         const result = {};
         if (!item || typeof item !== "object") return result;
         for (const key of ["id", "desc", "createTime"]) {

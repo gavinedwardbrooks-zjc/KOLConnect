@@ -44,7 +44,7 @@
         counters.accepted += 1;
         message = protocol.createCaptureEnvelope(message);
         if (
-          message.endpointKind === "tiktok_item_list"
+          (message.endpointKind === "tiktok_item_list" || message.endpointKind === "tiktok_item_detail")
           && typeof tiktokNetwork?.parseTikTokItemListResponse === "function"
         ) {
           try {

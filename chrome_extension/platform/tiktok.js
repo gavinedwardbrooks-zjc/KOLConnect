@@ -288,7 +288,7 @@ export async function readCaptureDiagnostics(tabId) {
     main: { available: Boolean(main), ...flags(main, "installed protocol_available control_available"),
       ...flags(main?.counters, "fetch_wrapper_current xhr_open_wrapper_current xhr_send_wrapper_current"),
       ...counts(main?.counters, "fetch_interceptions xhr_interceptions target_matches envelopes_emitted envelopes_replayed pending_envelopes generation"),
-      matched_families: counts(main?.counters?.matched_families, "tiktok_item_list tiktok_user_detail tiktok_comment_list"),
+      matched_families: counts(main?.counters?.matched_families, "tiktok_item_list tiktok_item_detail tiktok_user_detail tiktok_comment_list"),
       misses: counts(main?.counters?.misses, "profile_missing old_generation response_unavailable response_rejected redirect_mismatch clone_failed body_too_large decode_failed emit_failed observation_failed xhr_response_type") },
     runtime: { available: Boolean(runtime), ...flags(runtime, "bridge_connected parser_error"),
       bridge: { ...flags(runtime?.bridge, "token_configured"),

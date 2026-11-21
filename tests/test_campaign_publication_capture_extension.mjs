@@ -248,7 +248,7 @@ test("TikTok rendered overlays are not evidence and identity misses remain insuf
   assert.equal(page.metrics.views.value, null);
   globalThis.chrome = { scripting: { executeScript: async ({ world }) => world === "MAIN"
     ? [{ result: page }] : [{ result: { state: "video_identity_missing" } }], } };
-  const result = await collectPublicationFromTab(1, "https://www.tiktok.com/@creator/video/123");
+  const result = await collectPublicationFromTab(1, "https://www.tiktok.com/@creator/video/123", 20);
   assert.equal(result.capture_status, "insufficient");
   assert.equal(result.safe_error_code, "VIDEO_IDENTITY_MISSING");
   delete globalThis.chrome;

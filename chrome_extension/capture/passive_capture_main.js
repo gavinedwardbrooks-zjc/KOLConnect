@@ -48,7 +48,7 @@
     // Document-lifetime counters only: never retain URLs, payloads or tokens.
     const counters = { fetch_interceptions: 0, xhr_interceptions: 0,
       target_matches: 0, envelopes_emitted: 0, envelopes_replayed: 0 };
-    const matchedFamilies = { tiktok_item_list: 0, tiktok_user_detail: 0, tiktok_comment_list: 0 };
+    const matchedFamilies = { tiktok_item_list: 0, tiktok_item_detail: 0, tiktok_user_detail: 0, tiktok_comment_list: 0 };
     const misses = { profile_missing: 0, old_generation: 0, response_unavailable: 0,
       response_rejected: 0, redirect_mismatch: 0, clone_failed: 0,
       body_too_large: 0, decode_failed: 0, emit_failed: 0, observation_failed: 0,

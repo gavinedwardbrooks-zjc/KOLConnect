@@ -141,18 +141,19 @@ export function collectPublicationPage(target, root = globalThis, doc = globalTh
   const inspect = (node, source, confidence = "high") => {
     if (!node || typeof node !== "object") return;
     const stats = node.stats || node.statistics || node.videoDetails || node.engagement || node;
+    const statsV2 = node.statsV2 || {};
     set("views", stats.playCount ?? stats.viewCount ?? stats.view_count ?? stats.videoViewCount
-      ?? stats.video_view_count ?? stats.play_count, source, confidence);
+      ?? stats.video_view_count ?? stats.play_count ?? statsV2.playCount ?? statsV2.play_count, source, confidence);
     set("likes", stats.diggCount ?? stats.likeCount ?? stats.edge_media_preview_like?.count
-      ?? stats.edge_liked_by?.count ?? stats.like_count, source, confidence);
+      ?? stats.edge_liked_by?.count ?? stats.like_count ?? statsV2.diggCount ?? statsV2.digg_count, source, confidence);
     set("comments", stats.commentCount ?? stats.edge_media_to_comment?.count
-      ?? stats.edge_media_to_parent_comment?.count ?? stats.comment_count, source, confidence);
-    set("shares", stats.shareCount ?? stats.share_count, source, confidence);
+      ?? stats.edge_media_to_parent_comment?.count ?? stats.comment_count ?? statsV2.commentCount ?? statsV2.comment_count, source, confidence);
+    set("shares", stats.shareCount ?? stats.share_count ?? statsV2.shareCount ?? statsV2.share_count, source, confidence);
   };
   const identityCandidates = (node) => {
     if (!node || typeof node !== "object") return [];
     return [...new Set([
-      node.id, node.aweme_id, node.shortcode, node.code, node.videoId, node.video_id
+      node.id, node.aweme_id, node.awemeId, node.itemId, node.item_id, node.shortcode, node.code, node.videoId, node.video_id
     ].map((value) => String(value ?? "").trim()).filter(Boolean))];
   };
   const urlMatchesIdentity = (node) => {
@@ -266,13 +267,32 @@ export function collectPublicationPage(target, root = globalThis, doc = globalTh
       }
     }
   } else if (target.platform === "TikTok") {
+    const takeVideoDetail = (blob, source, confidence = "medium") => {
+      if (!blob || typeof blob !== "object") return;
+      const scope = blob.__DEFAULT_SCOPE__ || blob;
+      const detail = scope["webapp.video-detail"] || scope.videoDetail;
+      const item = detail?.itemInfo?.itemStruct || detail?.itemInfo || detail?.itemStruct;
+      if (!item || typeof item !== "object") return;
+      const ids = identityCandidates(item);
+      if (!ids.includes(String(target.video_id)) && !urlMatchesIdentity(item)) return;
+      identityMatchCount += 1;
+      inspectIdentityBoundSubtree(item, source, confidence);
+    };
+    takeVideoDetail(root.__UNIVERSAL_DATA_FOR_REHYDRATION__, "UNIVERSAL_DATA.webapp.video-detail", "medium");
+    takeVideoDetail(root.__DEFAULT_SCOPE__, "DEFAULT_SCOPE.webapp.video-detail", "medium");
     findMatching(root.SIGI_STATE, "SIGI_STATE", "medium");
     findMatching(root.__UNIVERSAL_DATA_FOR_REHYDRATION__, "UNIVERSAL_DATA", "medium");
+    findMatching(root.__DEFAULT_SCOPE__, "DEFAULT_SCOPE", "medium");
     for (const id of ["SIGI_STATE", "__UNIVERSAL_DATA_FOR_REHYDRATION__"]) {
       const text = String(doc?.getElementById?.(id)?.textContent || "");
       if (!text || text.length > 3_000_000 || !text.includes(String(target.video_id))) continue;
-      try { findMatching(JSON.parse(text), id === "SIGI_STATE" ? "SIGI_STATE_SCRIPT" : "UNIVERSAL_DATA_SCRIPT", "medium"); }
-      catch (_) {}
+      try {
+        const parsed = JSON.parse(text);
+        if (id === "__UNIVERSAL_DATA_FOR_REHYDRATION__") {
+          takeVideoDetail(parsed, "UNIVERSAL_DATA_SCRIPT.webapp.video-detail", "medium");
+        }
+        findMatching(parsed, id === "SIGI_STATE" ? "SIGI_STATE_SCRIPT" : "UNIVERSAL_DATA_SCRIPT", "medium");
+      } catch (_) {}
     }
   } else if (target.platform === "Instagram") {
     findMatching(root.__additionalDataLoaded, "instagram_page_state", "medium");
@@ -378,6 +398,61 @@ export function collectPublicationPage(target, root = globalThis, doc = globalTh
   };
 }
 
+async function mergeTikTokPassiveMetrics(capture, tabId, pageUrl, identity) {
+  const profile = (() => {
+    try { return new URL(pageUrl).pathname.match(/^\/@([A-Za-z0-9._-]+)\/video\/\d+/)?.[1] || ""; }
+    catch (_) { return ""; }
+  })();
+  let passive = null;
+  try {
+    const isolated = await chrome.scripting.executeScript({
+      target: { tabId }, world: "ISOLATED",
+      func: (expectedProfile, videoId) => {
+        const runtime = globalThis.KOLConnectTikTokCapture;
+        if (!runtime) return { state: "runtime_unavailable" };
+        try {
+          const snapshot = runtime.snapshot(expectedProfile);
+          if (snapshot.stopped) return { state: "platform_restricted", reason: snapshot.stopped };
+          const row = snapshot.items.find((item) => String(item.video_id) === String(videoId));
+          return row ? { state: "matched", row } : { state: "video_identity_missing" };
+        } catch (_) { return { state: "video_identity_mismatch" }; }
+      },
+      args: [profile, identity.video_id],
+    });
+    passive = isolated?.[0]?.result || null;
+  } catch (_) { passive = { state: "runtime_unavailable" }; }
+  const merged = {
+    ...capture,
+    metrics: { ...(capture?.metrics || {}) },
+    diagnostic: { ...(capture?.diagnostic || {}) },
+  };
+  if (passive?.state === "matched") {
+    for (const name of ["views", "likes", "comments", "shares"]) {
+      const field = passive.row?.[name];
+      if (field?.source !== "tiktok_item_list_api" || field?.confidence !== "high"
+          || !Number.isSafeInteger(field.value) || field.value < 0) continue;
+      merged.metrics[name] = { value: field.value, source: field.source, confidence: field.confidence, missing_reason: "" };
+    }
+    const available = Object.values(merged.metrics).filter((field) => field?.value !== null && field?.value !== undefined).length;
+    merged.capture_status = available === 4 ? "success" : available ? "partial" : "insufficient";
+    merged.safe_error_code = available ? "" : "METRICS_NOT_FOUND";
+    merged.diagnostic = {
+      ...merged.diagnostic,
+      stage: available ? "metrics_collected" : "metrics_not_found",
+      passive_state: passive.state,
+      fields_present: Object.fromEntries(Object.entries(merged.metrics).map(([name, field]) => [name, field?.value != null])),
+    };
+  } else if (!Object.values(merged.metrics || {}).some((field) => field?.value != null)) {
+    merged.safe_error_code = passive?.state === "platform_restricted" ? "PLATFORM_RESTRICTED"
+      : passive?.state === "video_identity_mismatch" ? "VIDEO_IDENTITY_MISMATCH"
+        : passive?.state === "video_identity_missing" ? "VIDEO_IDENTITY_MISSING" : "SOURCE_UNAVAILABLE";
+    merged.diagnostic = { ...merged.diagnostic, stage: passive?.state || "source_unavailable", passive_state: passive?.state };
+  } else {
+    merged.diagnostic = { ...merged.diagnostic, passive_state: passive?.state || "unmerged" };
+  }
+  return merged;
+}
+
 export async function collectPublicationFromTab(tabId, pageUrl, timeoutMs = 15000) {
   const identity = publicationIdentity(pageUrl);
   if (!identity) return { capture_status: "failed", safe_error_code: "UNSUPPORTED_PAGE", metrics: {}, diagnostic: { stage: "unsupported_page" } };
@@ -414,6 +489,9 @@ export async function collectPublicationFromTab(tabId, pageUrl, timeoutMs = 1500
       capture_status: "failed", safe_error_code: "COLLECTOR_UNAVAILABLE", metrics: {},
       diagnostic: { stage: "collector_unavailable" }
     };
+    if (identity.platform === "TikTok") {
+      capture = await mergeTikTokPassiveMetrics(capture, tabId, pageUrl, identity);
+    }
     const available = Object.values(capture.metrics || {})
       .filter((field) => field?.value !== null && field?.value !== undefined).length;
     if (available > bestAvailable) {
@@ -425,7 +503,6 @@ export async function collectPublicationFromTab(tabId, pageUrl, timeoutMs = 1500
     if (capture.capture_status === "partial") {
       if (identity.platform === "Instagram" || capture.metrics?.views?.value != null) break;
     }
-    if (identity.platform === "TikTok") break;
     const waitMs = Math.min(500, timeoutMs - (Date.now() - startedAt));
     if (waitMs <= 0) break;
     await new Promise((resolve) => setTimeout(resolve, waitMs));
@@ -449,43 +526,6 @@ export async function collectPublicationFromTab(tabId, pageUrl, timeoutMs = 1500
     return { identity, ...capture };
   }
   if (identity.platform !== "TikTok") return { identity, ...capture };
-
-  const profile = new URL(pageUrl).pathname.match(/^\/@([A-Za-z0-9._-]+)\/video\/\d+/)?.[1] || "";
-  let passive = null;
-  try {
-    const isolated = await chrome.scripting.executeScript({
-      target: { tabId }, world: "ISOLATED",
-      func: (expectedProfile, videoId) => {
-        const runtime = globalThis.KOLConnectTikTokCapture;
-        if (!runtime) return { state: "runtime_unavailable" };
-        try {
-          const snapshot = runtime.snapshot(expectedProfile);
-          if (snapshot.stopped) return { state: "platform_restricted", reason: snapshot.stopped };
-          const row = snapshot.items.find((item) => String(item.video_id) === String(videoId));
-          return row ? { state: "matched", row } : { state: "video_identity_missing" };
-        } catch (_) { return { state: "video_identity_mismatch" }; }
-      },
-      args: [profile, identity.video_id],
-    });
-    passive = isolated?.[0]?.result || null;
-  } catch (_) { passive = { state: "runtime_unavailable" }; }
-  if (passive?.state === "matched") {
-    for (const name of ["views", "likes", "comments", "shares"]) {
-      const field = passive.row?.[name];
-      if (field?.source !== "tiktok_item_list_api" || field?.confidence !== "high"
-          || !Number.isSafeInteger(field.value) || field.value < 0) continue;
-      capture.metrics[name] = { value: field.value, source: field.source, confidence: field.confidence, missing_reason: "" };
-    }
-    const available = Object.values(capture.metrics).filter((field) => field?.value !== null && field?.value !== undefined).length;
-    capture.capture_status = available === 4 ? "success" : available ? "partial" : "insufficient";
-    capture.safe_error_code = available ? "" : "METRICS_NOT_FOUND";
-    capture.diagnostic = { stage: available ? "metrics_collected" : "metrics_not_found", passive_state: passive.state,
-      fields_present: Object.fromEntries(Object.entries(capture.metrics).map(([name, field]) => [name, field?.value != null])) };
-  } else if (!Object.values(capture.metrics || {}).some((field) => field?.value != null)) {
-    capture.safe_error_code = passive?.state === "platform_restricted" ? "PLATFORM_RESTRICTED"
-      : passive?.state === "video_identity_mismatch" ? "VIDEO_IDENTITY_MISMATCH"
-        : passive?.state === "video_identity_missing" ? "VIDEO_IDENTITY_MISSING" : "SOURCE_UNAVAILABLE";
-    capture.diagnostic = { stage: passive?.state || "source_unavailable" };
-  }
+  capture = await mergeTikTokPassiveMetrics(capture, tabId, pageUrl, identity);
   return { identity, ...capture };
 }

@@ -1,0 +1,24 @@
+{
+  "__DEFAULT_SCOPE__": {
+    "webapp.app-context": {
+      "region": "US",
+      "appId": 1988
+    },
+    "webapp.video-detail": {
+      "statusCode": 0,
+      "itemInfo": {
+        "itemStruct": {
+          "id": "7123456789012345678",
+          "desc": "Simulated TikTok single-video page",
+          "createTime": 1730000000,
+          "author": { "uniqueId": "fixture_creator" },
+          "stats": {
+            "playCount": 12200,
+            "diggCount": 1600,
+            "commentCount": 19
+          }
+        }
+      }
+    }
+  }
+}
