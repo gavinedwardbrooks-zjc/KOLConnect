@@ -198,7 +198,7 @@
     previewSection.append(field);
   }
   const categoryField = create("label", "kol-preview-field");
-  categoryField.append(create("span", "kol-label", "Content Category *"));
+  categoryField.append(create("span", "kol-label", "内容品类（可选）"));
   const categorySelect = create("select", "kol-preview-input");
   const emptyCategory = create("option", "", "请选择");
   emptyCategory.value = "";
@@ -851,8 +851,7 @@
         : state.mutationOffline ? "KOLConnect 未运行" : "添加到 KOLConnect";
       importButton.disabled = state.mutationPending
         || state.mutationOffline
-        || !validIdentity
-        || !state.preview?.content_category;
+        || !validIdentity;
     } else if (lookup.state === "ACCOUNT_EXISTS") {
       const creatorName = String(lookup.creator?.display_name || "已收录达人");
       const linked = (lookup.linked_accounts || []).map((account) => (
@@ -1615,10 +1614,6 @@
     }
     if (!action) {
       setStatus("请先等待 KOLConnect 收录状态核对完成。", "warning");
-      return;
-    }
-    if (action === "ADD" && !state.preview?.content_category) {
-      setStatus("请选择 Content Category 后再添加。", "warning");
       return;
     }
     if (action === "ADD") resetCreatorSelector();

@@ -729,6 +729,27 @@ body {
 
 .agency-edit-form .agency-profile-wide { grid-column: 1 / -1; }
 
+.agency-optional-fields {
+  grid-column: 1 / -1;
+}
+
+.agency-optional-fields > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.agency-optional-fields-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 22px;
+  margin-top: 12px;
+}
+
+.agency-optional-fields-grid .agency-profile-wide {
+  grid-column: 1 / -1;
+}
+
 .agency-form-actions {
   grid-column: 1 / -1;
   display: flex;
@@ -989,10 +1010,26 @@ body {
   padding-right: 12px;
 }
 
+.campaign-name-cell,
+.campaign-product-cell {
+  min-width: 120px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .campaign-name-cell {
-  min-width: 180px;
   font-weight: 700;
   color: var(--text);
+}
+
+.campaign-name-cell .campaign-name-text {
+  margin-right: 8px;
+}
+
+.campaign-archived-flag {
+  display: inline-flex;
+  margin-top: 4px;
+  vertical-align: middle;
 }
 
 .status-pill[data-status="draft"] {
@@ -2991,7 +3028,9 @@ button {
 .creator-ai-mock-badge { border: 1px solid #c6d8cc; border-radius: 999px; padding: 3px 8px; background: #eef6f1; color: #386348; font-size: 11px; font-weight: 800; letter-spacing: 0.03em; }
 .creator-ai-summary-heading .hint { margin: 5px 0 0; }
 .creator-ai-summary-status { margin: 0; border-left: 3px solid var(--brand); padding: 8px 11px; background: var(--surface-muted); color: var(--muted); line-height: 1.5; }
-.creator-ai-summary-content { display: grid; gap: 16px; }
+.creator-ai-summary-content:not([hidden]) { display: grid; gap: 16px; }
+.creator-ai-summary-content[hidden],
+.creator-ai-decision-content[hidden] { display: none !important; }
 .creator-ai-summary-grid, .creator-ai-summary-notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .creator-ai-summary-grid section, .creator-ai-summary-notes section { border-top: 1px solid var(--border); padding-top: 12px; }
 .creator-ai-summary-grid dl { display: grid; grid-template-columns: minmax(92px, 0.45fr) 1fr; gap: 7px 12px; margin: 9px 0 0; }
@@ -3002,7 +3041,7 @@ button {
 .creator-intelligence-grid { margin-top: 2px; }
 .creator-intelligence-grid p { overflow-wrap: anywhere; }
 .creator-ai-decision-panel { display: grid; gap: 12px; border-top: 1px solid var(--border); padding-top: 16px; }
-.creator-ai-decision-content { display: grid; gap: 14px; }
+.creator-ai-decision-content:not([hidden]) { display: grid; gap: 14px; }
 .creator-ai-decision-summary { margin: 0; color: var(--text); line-height: 1.6; white-space: pre-wrap; }
 
 .creator-library-level {
@@ -3089,23 +3128,24 @@ button {
 .product-table th:nth-child(6), .product-table td:nth-child(6) { width: 10%; }
 .product-table th:last-child, .product-table td:last-child { width: 160px; min-width: 160px; padding-right: 14px; }
 
-.review-table.campaign-table { min-width: 1450px; table-layout: fixed; }
-.campaign-table th:nth-child(1), .campaign-table td:nth-child(1) { width: 190px; }
-.campaign-table th:nth-child(2), .campaign-table td:nth-child(2) { width: 150px; }
-.campaign-table th:nth-child(3), .campaign-table td:nth-child(3) { width: 82px; }
-.campaign-table th:nth-child(4), .campaign-table td:nth-child(4) { width: 108px; }
-.campaign-table th:nth-child(5), .campaign-table td:nth-child(5) { width: 104px; }
-.campaign-table th:nth-child(6), .campaign-table td:nth-child(6) { width: 140px; }
-.campaign-table th:nth-child(7), .campaign-table td:nth-child(7) { width: 110px; }
-.campaign-table th:nth-child(8), .campaign-table td:nth-child(8),
-.campaign-table th:nth-child(9), .campaign-table td:nth-child(9) { width: 118px; }
-.campaign-table th:nth-child(10), .campaign-table td:nth-child(10) { width: 100px; }
-.campaign-table th:last-child, .campaign-table td:last-child { width: 180px; min-width: 180px; padding-right: 14px; }
+.review-table.campaign-table { width: 100%; min-width: 0; table-layout: auto; }
+.campaign-table th:nth-child(3), .campaign-table td:nth-child(3) { width: 4.5rem; }
+.campaign-table th.campaign-actions-col,
+.campaign-table td.campaign-actions-cell {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  width: 1%;
+  min-width: 168px;
+  padding-right: 14px;
+  white-space: nowrap;
+  background: var(--surface);
+  box-shadow: -10px 0 12px -12px rgba(24, 34, 28, 0.28);
+}
 
 #campaign-list-table-wrap { overflow-x: auto; }
 
 .campaign-status-cell,
-.campaign-archive-cell,
 .campaign-platform-cell,
 .campaign-budget-cell,
 .campaign-date-cell,

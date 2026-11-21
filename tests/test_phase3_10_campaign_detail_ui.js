@@ -187,7 +187,7 @@ async function run() {
     quote_currency: "USD",
     quote_unit_amount: 250,
     quote_quantity: 2,
-    quote_unit: "video",
+    quote_unit: "reel",
     creator_quote: 500,
     cost: 400,
     cost_currency: "USD",
@@ -575,6 +575,20 @@ async function run() {
   assert.equal(relations.length, 2);
   assert.equal(relations[1].next_action, "Send proposal");
 
+  const legacyEditButton = findAction(elements.get("campaign-creator-list-body"), "edit", "relation_one");
+  assert.ok(legacyEditButton, "active Campaign should expose relation edit action");
+  await elements.get("campaign-creator-list-body").dispatch("click", { target: legacyEditButton });
+  const unitSelect = elements.get("campaign-creator-quote-unit");
+  assert.equal(unitSelect.value, "reel", "legacy Reel records must still open");
+  assert.deepEqual(
+    unitSelect.children.map(child => child.value),
+    ["", "video", "post", "package", "other", "reel"],
+    "create/edit choices stay converged, with the existing unit kept for save compatibility"
+  );
+  await elements.get("campaign-creator-form").dispatch("submit");
+  const legacyPatch = calls.splice(0).find(call => call.method === "PATCH");
+  assert.equal(legacyPatch.payload.quote_unit, "reel", "legacy Reel records must still save without conversion");
+
   const editButton = findAction(elements.get("campaign-creator-list-body"), "edit", "relation_one");
   assert.ok(editButton, "active Campaign should expose relation edit action");
   await elements.get("campaign-creator-list-body").dispatch("click", { target: editButton });
@@ -712,6 +726,16 @@ async function run() {
   assert.match(styles, /\.campaign-detail-error\[hidden\]\s*\{\s*display:\s*none/);
   assert.match(spec, /PROJECT_ROOT\s*\/\s*"webapp"/);
   assert.match(html, /<script src="pages\/campaign-detail\.js"><\/script>/);
+  assert.match(html, /id="campaign-creator-quote-unit"/);
+  assert.match(html, /option value="video"/);
+  assert.match(html, /option value="post"/);
+  assert.match(html, /option value="package"/);
+  assert.match(html, /option value="other"/);
+  assert.doesNotMatch(html, /option value="reel"/);
+  assert.doesNotMatch(html, /option value="short"/);
+  assert.doesNotMatch(html, /option value="story"/);
+  assert.match(source, /DEFAULT_QUOTE_UNITS/);
+  assert.match(source, /syncQuoteUnitOptions/);
   assert.match(campaignsSource, /createAction\("detail"/, "Campaign list must provide a detail action");
   assert.match(campaignsSource, /navigate\("campaign-detail",\s*\{\s*campaignId\s*\}\)/, "detail action must navigate with campaign id");
   assert.ok(notices.length >= 2, "add and edit should show saved feedback");

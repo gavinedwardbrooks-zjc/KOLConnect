@@ -330,6 +330,8 @@
       element("agency-edit-eyebrow").textContent = t(agencyCreating ? "agencyCreateEyebrow" : "agencyEditEyebrow");
       element("agency-edit-title").textContent = t(agencyCreating ? "agencyCreateFormTitle" : "agencyEditTitle");
       element("agency-edit-submit").textContent = t(agencyCreating ? "agencyCreateSave" : "agencyProfileSave");
+      const optionalFields = element("agency-edit-optional-fields");
+      if (optionalFields) optionalFields.open = !agencyCreating;
     }
 
     if (contactEditing) {
@@ -360,6 +362,13 @@
     setDetailMode("view");
   }
 
+  function normalizeAgencyWebsite(value) {
+    const raw = String(value || "").trim();
+    if (!raw) return "";
+    if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) return raw;
+    return `https://${raw}`;
+  }
+
   async function saveAgencyEdit(event) {
     event.preventDefault();
     const creating = detailMode === "agency-create";
@@ -372,7 +381,7 @@
     const payload = {
       name,
       country: element("agency-edit-country").value.trim(),
-      website: element("agency-edit-website").value.trim(),
+      website: normalizeAgencyWebsite(element("agency-edit-website").value),
       public_email: element("agency-edit-email").value.trim(),
       whatsapp: element("agency-edit-whatsapp").value.trim(),
       cooperation_stage: element("agency-edit-stage").value.trim(),

@@ -1363,14 +1363,19 @@
             <div id="agency-edit-form-home">
               <form class="form-grid two agency-edit-form" id="agency-edit-form" hidden>
                 <label class="field"><span>Agency 名称</span><input id="agency-edit-name" required></label>
-                <label class="field"><span>国家/地区</span><input id="agency-edit-country"></label>
-                <label class="field"><span>网站</span><input id="agency-edit-website" type="url"></label>
-                <label class="field"><span>公开邮箱</span><input id="agency-edit-email" type="email"></label>
-                <label class="field"><span data-i18n="agencyWhatsApp">WhatsApp</span><input id="agency-edit-whatsapp"></label>
-                <label class="field"><span>合作阶段</span><input id="agency-edit-stage"></label>
-                <label class="field"><span data-i18n="agencyTags">标签</span><input id="agency-edit-tags"></label>
-                <label class="field"><span>负责人</span><input id="agency-edit-owner"></label>
-                <label class="field agency-profile-wide"><span>备注</span><textarea id="agency-edit-note" rows="3"></textarea></label>
+                <details class="agency-optional-fields" id="agency-edit-optional-fields">
+                  <summary data-i18n="agencyMoreOptional">更多选填</summary>
+                  <div class="agency-optional-fields-grid">
+                    <label class="field"><span>国家/地区</span><input id="agency-edit-country"></label>
+                    <label class="field"><span>网站</span><input id="agency-edit-website" type="text" inputmode="url" autocomplete="url"></label>
+                    <label class="field"><span>公开邮箱</span><input id="agency-edit-email" type="email"></label>
+                    <label class="field"><span data-i18n="agencyWhatsApp">WhatsApp</span><input id="agency-edit-whatsapp"></label>
+                    <label class="field"><span>合作阶段</span><input id="agency-edit-stage"></label>
+                    <label class="field"><span data-i18n="agencyTags">标签</span><input id="agency-edit-tags"></label>
+                    <label class="field"><span>负责人</span><input id="agency-edit-owner"></label>
+                    <label class="field agency-profile-wide"><span>备注</span><textarea id="agency-edit-note" rows="3"></textarea></label>
+                  </div>
+                </details>
                 <div class="agency-form-actions"><button class="soft-btn" id="agency-edit-cancel" type="button">取消</button><button class="primary-btn" id="agency-edit-submit" type="submit">保存 Agency</button></div>
               </form>
             </div>
@@ -1549,13 +1554,11 @@
                   <th data-i18n="productNameLabel">产品名称</th>
                   <th data-i18n="campaignCreatorCountLabel">达人数</th>
                   <th data-i18n="campaignBusinessStatusLabel">业务状态</th>
-                  <th data-i18n="campaignArchiveStatusLabel">归档状态</th>
                   <th data-i18n="campaignPlatformLabel">平台</th>
                   <th data-i18n="campaignBudgetLabel">预算</th>
-                  <th data-i18n="campaignStartDateLabel">开始日期</th>
-                  <th data-i18n="campaignEndDateLabel">结束日期</th>
+                  <th data-i18n="campaignDateRangeLabel">起止日期</th>
                   <th data-i18n="campaignOwnerLabel">负责人</th>
-                  <th data-i18n="commonActions">操作</th>
+                  <th class="campaign-actions-col" data-i18n="commonActions">操作</th>
                 </tr>
               </thead>
               <tbody id="campaign-list-body"></tbody>
@@ -1669,7 +1672,7 @@
               <div><p class="eyebrow" data-i18n="campaignDetailPublishedContentEyebrow">PUBLISHED CONTENT</p><h2 data-i18n="campaignDetailPublishedPerformance">发布内容表现</h2></div>
               <div class="action-row">
                 <span class="campaign-list-count" id="campaign-publication-performance-count" data-i18n="campaignDetailInitialRecordCount">0 条</span>
-                <button class="primary-btn" id="campaign-publications-refresh-all" type="button" data-i18n="campaignDetailRefreshAll">一键更新全部视频</button>
+                <button class="primary-btn" id="campaign-publications-refresh-all" type="button" data-i18n="campaignDetailRefreshAll">用 Chrome 插件批量采集</button>
               </div>
             </div>
             <div class="campaign-performance-tabs" role="tablist" data-i18n-aria-label="campaignPerformanceTabsAriaLabel" aria-label="表现视图">
@@ -1765,13 +1768,10 @@
                     <span data-i18n="campaignDetailPricingUnit">计价单位</span>
                     <select id="campaign-creator-quote-unit">
                       <option value="" data-i18n="campaignDetailSelect">请选择</option>
-                      <option value="video" data-i18n="campaignDetailUnitVideo">Video</option>
-                      <option value="post" data-i18n="campaignDetailUnitPost">Post</option>
-                      <option value="reel" data-i18n="campaignDetailUnitReel">Reel</option>
-                      <option value="short" data-i18n="campaignDetailUnitShort">Short</option>
-                      <option value="story" data-i18n="campaignDetailUnitStory">Story</option>
-                      <option value="package" data-i18n="campaignDetailUnitPackage">Package</option>
-                      <option value="other" data-i18n="campaignDetailUnitOther">Other</option>
+                      <option value="video" data-i18n="campaignDetailUnitVideo">视频</option>
+                      <option value="post" data-i18n="campaignDetailUnitPost">帖子</option>
+                      <option value="package" data-i18n="campaignDetailUnitPackage">套餐</option>
+                      <option value="other" data-i18n="campaignDetailUnitOther">其他</option>
                     </select>
                   </label>
                   <label class="field">

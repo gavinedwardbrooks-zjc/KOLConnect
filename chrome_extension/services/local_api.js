@@ -394,14 +394,8 @@ export function validateMutationProfile(action, profile = {}) {
   if (!profile.platform) missing.push("平台");
   if (!profile.profile_url) missing.push("主页链接");
   if (!profile.username) missing.push("用户名");
-  if (
-    action === "ADD"
-    &&
-    profile.platform
-    && profile.profile_url
-    && profile.username
-    && !CONTENT_CATEGORY_OPTIONS.includes(clean(profile.content_category))
-  ) {
+  const category = clean(profile.content_category);
+  if (category && !CONTENT_CATEGORY_OPTIONS.includes(category)) {
     missing.push("Content Category");
   }
   return missing;

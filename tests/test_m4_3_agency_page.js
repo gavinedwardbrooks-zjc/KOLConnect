@@ -34,6 +34,8 @@ class FakeElement {
     this.textContent = "";
     this.parentNode = null;
     this.type = "";
+    this.value = "";
+    this.open = false;
   }
   appendChild(child) {
     child.parentNode = this;
@@ -87,7 +89,7 @@ function createEnvironment() {
     "agency-detail-eyebrow", "agency-detail-title", "agency-detail-subtitle", "agency-detail-back", "agency-detail-loading",
     "agency-detail-error", "agency-detail-error-message", "agency-detail-retry", "agency-detail-content",
     "agency-profile-card", "agency-profile-actions", "agency-profile-readonly", "agency-edit-form", "agency-edit-form-home", "agency-edit-mode", "agency-edit-form-host",
-    "agency-detail-edit", "agency-edit-cancel", "agency-edit-submit", "agency-edit-eyebrow", "agency-edit-title", "agency-edit-name", "agency-edit-country", "agency-edit-website", "agency-edit-email", "agency-edit-whatsapp", "agency-edit-stage", "agency-edit-tags", "agency-edit-owner", "agency-edit-note",
+    "agency-detail-edit", "agency-edit-cancel", "agency-edit-submit", "agency-edit-eyebrow", "agency-edit-title", "agency-edit-name", "agency-edit-optional-fields", "agency-edit-country", "agency-edit-website", "agency-edit-email", "agency-edit-whatsapp", "agency-edit-stage", "agency-edit-tags", "agency-edit-owner", "agency-edit-note",
     "agency-detail-name", "agency-detail-country", "agency-detail-website", "agency-detail-email",
     "agency-detail-whatsapp", "agency-detail-stage", "agency-detail-tags", "agency-detail-owner", "agency-detail-note", "agency-contact-count",
     "agency-contacts-card", "agency-contacts-heading", "agency-contact-add-open", "agency-contacts-empty", "agency-contacts-table-wrap", "agency-contacts-body", "agency-creator-count",
@@ -197,6 +199,9 @@ function createEnvironment() {
       calls.push({ method: "POST", url, payload, signal: options.signal });
       if (url === "/api/local/agencies") {
         if (!payload.agency_id) {
+          if (payload.name === "Minimal Studio") {
+            return { agency: { ...payload, agency_id: "agency_minimal", created_at: "2026-10-20T00:00:00Z", updated_at: "2026-10-20T00:00:00Z", contact_count: 0, creator_count: 0 } };
+          }
           const agency = {
             ...payload,
             agency_id: "agency_created",
@@ -288,6 +293,7 @@ async function run() {
   assert.equal(elements.get("agency-edit-form").classList.contains("agency-create-form"), true);
   assert.equal(elements.get("agency-edit-mode").classList.contains("agency-create-card"), true);
   assert.equal(elements.get("agency-edit-name").value, "");
+  assert.equal(elements.get("agency-edit-optional-fields").open, false, "create mode should collapse optional fields");
   assert.equal(
     calls.filter(call => call.method === "GET" && call.url.startsWith("/api/local/agencies/")).length,
     detailGetsBeforeCreate,
@@ -304,7 +310,7 @@ async function run() {
 
   elements.get("agency-edit-name").value = "Created Studio";
   elements.get("agency-edit-country").value = "BR";
-  elements.get("agency-edit-website").value = "https://created.example";
+  elements.get("agency-edit-website").value = "www.created.example";
   elements.get("agency-edit-email").value = "hello@created.example";
   elements.get("agency-edit-whatsapp").value = "+55 11 5555";
   elements.get("agency-edit-stage").value = "prospect";
@@ -316,6 +322,7 @@ async function run() {
     call => call.method === "POST" && call.url === "/api/local/agencies"
   ).at(-1);
   assert.equal(Object.hasOwn(createCall.payload, "agency_id"), false, "server owns generated Agency IDs");
+  assert.equal(createCall.payload.website, "https://www.created.example");
   assert.equal(createCall.payload.whatsapp, "+55 11 5555");
   assert.equal(createCall.payload.tags, "gaming");
   assert.equal(navigation.at(-1).params.agencyId, "agency_created");
@@ -325,6 +332,17 @@ async function run() {
   await window.KOLConnectPages.navigate("agencies");
   assert.equal(elements.get("agency-list-body").children.length, 2, "the created Agency appears without restarting the app");
   assert.equal(elements.get("agency-overview-total").textContent, "2");
+
+  await window.KOLConnectPages.navigate("agency-detail", { mode: "create" });
+  elements.get("agency-edit-name").value = "Minimal Studio";
+  elements.get("agency-edit-website").value = "";
+  await elements.get("agency-edit-form").dispatch("submit");
+  const minimalCall = calls.filter(
+    call => call.method === "POST" && call.url === "/api/local/agencies"
+  ).at(-1);
+  assert.equal(minimalCall.payload.name, "Minimal Studio");
+  assert.equal(minimalCall.payload.website, "");
+  await window.KOLConnectPages.navigate("agencies");
 
   const detailButton = findByDataset(elements.get("agency-list-body"), "agencyDetailId", "agency_one");
   assert.ok(detailButton, "Agency list must provide a detail action");
@@ -362,6 +380,7 @@ async function run() {
   assert.equal(elements.get("agency-edit-submit").textContent, "保存 Agency");
   assert.equal(elements.get("agency-edit-form").classList.contains("agency-create-form"), false, "edit mode must not retain create layout state");
   assert.equal(elements.get("agency-edit-mode").classList.contains("agency-create-card"), false);
+  assert.equal(elements.get("agency-edit-optional-fields").open, true, "edit mode should reveal optional fields");
   assert.equal(elements.get("agency-edit-form").parentNode, elements.get("agency-edit-form-host"));
   await elements.get("agency-edit-cancel").dispatch("click");
   assert.equal(elements.get("agency-edit-mode").hidden, true, "cancel returns to the read-only detail");
@@ -471,6 +490,10 @@ async function run() {
   assert.match(html, /data-page="agency-detail"/);
   assert.match(html, /id="agency-detail-edit"/);
   assert.match(html, /id="agency-edit-form"/);
+  assert.match(html, /id="agency-edit-optional-fields"/);
+  assert.match(html, /data-i18n="agencyMoreOptional"/);
+  assert.doesNotMatch(html, /id="agency-edit-website" type="url"/);
+  assert.match(html, /id="agency-edit-website" type="text"/);
   assert.match(html, /class="agency-form-actions"/);
   assert.match(html, /id="agency-detail-back"/);
   assert.match(html, /class="field agency-profile-wide"><span>备注<\/span><textarea/);
@@ -488,6 +511,7 @@ async function run() {
   assert.match(styles, /\.agency-edit-mode-card\.agency-create-card[\s\S]*?max-width: 860px;/);
   assert.match(styles, /\.agency-edit-form \.agency-profile-wide \{ grid-column: 1 \/ -1; \}/);
   assert.match(styles, /\.agency-form-actions[\s\S]*?grid-column: 1 \/ -1;[\s\S]*?justify-content: flex-end;/);
+  assert.match(styles, /\.agency-optional-fields \{\s*grid-column: 1 \/ -1;\s*\}/);
 
   console.log("M4.3 Agency list and detail UI: OK");
 }

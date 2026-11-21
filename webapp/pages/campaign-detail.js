@@ -837,6 +837,16 @@
     status.className = `campaign-form-error${isError ? "" : " is-success"}`;
   }
 
+  function refreshUnavailableMessage(result) {
+    const reason = String(result?.reason || result?.status || "").trim();
+    if (reason === "TIKTOK_DEFERRED") return t("campaignDetailTikTokRefreshUnavailable");
+    if (reason === "UNSUPPORTED_PLATFORM") return t("campaignDetailUnsupportedRefresh");
+    if (reason === "SERVER_CAPTURE_UNAVAILABLE" || reason === "CAPTURE_UNAVAILABLE" || /^[A-Z][A-Z0-9_]*$/.test(reason)) {
+      return t("campaignDetailInAppRefreshUnavailable");
+    }
+    return t("campaignDetailInAppRefreshUnavailable");
+  }
+
   async function refreshPublication(relationId, publicationId) {
     if (publicationRefreshPending || !resources) return;
     publicationRefreshPending = true;
@@ -850,7 +860,7 @@
       if (result.observation) publicationObservations.set(publicationId, result.observation);
       await reloadCampaignPerformanceAnalytics();
       setPublicationStatus(
-        result.status === "SUCCESS" ? t("campaignDetailPublicationRefreshed") : t("campaignDetailRefreshUnavailable", { reason: result.reason || result.status }),
+        result.status === "SUCCESS" ? t("campaignDetailPublicationRefreshed") : refreshUnavailableMessage(result),
         result.status !== "SUCCESS",
       );
     } catch (error) {
@@ -1295,12 +1305,38 @@
     }
   }
 
+  const DEFAULT_QUOTE_UNITS = Object.freeze(["video", "post", "package", "other"]);
+  const QUOTE_UNIT_LABELS = Object.freeze({
+    video: "campaignDetailUnitVideo",
+    post: "campaignDetailUnitPost",
+    reel: "campaignDetailUnitReel",
+    short: "campaignDetailUnitShort",
+    story: "campaignDetailUnitStory",
+    package: "campaignDetailUnitPackage",
+    other: "campaignDetailUnitOther",
+  });
+
+  function syncQuoteUnitOptions(currentValue) {
+    const select = element("campaign-creator-quote-unit");
+    if (!select) return;
+    const selected = String(currentValue || "").trim();
+    select.replaceChildren();
+    appendOption(select, "", t("campaignDetailSelect"));
+    const units = [...DEFAULT_QUOTE_UNITS];
+    if (selected && !units.includes(selected)) units.push(selected);
+    units.forEach((unit) => {
+      const labelKey = QUOTE_UNIT_LABELS[unit];
+      appendOption(select, unit, labelKey ? t(labelKey) : unit);
+    });
+    select.value = selected;
+  }
+
   function resetFormValues() {
     element("campaign-creator-stage").value = "pending_contact";
     element("campaign-creator-quote-currency").value = "";
     element("campaign-creator-quote-unit-amount").value = "";
     element("campaign-creator-quote-quantity").value = "";
-    element("campaign-creator-quote-unit").value = "";
+    syncQuoteUnitOptions("");
     element("campaign-creator-quote").value = "";
     element("campaign-creator-cost").value = "";
     element("campaign-creator-cost-currency").value = "";
@@ -1553,7 +1589,7 @@
     assignFormValue("campaign-creator-quote-currency", relation.quote_currency);
     assignFormValue("campaign-creator-quote-unit-amount", relation.quote_unit_amount);
     assignFormValue("campaign-creator-quote-quantity", relation.quote_quantity);
-    assignFormValue("campaign-creator-quote-unit", relation.quote_unit);
+    syncQuoteUnitOptions(relation.quote_unit);
     assignFormValue("campaign-creator-quote", relation.creator_quote);
     assignFormValue("campaign-creator-cost", relation.cost);
     assignFormValue("campaign-creator-cost-currency", relation.cost_currency);

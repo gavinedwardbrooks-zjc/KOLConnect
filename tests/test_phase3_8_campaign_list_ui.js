@@ -288,16 +288,20 @@ async function run() {
   assert.equal(elements.get("campaign-list-body").children.length, 1);
   assert.equal(elements.get("campaign-list-count").textContent, "1 个 Campaign");
   const initialRow = elements.get("campaign-list-body").children[0];
+  assert.equal(initialRow.children[0].className, "campaign-name-cell");
+  assert.equal(initialRow.children[0].children[0].className, "campaign-name-text");
+  assert.equal(initialRow.children[0].children.some(child => child.className.includes("campaign-archived-flag")), false, "unarchived rows must not show an archive column or flag");
   assert.equal(initialRow.children[3].className, "campaign-status-cell");
   assert.equal(initialRow.children[3].children.length, 1, "status badge must remain one atomic element");
   assert.equal(initialRow.children[3].children[0].className, "status-pill");
-  assert.equal(initialRow.children[4].className, "campaign-archive-cell");
-  assert.equal(initialRow.children[4].children.length, 1, "archive badge must remain one atomic element");
-  assert.equal(initialRow.children[5].className, "campaign-platform-cell");
-  assert.equal(initialRow.children[5].children.length, 1, "platform text must remain one atomic element");
-  assert.equal(initialRow.children[5].children[0].className, "campaign-platform-value");
-  assert.equal(initialRow.children[10].className, "campaign-actions-cell");
-  assert.equal(initialRow.children[10].children[0].className, "campaign-row-actions");
+  assert.equal(initialRow.children[4].className, "campaign-platform-cell");
+  assert.equal(initialRow.children[4].children.length, 1, "platform text must remain one atomic element");
+  assert.equal(initialRow.children[4].children[0].className, "campaign-platform-value");
+  assert.equal(initialRow.children[6].className, "campaign-date-cell");
+  assert.match(initialRow.children[6].textContent, /2026-08-01 ~ /);
+  assert.equal(initialRow.children[8].className, "campaign-actions-cell");
+  assert.equal(initialRow.children[8].children[0].className, "campaign-row-actions");
+  assert.equal(initialRow.children.some(child => child.className === "campaign-archive-cell"), false);
   assert.equal(elements.get("campaign-create-open").listenerCount("click"), 1);
   assert.equal(elements.get("campaign-date-filter-apply").listenerCount("click"), 1);
 
@@ -367,6 +371,11 @@ async function run() {
   elements.get("campaign-include-archived").checked = true;
   await elements.get("campaign-include-archived").dispatch("change");
   assert.match(calls.at(-1).url, /include_archived=true/);
+  const archivedRow = elements.get("campaign-list-body").children.find(row => row.dataset.campaignId === "campaign_two");
+  assert.ok(archivedRow, "archived Campaign should reappear when include_archived is enabled");
+  assert.equal(archivedRow.children.some(child => child.className === "campaign-archive-cell"), false, "archive state must not take a dedicated column");
+  assert.equal(archivedRow.children[0].children.some(child => child.className.includes("campaign-archived-flag")), true);
+  assert.equal(archivedRow.children[3].children[0].textContent, "进行中", "business status must stay independent of archive state");
   action = findAction(elements.get("campaign-list-body"), "restore", "campaign_two");
   assert.ok(action, "archived Campaign must provide restore");
   await elements.get("campaign-list-body").dispatch("click", { target: action });
@@ -420,12 +429,18 @@ async function run() {
   assert.doesNotMatch(source, /\bdelete\s*\(/i);
   assert.doesNotMatch(source, /\{\s*status:\s*["']draft["']\s*\}/);
   const styles = read("webapp/styles.css");
-  assert.match(styles, /\.review-table\.campaign-table \{ min-width: 1450px; table-layout: fixed; \}/);
+  assert.doesNotMatch(styles, /\.review-table\.campaign-table \{[^}]*min-width:\s*1450px/);
+  assert.doesNotMatch(styles, /\.campaign-table \{[^}]*min-width:\s*1450px/);
+  assert.match(styles, /\.review-table\.campaign-table \{ width: 100%; min-width: 0; table-layout: auto; \}/);
   assert.match(styles, /#campaign-list-table-wrap \{ overflow-x: auto; \}/);
+  assert.match(styles, /\.campaign-table th\.campaign-actions-col,[\s\S]*?position: sticky;[\s\S]*?right: 0;/);
+  assert.match(styles, /\.campaign-name-cell,[\s\S]*?white-space: normal;[\s\S]*?overflow-wrap: anywhere;/);
   assert.match(styles, /\.campaign-table \.status-pill \{[\s\S]*?min-width: 64px;[\s\S]*?white-space: nowrap;/);
   assert.match(styles, /\.campaign-platform-value \{[\s\S]*?display: inline-flex;[\s\S]*?white-space: nowrap;/);
   assert.match(styles, /\.campaign-actions-cell \{ white-space: nowrap; \}/);
   assert.match(html, /id="campaign-list-table-wrap"/);
+  assert.match(html, /data-i18n="campaignDateRangeLabel"/);
+  assert.doesNotMatch(html, /data-i18n="campaignArchiveStatusLabel"/);
   console.log("Phase 3.8 Campaign List UI: OK");
 }
 

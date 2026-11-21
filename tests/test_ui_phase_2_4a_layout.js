@@ -15,7 +15,7 @@ assert.match(styles, /\.agency-row-actions,\s*\.campaign-row-actions \{[\s\S]*?f
 assert.doesNotMatch(styles, /\.compact-management-table th:last-child,\s*\.compact-management-table td:last-child \{ width: 1%;/);
 assert.match(styles, /\.agency-table th:last-child, \.agency-table td:last-child \{ width: 180px; min-width: 180px; padding-right: 14px; \}/);
 assert.match(styles, /\.product-table th:last-child, \.product-table td:last-child \{ width: 160px; min-width: 160px; padding-right: 14px; \}/);
-assert.match(styles, /\.campaign-table th:last-child, \.campaign-table td:last-child \{ width: 180px; min-width: 180px; padding-right: 14px; \}/);
+assert.match(styles, /\.campaign-table th\.campaign-actions-col,[\s\S]*?\.campaign-table td\.campaign-actions-cell \{[\s\S]*?position: sticky;[\s\S]*?min-width: 168px;[\s\S]*?padding-right: 14px;/);
 assert.match(styles, /\.settings-categories \{ display: grid; gap: 18px; \}/);
 assert.match(styles, /\.settings-category\[hidden\] \{ display: none !important; \}/);
 assert.match(styles, /\.settings-category-cards > \.section-card \{ margin: 0; \}/);

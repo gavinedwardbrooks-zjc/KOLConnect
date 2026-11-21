@@ -90,7 +90,7 @@ CampaignCreator create/update responses preserve the legacy `creator_quote` and
 - `quote_currency`: uppercase three-letter currency identity.
 - `quote_unit_amount`: recorded amount per pricing unit.
 - `quote_quantity`: positive integer deliverable count.
-- `quote_unit`: one of `video`, `post`, `reel`, `short`, `story`, `package`, or `other`.
+- `quote_unit`: one of `video`, `post`, `reel`, `short`, `story`, `package`, or `other`. The create/edit UI offers `video`, `post`, `package`, and `other`; stored `reel`, `short`, and `story` values remain valid, can be reopened and saved, and are not migrated.
 - `cost_currency`: currency identity for the confirmed/payable total `cost`.
 
 When structured quote fields are populated, `creator_quote` is computed as

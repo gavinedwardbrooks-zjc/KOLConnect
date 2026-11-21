@@ -8,6 +8,13 @@ const vm = require("node:vm");
 const root = path.resolve(__dirname, "..");
 const html = fs.readFileSync(path.join(root, "webapp", "index.html"), "utf8");
 const source = fs.readFileSync(path.join(root, "webapp", "pages", "creator-library-detail.js"), "utf8");
+const styles = fs.readFileSync(path.join(root, "webapp", "styles.css"), "utf8");
+
+assert.match(styles, /\.creator-ai-summary-content:not\(\[hidden\]\)\s*\{[^}]*display:\s*grid/);
+assert.match(styles, /\.creator-ai-decision-content:not\(\[hidden\]\)\s*\{[^}]*display:\s*grid/);
+assert.match(styles, /\.creator-ai-summary-content\[hidden\][\s\S]*?\.creator-ai-decision-content\[hidden\]\s*\{[^}]*display:\s*none\s*!important/);
+assert.doesNotMatch(styles, /\.creator-ai-summary-content \{ display: grid;/);
+assert.doesNotMatch(styles, /\.creator-ai-decision-content \{ display: grid;/);
 
 class FakeElement {
   constructor(tagName = "div", id = "") {

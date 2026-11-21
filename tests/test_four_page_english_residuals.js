@@ -71,7 +71,7 @@ const campaignKeys = [
   "campaignEyebrow", "campaignTitle", "campaignSubtitle", "campaignProductLabel", "campaignStatusLabel",
   "campaignAllActiveStatuses", "campaignStartDateLabel", "campaignEndDateLabel", "campaignShowArchived",
   "campaignApplyFilters", "campaignListTitle", "campaignNameLabel", "campaignCreatorCountLabel",
-  "campaignBusinessStatusLabel", "campaignArchiveStatusLabel", "campaignBudgetLabel",
+  "campaignBusinessStatusLabel", "campaignDateRangeLabel", "campaignBudgetLabel",
 ];
 const accountKeys = [
   "accountsTitle", "accountsSubtitle", "accountsConfigurationTitle", "refreshProfiles", "addAccountConfiguration",
@@ -99,7 +99,7 @@ assertKeys(i18n, campaignKeys, "en", {
   campaignAllActiveStatuses: "All Active Statuses", campaignStartDateLabel: "Start Date", campaignEndDateLabel: "End Date",
   campaignShowArchived: "Show Archived", campaignApplyFilters: "Apply Filters", campaignListTitle: "Campaign List",
   campaignNameLabel: "Campaign Name", campaignCreatorCountLabel: "Creators", campaignBusinessStatusLabel: "Business Status",
-  campaignArchiveStatusLabel: "Archive Status", campaignBudgetLabel: "Budget",
+  campaignDateRangeLabel: "Dates", campaignBudgetLabel: "Budget",
 });
 assertKeys(i18n, accountKeys, "en", {
   accountsSubtitle: "Manage Chrome Profile configurations used for creator discovery. Deleting a configuration does not delete browser data.",

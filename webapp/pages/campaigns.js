@@ -50,6 +50,30 @@
     return button;
   }
 
+  function formatCampaignDates(campaign) {
+    const start = String(campaign?.start_date || "").trim() || "--";
+    const end = String(campaign?.end_date || "").trim() || "--";
+    if (start === "--" && end === "--") return "--";
+    return `${start} ~ ${end}`;
+  }
+
+  function createNameCell(campaign, archived) {
+    const cell = document.createElement("td");
+    cell.className = "campaign-name-cell";
+    const name = document.createElement("span");
+    name.className = "campaign-name-text";
+    name.textContent = String(campaign.name || "--");
+    cell.appendChild(name);
+    if (archived) {
+      const badge = document.createElement("span");
+      badge.className = "status-pill campaign-archived-flag";
+      badge.dataset.status = "archived";
+      badge.textContent = t("campaignArchived");
+      cell.appendChild(badge);
+    }
+    return cell;
+  }
+
   function formatBudget(value) {
     if (value === "" || value == null) return "--";
     const number = Number(value);
@@ -90,7 +114,7 @@
       const archived = isArchived(campaign);
       const row = document.createElement("tr");
       row.dataset.campaignId = String(campaign.campaign_id || "");
-      row.appendChild(createCell(String(campaign.name || "--"), "campaign-name-cell"));
+      row.appendChild(createNameCell(campaign, archived));
       row.appendChild(createCell(String(campaign.product_name || "--"), "campaign-product-cell"));
       row.appendChild(createCell(String(Math.max(0, Number(campaign.creators_count) || 0)), "campaign-count-cell"));
 
@@ -104,15 +128,6 @@
       statusCell.appendChild(status);
       row.appendChild(statusCell);
 
-      const archiveCell = document.createElement("td");
-      archiveCell.className = "campaign-archive-cell";
-      const archiveStatus = document.createElement("span");
-      archiveStatus.className = "status-pill";
-      archiveStatus.dataset.status = archived ? "archived" : "active";
-      archiveStatus.textContent = archived ? t("campaignArchived") : t("campaignActive");
-      archiveCell.appendChild(archiveStatus);
-      row.appendChild(archiveCell);
-
       const platformLabel = Array.isArray(campaign.platforms) && campaign.platforms.length
         ? campaign.platforms.join("、")
         : String(campaign.platform || t("campaignAnyPlatform"));
@@ -124,8 +139,7 @@
       platformCell.appendChild(platformValue);
       row.appendChild(platformCell);
       row.appendChild(createCell(formatBudget(campaign.budget), "campaign-budget-cell"));
-      row.appendChild(createCell(String(campaign.start_date || "--"), "campaign-date-cell"));
-      row.appendChild(createCell(String(campaign.end_date || "--"), "campaign-date-cell"));
+      row.appendChild(createCell(formatCampaignDates(campaign), "campaign-date-cell"));
       row.appendChild(createCell(String(campaign.owner || "--"), "campaign-owner-cell"));
 
       const actionsCell = document.createElement("td");

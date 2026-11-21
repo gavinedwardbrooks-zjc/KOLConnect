@@ -77,8 +77,9 @@ assert.equal(requests[0].videos[0].field_provenance.views.source, "reel_card_dom
 assert.equal(addResult.warnings[0].code, "EMAIL_CONFLICT_PRESERVED");
 assert.equal(updateResult.preserved_fields[0], "creator.email");
 assert.deepEqual(api.validateMutationProfile("UPDATE", { ...mutationProfile, content_category: "" }), []);
+assert.deepEqual(api.validateMutationProfile("ADD", { ...mutationProfile, content_category: "" }), []);
 assert.deepEqual(
-  api.validateMutationProfile("ADD", { ...mutationProfile, content_category: "" }),
+  api.validateMutationProfile("ADD", { ...mutationProfile, content_category: "NotARealCategory" }),
   ["Content Category"]
 );
 assert.throws(
