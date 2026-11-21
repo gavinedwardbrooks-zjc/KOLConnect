@@ -9,12 +9,14 @@
   let editController = null;
   let summaryController = null;
   let decisionController = null;
+  let capabilityController = null;
   let similarController = null;
   let campaignModal = null;
   let mergeModal = null;
   let creatorId = "";
   let detail = null;
   let intelligence = null;
+  let aiCapability = null;
   let creatorCampaigns = [];
   let historicalPerformance = null;
   let selectedAccountKey = "";
@@ -260,8 +262,47 @@
     }
   }
 
+  function hasRecordedValue(value) {
+    return value !== null && value !== undefined && String(value).trim() !== "";
+  }
+
+  function unrecordedLabel() {
+    return t("creatorUnrecorded");
+  }
+
+  function followerBandLabel(value) {
+    const labels = {
+      "<10K": "creatorFollowerBandUnder10k",
+      "10K-50K": "creatorFollowerBand10k50k",
+      "50K-100K": "creatorFollowerBand50k100k",
+      "100K-500K": "creatorFollowerBand100k500k",
+      "500K-1M": "creatorFollowerBand500k1m",
+      "1M-5M": "creatorFollowerBand1m5m",
+      "5M+": "creatorFollowerBand5mPlus",
+      "multi_account": "creatorFollowerBandMultiAccount",
+    };
+    return labels[value] ? t(labels[value]) : unrecordedLabel();
+  }
+
+  function engagementBandLabel(value) {
+    return value === "recorded_metrics_available" ? t("creatorEngagementBandRecorded") : unrecordedLabel();
+  }
+
+  function priceBandLabel(value) {
+    return value === "recorded_data_available" ? t("creatorPriceBandRecorded") : unrecordedLabel();
+  }
+
+  function intelligenceConfidenceLabel(value) {
+    return {
+      high: t("creatorAiConfidenceHigh"),
+      medium: t("creatorAiConfidenceMedium"),
+      low: t("creatorAiConfidenceLow"),
+      insufficient: t("creatorDataInsufficient"),
+    }[value] || unrecordedLabel();
+  }
+
   function summaryMetric(measurement) {
-    if (!measurement || measurement.value === null || measurement.value === undefined || measurement.value === "") return "--";
+    if (!measurement || !hasRecordedValue(measurement.value)) return unrecordedLabel();
     const source = measurement.source === "creator_snapshot" ? t("creatorSummarySourceSnapshot") : t("creatorSummarySourceInsights");
     const measuredAt = measurement.measured_at ? ` · ${formatTime(measurement.measured_at)}` : ` · ${t("creatorSummaryTimeUnknown")}`;
     return `${formatMetric(measurement.value)} · ${source}${measuredAt}`;
@@ -285,7 +326,7 @@
       button.disabled = false;
       button.textContent = t("creatorSummaryGenerate");
     }
-    setText("creator-ai-summary-status", t("creatorSummaryPrompt"));
+    setText("creator-ai-summary-status", t("creatorSummaryGenerating"));
     const content = element("creator-ai-summary-content");
     if (content) content.hidden = true;
     [
@@ -296,23 +337,26 @@
       "creator-intelligence-audience",
     ].forEach(id => element(id)?.replaceChildren());
     [
-      "creator-intelligence-ai-tags", "creator-intelligence-categories",
-      "creator-intelligence-content-signals", "creator-intelligence-follower-band",
-      "creator-intelligence-engagement-band", "creator-intelligence-price-band",
+      "creator-intelligence-follower-band",
+      "creator-intelligence-engagement-band",
+      "creator-intelligence-price-band",
       "creator-intelligence-confidence",
-    ].forEach(id => setText(id, "--"));
+    ].forEach(id => setText(id, unrecordedLabel()));
     resetAIDecision();
   }
 
   function resetAIDecision() {
     decisionController?.abort();
     decisionController = null;
+    aiCapability = null;
+    capabilityController?.abort();
+    capabilityController = null;
     const button = element("creator-ai-decision-generate");
     if (button) {
-      button.disabled = false;
+      button.disabled = true;
       button.textContent = t("creatorAiDecisionGenerate");
     }
-    setText("creator-ai-decision-status", t("creatorAiDecisionPrompt"));
+    setText("creator-ai-decision-status", t("creatorAiDecisionChecking"));
     const content = element("creator-ai-decision-content");
     if (content) content.hidden = true;
     [
@@ -380,9 +424,65 @@
     }[code] || "creatorAiDecisionFailed";
   }
 
+  function isAiDecisionConfigured(capability = aiCapability) {
+    return Boolean(capability?.enabled && capability?.key_configured);
+  }
+
+  function applyAiCapability(capability) {
+    aiCapability = capability && typeof capability === "object" ? capability : null;
+    const content = element("creator-ai-decision-content");
+    const generated = Boolean(content) && !content.hidden;
+    const button = element("creator-ai-decision-generate");
+    const configured = isAiDecisionConfigured();
+    if (button && !generated) {
+      button.disabled = !configured;
+      button.textContent = t("creatorAiDecisionGenerate");
+    }
+    if (generated) return;
+    if (!aiCapability) {
+      setText("creator-ai-decision-status", t("creatorAiProviderUnavailable"));
+      return;
+    }
+    if (aiCapability.error_code) {
+      setText("creator-ai-decision-status", t("creatorAiProviderUnavailable"));
+    } else if (!aiCapability.key_configured) {
+      setText("creator-ai-decision-status", t("creatorAiDecisionPrompt"));
+    } else if (!aiCapability.enabled) {
+      setText("creator-ai-decision-status", t("creatorAiProviderDisabled"));
+    } else {
+      setText("creator-ai-decision-status", t("creatorAiDecisionReady"));
+    }
+  }
+
+  async function loadAiDecisionCapability() {
+    const currentLifecycle = lifecycleId;
+    const button = element("creator-ai-decision-generate");
+    capabilityController?.abort();
+    capabilityController = pageContext.resources.createAbortController();
+    const content = element("creator-ai-decision-content");
+    if (button && content?.hidden) button.disabled = true;
+    if (content?.hidden) setText("creator-ai-decision-status", t("creatorAiDecisionChecking"));
+    try {
+      const data = await pageContext.api.get(
+        `/api/creator-library/${encodeURIComponent(creatorId)}/ai-decision`,
+        { signal: capabilityController.signal },
+      );
+      if (!pageContext || currentLifecycle !== lifecycleId) return;
+      applyAiCapability(data?.capability);
+    } catch (error) {
+      if (error?.name !== "AbortError" && pageContext && currentLifecycle === lifecycleId) {
+        applyAiCapability(null);
+      }
+    }
+  }
+
   async function generateAIDecision() {
     const currentLifecycle = lifecycleId;
     const button = element("creator-ai-decision-generate");
+    if (!isAiDecisionConfigured()) {
+      applyAiCapability(aiCapability);
+      return;
+    }
     decisionController?.abort();
     decisionController = pageContext.resources.createAbortController();
     if (button) button.disabled = true;
@@ -410,21 +510,15 @@
     const accountSignal = (Array.isArray(intelligence.accounts) ? intelligence.accounts : []).find(
       item => String(item?.account_uid || "") === String(account?.account_uid || ""),
     );
-    setText("creator-intelligence-ai-tags", (intelligence.ai_tags || []).join(" · ") || "--");
-    setText("creator-intelligence-categories", (intelligence.content_categories || []).join(" · ") || "--");
     renderDefinitionList(element("creator-intelligence-audience"), [
-      [t("creatorFieldCountry"), intelligence.audience_signals?.country],
-      [t("creatorFieldLanguage"), intelligence.audience_signals?.language],
-      [t("creatorFieldPlatform"), (intelligence.audience_signals?.platforms || []).join(" · ")],
+      [t("creatorFieldCountry"), hasRecordedValue(intelligence.audience_signals?.country) ? intelligence.audience_signals.country : unrecordedLabel()],
+      [t("creatorFieldLanguage"), hasRecordedValue(intelligence.audience_signals?.language) ? intelligence.audience_signals.language : unrecordedLabel()],
+      [t("creatorFieldPlatform"), (intelligence.audience_signals?.platforms || []).filter(hasRecordedValue).join(" · ") || unrecordedLabel()],
     ]);
-    setText(
-      "creator-intelligence-content-signals",
-      (intelligence.content_signals || []).map(item => item?.value).filter(Boolean).join(" · ") || "--",
-    );
-    setText("creator-intelligence-follower-band", accountSignal?.follower_band || intelligence.follower_band || "unavailable");
-    setText("creator-intelligence-engagement-band", intelligence.engagement_band || "unavailable");
-    setText("creator-intelligence-price-band", intelligence.price_band || "unavailable");
-    setText("creator-intelligence-confidence", intelligence.confidence || "insufficient");
+    setText("creator-intelligence-follower-band", followerBandLabel(accountSignal?.follower_band || intelligence.follower_band));
+    setText("creator-intelligence-engagement-band", engagementBandLabel(intelligence.engagement_band));
+    setText("creator-intelligence-price-band", priceBandLabel(intelligence.price_band));
+    setText("creator-intelligence-confidence", intelligenceConfidenceLabel(intelligence.confidence));
   }
 
   function renderAISummary(data) {
@@ -437,30 +531,46 @@
     const freshnessStatus = data?.freshness?.status || "unknown";
     const content = element("creator-ai-summary-content");
     if (content) content.hidden = false;
-    renderDefinitionList(element("creator-ai-summary-profile"), [
+    const profileEntries = [
       [t("creatorFieldName"), profile.name],
       [t("creatorFieldPlatform"), profile.platform],
       [t("creatorFieldFollowers"), profile.followers],
       [t("creatorFieldCountry"), profile.country],
       [t("creatorFieldLanguage"), profile.language],
       [t("creatorFieldContentType"), profile.content_category],
-    ]);
-    renderDefinitionList(element("creator-ai-summary-performance"), [
-      [t("creatorFieldAverageViews"), summaryMetric(performance.average_views)],
-      [t("creatorFieldMedianViews"), summaryMetric(performance.median_views)],
-      [t("creatorFieldVideoCount"), summaryMetric(performance.video_count)],
-      [t("creatorFieldScore"), summaryMetric(performance.creator_score)],
-      [t("creatorFieldStability"), summaryMetric(performance.stability)],
-    ]);
+    ];
+    const performanceEntries = [
+      [t("creatorFieldAverageViews"), performance.average_views],
+      [t("creatorFieldMedianViews"), performance.median_views],
+      [t("creatorFieldVideoCount"), performance.video_count],
+      [t("creatorFieldScore"), performance.creator_score],
+      [t("creatorFieldStability"), performance.stability],
+    ];
+    renderDefinitionList(
+      element("creator-ai-summary-profile"),
+      profileEntries.filter(([, value]) => hasRecordedValue(value)),
+    );
+    renderDefinitionList(
+      element("creator-ai-summary-performance"),
+      performanceEntries
+        .filter(([, measurement]) => measurement && hasRecordedValue(measurement.value))
+        .map(([label, measurement]) => [label, summaryMetric(measurement)]),
+    );
     const statusLabel = { sufficient: t("creatorDataSufficient"), partial: t("creatorDataPartial"), insufficient: t("creatorDataInsufficient") }[dataStatus] || t("creatorDataInsufficient");
     setText("creator-ai-summary-data-status", statusLabel);
     setText("creator-ai-summary-freshness", summaryFreshnessLabel(freshnessStatus));
     renderList("creator-ai-summary-observations", observations, t("creatorSummaryNoFacts"));
-    renderList(
-      "creator-ai-summary-limitations",
-      limitations.map(item => item?.message).filter(Boolean),
-      t("creatorSummaryNoLimits"),
-    );
+    const limitationMessages = limitations.map(item => item?.message).filter(Boolean);
+    const pendingMessages = [...limitationMessages];
+    for (const [label] of profileEntries.filter(([, value]) => !hasRecordedValue(value))) {
+      const message = t("creatorPendingField", { field: label });
+      if (!pendingMessages.includes(message)) pendingMessages.push(message);
+    }
+    for (const [label] of performanceEntries.filter(([, measurement]) => !(measurement && hasRecordedValue(measurement.value)))) {
+      const message = t("creatorPendingField", { field: label });
+      if (!pendingMessages.includes(message)) pendingMessages.push(message);
+    }
+    renderList("creator-ai-summary-limitations", pendingMessages, t("creatorSummaryNoLimits"));
     renderIntelligence(intelligence);
     if (dataStatus === "insufficient") {
       setText("creator-ai-summary-status", t("creatorSummaryInsufficient"));
@@ -722,6 +832,10 @@
       renderCreatorCampaigns(campaignsResult.reason);
     }
     render(data);
+    await Promise.all([
+      generateAISummary(),
+      loadAiDecisionCapability(),
+    ]);
   }
 
   async function reloadCreatorCampaigns() {
@@ -1136,6 +1250,8 @@
       summaryController = null;
       decisionController?.abort();
       decisionController = null;
+      capabilityController?.abort();
+      capabilityController = null;
       similarController?.abort();
       similarController = null;
       campaignModal = null;

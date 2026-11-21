@@ -70,7 +70,9 @@ function deferred() {
 async function run() {
   assert.match(html, /id="creator-ai-summary-card"/); // 22
   assert.match(html, /id="creator-ai-mock-badge"[^>]*>本地规则</); // 23
-  assert.match(html, /当前为本地规则生成，未连接真实 AI/); // 24
+  assert.match(html, /本地资料摘要/);
+  assert.match(html, /根据本地已有资料自动整理，不连接模型/);
+  assert.match(html, /待补资料/);
 
   const ids = [
     "creator-library-detail-summary", "creator-library-detail-level", "creator-library-data-meta",
@@ -114,6 +116,7 @@ async function run() {
 
   const calls = [];
   let summaryRequest = deferred();
+  let aiCapability = { enabled: false, key_configured: false };
   const detail = {
     record: {
       creator_id: "creator_one", creator_name: "Creator One", platform: "TikTok",
@@ -141,19 +144,21 @@ async function run() {
       showError() {}, showSaved() {},
       t(key, params = {}) {
         const labels = {
-          creatorSummaryGenerating: "正在生成本地摘要...", creatorSummaryPartial: "摘要已生成，部分数据仍待补充。",
+          creatorSummaryGenerating: "正在整理本地资料摘要...", creatorSummaryPartial: "已根据本地资料整理，部分数据仍待补充。",
           creatorSummaryInsufficient: "数据不足。当前缺少可用于表现分析的数据。", creatorFreshnessStaleDecision: "数据更新时间较早，请在决策前重新采集",
-          creatorSummaryUnavailable: "摘要暂时无法生成，原始达人资料仍可正常查看", creatorSummaryGenerate: "生成摘要",
-          creatorSummaryPrompt: "点击“生成摘要”查看本地确定性分析。", creatorFieldVideoCount: "视频数量", creatorDataPartial: "部分数据可用",
+          creatorSummaryUnavailable: "摘要暂时无法生成，原始达人资料仍可正常查看", creatorSummaryGenerate: "刷新摘要",
+          creatorSummaryPrompt: "正在整理本地资料摘要...", creatorFieldVideoCount: "视频数量", creatorDataPartial: "部分数据可用",
           creatorDataInsufficient: "数据不足", creatorDataSufficient: "数据较完整", creatorSummaryNoFacts: "暂无可展示的事实摘要。",
-          creatorSummaryNoLimits: "当前未发现额外数据限制。", creatorFieldName: "达人名称", creatorFieldPlatform: "平台", creatorFieldFollowers: "粉丝数",
+          creatorSummaryNoLimits: "当前没有待补资料。", creatorUnrecorded: "未记录", creatorPendingField: "{field}未记录。", creatorFieldName: "达人名称", creatorFieldPlatform: "平台", creatorFieldFollowers: "粉丝数",
           creatorFieldCountry: "国家/地区", creatorFieldLanguage: "语言", creatorFieldContentType: "内容类型", creatorFieldAverageViews: "平均播放",
           creatorFieldMedianViews: "中位播放", creatorFieldStability: "稳定性", creatorFreshnessRecommended: "建议更新数据", creatorFreshnessUnknown: "数据更新时间未知",
           creatorSummaryTimeUnknown: "时间未知", dashboardUnnamedCreator: "未命名达人", creatorAccountCount: "{count} 个", creatorFollowers: "粉丝 {count}",
           creatorAnalysisTimeUnknown: "分析时间未知", creatorFreshnessFresh: "最新（{days} 天前）", creatorFreshnessUpdate: "建议更新（{days} 天前）", creatorFreshnessStale: "数据过期（{days} 天前）",
           creatorAccount: "账号", creatorUnknownPlatform: "未知平台", creatorDataLoading: "正在加载达人资料...", creatorManualReview: "请结合主页内容进行人工判断。",
           creatorNoStrengths: "暂无优势结论。", creatorNoRisks: "暂无风险结论。", creatorArchive: "归档达人", creatorRestore: "恢复达人",
-          creatorAiDecisionGenerate: "生成 AI 判断", creatorAiDecisionPrompt: "点击后生成", creatorAiDecisionGenerating: "正在请求",
+          creatorAiDecisionGenerate: "生成 AI 判断", creatorAiDecisionPrompt: "请先在设置中配置 AI；点击后才会产生远程请求，并可能产生费用。", creatorAiDecisionGenerating: "正在请求",
+          creatorAiDecisionChecking: "正在检查 AI 配置...", creatorAiDecisionReady: "AI 已配置。仅在你点击后才会向所选服务商发送请求，并可能产生费用。",
+          creatorAiProviderDisabled: "AI 未启用，请先到设置中启用所选服务商。", creatorAiProviderUnavailable: "AI 配置不完整或服务商暂不可用；本地资料仍可正常查看。",
           creatorAiDecisionComplete: "AI 判断已生成。请结合原始数据人工复核。", creatorAiDecisionRegenerate: "重新生成 AI 判断",
           creatorAiConsider: "可进一步考虑", creatorAiConfidenceMedium: "中", creatorAiNoContent: "暂无",
           creatorAiDecisionMeta: "服务商：{provider} · 模型：{model} · 生成时间：{time}",
@@ -166,6 +171,7 @@ async function run() {
       async get(url) {
         calls.push(url);
         if (url.endsWith("/ai-summary")) return summaryRequest.promise;
+        if (url.endsWith("/ai-decision")) return { capability: aiCapability, decision: null };
         if (url.startsWith("/api/campaigns")) return { campaigns: [] };
         return detail;
       },
@@ -185,11 +191,6 @@ async function run() {
     },
   };
 
-  await registeredPage.load(context);
-  registeredPage.bind();
-  assert.equal(calls.some(url => url.endsWith("/ai-summary")), false); // 25
-  assert.equal(calls.some(call => typeof call === "object" && call.url.endsWith("/ai-decision")), false);
-
   const partial = {
     mode: "mock",
     data_status: "partial",
@@ -205,13 +206,27 @@ async function run() {
     limitations: [{ message: "缺少有效中位播放测量。" }],
     freshness: { status: "update_recommended" },
   };
-  const firstClick = elements.get("creator-ai-summary-generate").dispatch("click");
-  await Promise.resolve();
-  assert.equal(calls.filter(url => url.endsWith("/ai-summary")).length, 1); // 26
-  assert.match(elements.get("creator-ai-summary-status").textContent, /正在生成/); // 27
   summaryRequest.resolve(partial);
-  await firstClick;
+  await registeredPage.load(context);
+  registeredPage.bind();
+  assert.equal(calls.filter(url => url.endsWith("/ai-summary")).length, 1); // 25 auto-load
+  assert.equal(calls.filter(url => typeof url === "string" && url.endsWith("/ai-decision")).length, 1);
+  assert.equal(calls.some(call => typeof call === "object" && call.url.endsWith("/ai-decision")), false);
   assert.equal(elements.get("creator-ai-summary-content").hidden, false);
+  assert.match(elements.get("creator-ai-summary-status").textContent, /部分数据/);
+  assert.equal(elements.get("creator-ai-decision-content").hidden, true);
+  assert.match(elements.get("creator-ai-decision-status").textContent, /请先在设置中配置 AI/);
+  assert.equal(elements.get("creator-ai-decision-generate").disabled, true);
+  await elements.get("creator-ai-decision-generate").dispatch("click");
+  assert.equal(calls.some(call => typeof call === "object" && call.url.endsWith("/ai-decision")), false);
+
+  aiCapability = { enabled: true, key_configured: true };
+  summaryRequest = deferred();
+  summaryRequest.resolve(partial);
+  await registeredPage.load(context);
+  assert.match(elements.get("creator-ai-decision-status").textContent, /AI 已配置/);
+  assert.equal(elements.get("creator-ai-decision-generate").disabled, false);
+  assert.equal(elements.get("creator-ai-decision-content").hidden, true);
   assert.match(elements.get("creator-ai-summary-status").textContent, /部分数据/); // 28
   assert.match(descendantsText(elements.get("creator-ai-summary-performance")), /视频数量 30/); // 32
 
@@ -227,8 +242,10 @@ async function run() {
   await insufficientClick;
   assert.match(elements.get("creator-ai-summary-status").textContent, /数据不足/); // 29
   const missingVideoText = descendantsText(elements.get("creator-ai-summary-performance"));
-  assert.match(missingVideoText, /视频数量 --/);
+  const pendingText = descendantsText(elements.get("creator-ai-summary-limitations"));
   assert.doesNotMatch(missingVideoText, /视频数量 0(?:\D|$)/); // 33
+  assert.doesNotMatch(missingVideoText, /视频数量 --/);
+  assert.match(pendingText, /视频数量/);
 
   summaryRequest = deferred();
   const staleClick = elements.get("creator-ai-summary-generate").dispatch("click");

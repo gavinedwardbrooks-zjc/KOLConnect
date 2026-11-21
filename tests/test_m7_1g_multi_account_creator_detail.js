@@ -119,6 +119,20 @@ async function run() {
   const api = {
     async get(url) {
       calls.push({ method: "GET", url });
+      if (url.endsWith("/ai-summary")) {
+        return {
+          data_status: "partial",
+          profile: { name: "INSA", platform: "YouTube", followers: "1.14M", country: "brazil", language: "葡萄牙语", content_category: "pov" },
+          performance: {},
+          observations: [],
+          limitations: [],
+          freshness: { status: "unknown" },
+        };
+      }
+      if (url.endsWith("/ai-decision")) {
+        return { capability: { enabled: false, key_configured: false }, decision: null };
+      }
+      if (url.includes("/historical-performance")) return { cooperation_count: 0 };
       if (url.startsWith("/api/creator-library/")) return clone(response);
       if (url.startsWith("/api/campaigns?")) return { campaigns: [] };
       throw new Error(`Unexpected GET ${url}`);
@@ -161,7 +175,7 @@ async function run() {
           creatorFieldBio: "简介", creatorFieldSampleSize: "样本数量", creatorFieldAverageViews: "平均播放", creatorFieldMedianViews: "中位播放",
           creatorFieldMaxViews: "最高播放", creatorFieldMinViews: "最低播放", creatorFieldViewStability: "播放稳定性", creatorFieldViewCoverage: "播放完整率",
           creatorManualReview: "请结合主页内容进行人工判断。", creatorNoStrengths: "暂无优势结论。", creatorNoRisks: "暂无风险结论。",
-          creatorArchive: "归档达人", creatorRestore: "恢复达人", creatorSummaryGenerate: "生成摘要", creatorSummaryPrompt: "点击“生成摘要”查看本地确定性分析。",
+          creatorArchive: "归档达人", creatorRestore: "恢复达人", creatorSummaryGenerate: "刷新摘要", creatorSummaryPrompt: "正在整理本地资料摘要...", creatorSummaryGenerating: "正在整理本地资料摘要...", creatorUnrecorded: "未记录", creatorAiDecisionChecking: "正在检查 AI 配置...", creatorAiDecisionPrompt: "请先在设置中配置 AI；点击后才会产生远程请求，并可能产生费用。", creatorAiDecisionGenerate: "生成 AI 判断", creatorAiProviderUnavailable: "AI 配置不完整或服务商暂不可用；本地资料仍可正常查看。",
         };
         return String(labels[key] || key).replace(/\{(\w+)\}/g, (_match, name) => params[name] ?? "");
       },
@@ -222,7 +236,7 @@ async function run() {
   assert.match(indexHtml, /data-detail-tab="content" data-i18n="creatorContentPerformance">内容表现</);
   assert.match(indexHtml, /data-detail-tab="history" data-i18n="creatorHistoryTrend">历史趋势</);
   assert.doesNotMatch(indexHtml, /Legacy Cooperation|data-detail-tab="cooperations"|历史合作（只读）/);
-  assert.ok(indexHtml.indexOf("参与 Campaign") < indexHtml.indexOf("AI 达人摘要"));
+  assert.ok(indexHtml.indexOf("参与 Campaign") < indexHtml.indexOf("本地资料摘要"));
   console.log("M7.1g multi-account Creator Detail UI: OK");
 }
 
