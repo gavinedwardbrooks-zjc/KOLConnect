@@ -90,9 +90,9 @@
     for (const name of ["views", "likes", "comments", "shares"]) {
       shadow.querySelector(`[data-metric="${name}"]`).textContent = metricText(capture?.metrics?.[name]?.value);
     }
-    const available = Object.values(capture?.metrics || {}).filter((field) => field?.value != null).length;
+    const available = ["views", "likes", "comments"].filter((name) => capture?.metrics?.[name]?.value != null).length;
     status.textContent = available
-      ? `${capture.capture_status === "success" ? "读取完成" : "部分读取"} · ${available}/4 项可信指标`
+      ? `${capture.capture_status === "success" ? "读取完成" : "部分读取"} · ${available}/3 项可信指标`
       : (SAFE_FAILURES[capture?.safe_error_code] || "当前页面尚未提供可验证指标。");
   };
   const preview = async () => {

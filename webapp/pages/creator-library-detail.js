@@ -56,11 +56,30 @@
     return Number.isFinite(number) ? number.toLocaleString(locale) : String(value);
   }
 
-  function formatTime(value) {
-    if (!value) return "--";
+  function formatBeijingDisplayTime(value, fallback) {
+    const empty = fallback != null ? fallback : "";
+    if (global.KOLConnectDateTime?.formatBeijingTime) {
+      return global.KOLConnectDateTime.formatBeijingTime(value, empty);
+    }
+    if (value == null || value === "") return empty;
     const date = new Date(value);
-    const locale = global.KOLConnectI18n?.getLocale?.() === "en" ? "en-US" : "zh-CN";
-    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString(locale);
+    if (Number.isNaN(date.getTime())) return empty || String(value);
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Shanghai",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    }).formatToParts(date);
+    const get = type => parts.find(part => part.type === type)?.value || "";
+    return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}:${get("second")} 北京时间`;
+  }
+
+  function formatTime(value) {
+    return formatBeijingDisplayTime(value, value ? String(value) : "--");
   }
 
   function formatFreshness(freshness) {
@@ -211,6 +230,22 @@
       : "--";
   }
 
+  function formatCreatorCpmSummary(windows) {
+    const order = ["12h", "24h", "3d"];
+    const labels = { "12h": t("cpmWindow12h"), "24h": t("cpmWindow24h"), "3d": t("cpmWindow3d") };
+    if (!windows) return t("cpmUnavailable");
+    return order.map(id => {
+      const row = windows[id] || {};
+      if (row.cpm != null) return `${labels[id]}：${formatMetric(row.cpm)}`;
+      const parts = Object.entries(row.by_currency || {}).map(([currency, item]) => (
+        item?.cpm == null ? `${currency} —` : `${currency} ${formatMetric(item.cpm)}`
+      ));
+      if (parts.length > 1) return `${labels[id]}：${parts.join(" · ")}（${t("cpmMixedCurrency")}）`;
+      if (parts.length === 1) return `${labels[id]}：${parts[0]}`;
+      return `${labels[id]}：—`;
+    }).join("  ·  ");
+  }
+
   function renderHistoricalPerformance() {
     const data = historicalPerformance;
     const summary = element("creator-history-performance-summary");
@@ -238,9 +273,9 @@
       line.textContent = t("creatorHistoryEfficiency", { currency, cpv: formatMetric(values?.cpv), cpe: formatMetric(values?.cpe) });
       money.appendChild(line);
     });
-    const roi = document.createElement("p");
-    roi.textContent = t("creatorHistoryRoiUnavailable");
-    money.appendChild(roi);
+    const cpm = document.createElement("p");
+    cpm.textContent = formatCreatorCpmSummary(data?.cpm_windows);
+    money.appendChild(cpm);
 
     const campaignTitle = document.createElement("h3");
     campaignTitle.textContent = t("creatorHistoryCampaigns");

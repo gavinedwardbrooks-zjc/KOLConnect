@@ -21,6 +21,7 @@ PLATFORMS = {"tiktok": "TikTok", "instagram": "Instagram", "youtube": "YouTube"}
 STATUSES = {"success", "partial", "insufficient", "failed"}
 CONFIDENCE = {"low", "medium", "high"}
 METRICS = ("views", "likes", "comments", "shares")
+CORE_METRICS = ("views", "likes", "comments")
 
 
 def _utc_now() -> datetime:
@@ -199,11 +200,17 @@ class PublicationCaptureService:
         for name in METRICS:
             values[name], provenance[name] = self._field_state(metrics_payload, name)
         available = [name for name, value in values.items() if value is not None]
-        if status in {"success", "partial"} and not available:
-            status = "insufficient"
-        elif available and status in {"insufficient", "failed"}:
+        core_available = [name for name in CORE_METRICS if values.get(name) is not None]
+        if len(core_available) == len(CORE_METRICS):
+            status = "success"
+        elif core_available:
             status = "partial"
-        completeness = "complete" if len(available) == len(METRICS) else ("partial" if available else "none")
+        else:
+            status = "insufficient"
+        completeness = (
+            "complete" if len(core_available) == len(CORE_METRICS)
+            else ("partial" if core_available else "none")
+        )
         observation = None
         if available:
             confidence_order = {"low": 0, "medium": 1, "high": 2}

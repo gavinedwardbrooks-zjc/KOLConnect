@@ -376,6 +376,23 @@ class CampaignPublicationCaptureTests(unittest.TestCase):
         self.assertIsNone(result["observation"])
         self.assertEqual([], self.observations.history("publication_instagram"))
 
+    def test_core_metrics_without_shares_are_complete_success(self):
+        request = self.service().create_request("relation_tiktok", "publication_tiktok")
+        result = self.submit(request, metrics=self.metrics(views=12, likes=2, comments=1, shares=None), status="partial")
+        self.assertEqual("success", result["attempt"]["capture_status"])
+        self.assertEqual("complete", result["attempt"]["completeness"])
+        self.assertIsNone(result["observation"]["shares"])
+        self.assertEqual(25.0, result["observation"]["engagement_rate"])
+
+    def test_shares_only_is_not_success_or_partial(self):
+        request = self.service().create_request("relation_tiktok", "publication_tiktok")
+        result = self.submit(request, metrics=self.metrics(None, None, None, 40), status="success")
+        self.assertEqual("insufficient", result["attempt"]["capture_status"])
+        self.assertEqual("none", result["attempt"]["completeness"])
+        self.assertIsNone(result["observation"]["views"])
+        self.assertEqual(40, result["observation"]["shares"])
+        self.assertIsNone(result["observation"]["engagement_rate"])
+
     def test_one_reliable_field_writes_partial_observation_without_inventing_views(self):
         request = self.service().create_request("relation_instagram", "publication_instagram")
         result = self.submit(

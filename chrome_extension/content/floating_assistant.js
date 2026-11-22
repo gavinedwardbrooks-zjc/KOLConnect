@@ -51,6 +51,25 @@
   const contentCategoryOptions = globalThis.KOLConnectConfig?.CONTENT_CATEGORY_OPTIONS || [];
   if (!SessionController || !pageSupport || !contentCategoryOptions.length) return;
 
+  function formatBeijingDisplayTime(value, fallback) {
+    const empty = fallback != null ? fallback : "—";
+    if (value == null || value === "") return empty;
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return empty;
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Shanghai",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    }).formatToParts(date);
+    const get = (type) => parts.find((part) => part.type === type)?.value || "";
+    return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}:${get("second")} 北京时间`;
+  }
+
   for (const staleId of [ROOT_ID, "kolconnect-next-assistant"]) {
     document.getElementById(staleId)?.remove();
   }
@@ -1060,7 +1079,7 @@
         const sources = [["views", "播放"], ["likes", "点赞"], ["comments", "评论"], ["published_at", "发布时间"]]
           .map(([key, label]) => `${label} ${item.field_provenance?.[key]?.layer || "—"}/${item.field_provenance?.[key]?.confidence || "missing"}`);
         const lines = [];
-        if (item.capture_layer) lines.push(`来源 ${item.capture_layer} · ${sources.join(" · ")} · 观察时间 ${item.observed_at || "—"}`);
+        if (item.capture_layer) lines.push(`来源 ${item.capture_layer} · ${sources.join(" · ")} · 观察时间 ${formatBeijingDisplayTime(item.observed_at)}`);
         if (reasons.length) lines.push(`缺失原因：${[...new Set(reasons)].join("；")}`);
         auditDetails.append(create("div", "kol-content-missing", lines.join("\n")));
       }
@@ -1394,7 +1413,7 @@
       }).filter(Boolean);
       const firstObserved = candidate.first_observed_at || candidate.observed_at;
       const evidence = create("small", "kol-discovery-evidence",
-        `来源达人 ${seedNames.length ? seedNames.map((name) => `@${name}`).join("、") : "未知"} · ${candidate.platform || discoveryPlatform} 推荐账号区域 · 首次发现 ${firstObserved ? new Date(firstObserved).toLocaleString() : "未知"}`);
+        `来源达人 ${seedNames.length ? seedNames.map((name) => `@${name}`).join("、") : "未知"} · ${candidate.platform || discoveryPlatform} 推荐账号区域 · 首次发现 ${formatBeijingDisplayTime(firstObserved, "未知")}`);
       const details = create("span", "kol-discovery-candidate");
       details.append(text, badge, evidence);
       row.append(checkbox, details);

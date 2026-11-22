@@ -84,6 +84,29 @@
     return String(value);
   }
 
+  function formatBeijingDisplayTime(value, fallback) {
+    const empty = fallback != null ? fallback : "";
+    if (global.KOLConnectDateTime?.formatBeijingTime) {
+      return global.KOLConnectDateTime.formatBeijingTime(value, empty);
+    }
+    if (value == null || value === "") return empty;
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return empty || String(value);
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Shanghai",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    }).formatToParts(date);
+    const get = type => parts.find(part => part.type === type)?.value || "";
+    const label = global.KOLConnectDateTime?.TIME_ZONE_LABEL || "Asia/Shanghai";
+    return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}:${get("second")} ${label}`;
+  }
+
   function formatNumber(value) {
     if (value === "" || value == null) return "--";
     const number = Number(value);
@@ -260,7 +283,7 @@
     appendOverviewItem(t("campaignDetailEndDate"), campaign?.end_date);
     appendOverviewItem(t("campaignDetailBudget"), formatNumber(campaign?.budget));
     appendOverviewItem(t("campaignDetailOwner"), campaign?.owner);
-    appendOverviewItem(t("campaignDetailCreatedAt"), campaign?.created_at);
+    appendOverviewItem(t("campaignDetailCreatedAt"), formatBeijingDisplayTime(campaign?.created_at, campaign?.created_at || "—"));
     element("campaign-detail-goal").textContent = valueOrDash(campaign?.goal);
 
     const badges = element("campaign-detail-badges");
@@ -347,7 +370,6 @@
       row.appendChild(createCell(formatMoney(relation.cost, relation.cost_currency)));
       appendLinksCell(row, relation.publish_links);
       row.appendChild(createCell(formatNumber(relation.views)));
-      row.appendChild(createCell(formatNumber(relation.roi)));
 
       const actionCell = document.createElement("td");
       const actionRow = document.createElement("div");
@@ -606,6 +628,29 @@
     container.appendChild(item);
   }
 
+  function formatCampaignCpmSummary(windows) {
+    const order = ["12h", "24h", "3d"];
+    const labels = { "12h": t("cpmWindow12h"), "24h": t("cpmWindow24h"), "3d": t("cpmWindow3d") };
+    if (!windows) return t("cpmUnavailable");
+    return order.map(id => {
+      const row = windows[id] || {};
+      const byCurrency = row.by_currency || {};
+      const currencies = Object.keys(byCurrency);
+      if (!currencies.length) return `${labels[id] || id}：—`;
+      if (currencies.length > 1 && row.cpm == null) {
+        const parts = currencies.map(currency => {
+          const item = byCurrency[currency] || {};
+          return item.cpm == null ? `${currency} —` : `${currency} ${formatNumber(item.cpm)}`;
+        });
+        const reason = row.reason === "MIXED_CURRENCY" ? t("cpmMixedCurrency") : "";
+        return `${labels[id] || id}：${parts.join(" · ")}${reason ? `（${reason}）` : ""}`;
+      }
+      const only = byCurrency[currencies[0]] || {};
+      if (only.cpm == null) return `${labels[id] || id}：—${row.reason || only.reason ? `（${t("cpmUnavailableReason")}）` : ""}`;
+      return `${labels[id] || id}：${currencies[0]} ${formatNumber(only.cpm)}`;
+    }).join("  ·  ");
+  }
+
   function renderCampaignPerformanceAnalytics() {
     const data = campaignPerformance;
     const totals = data?.totals || {};
@@ -625,12 +670,14 @@
     appendPerformanceHighlight(
       t("campaignDetailFastestGrowth"),
       fastest?.creator_name,
-      fastest ? t("campaignDetailGrowthPeriod", { rate: formatNumber(fastest.growth_rate), start: fastest.start_observed_at, end: fastest.end_observed_at }) : t("campaignDetailNeedTwoObservations"),
+      fastest ? t("campaignDetailGrowthPeriod", { rate: formatNumber(fastest.growth_rate), start: formatBeijingDisplayTime(fastest.start_observed_at, fastest.start_observed_at), end: formatBeijingDisplayTime(fastest.end_observed_at, fastest.end_observed_at) }) : t("campaignDetailNeedTwoObservations"),
     );
     setText(
       "campaign-performance-money",
       t("campaignDetailMoneySummary", { cost: currencyGroupsText(data?.total_cost_by_currency), quote: currencyGroupsText(data?.total_quote_by_currency), unknownCost: data?.unknown_currency_records?.cost || 0, unknownQuote: data?.unknown_currency_records?.quote || 0 }),
     );
+    const cpmBox = element("campaign-performance-cpm");
+    if (cpmBox) cpmBox.textContent = formatCampaignCpmSummary(data?.cpm_windows);
 
     const trends = element("campaign-performance-trends");
     if (!trends) return;
@@ -658,11 +705,54 @@
       ["campaignDetailObservedAt", "campaignDetailViews", "campaignDetailLikes", "campaignDetailComments", "campaignDetailEngagementRate"].forEach(key => headRow.appendChild(createCell(t(key))));
       head.appendChild(headRow);
       const body = document.createElement("tbody");
-      series.forEach(point => {
-        const row = document.createElement("tr");
-        [point.observed_at, point.views, point.likes, point.comments, point.engagement_rate == null ? null : `${point.engagement_rate}%`]
-          .forEach(value => row.appendChild(createCell(metricText(value))));
-        body.appendChild(row);
+      const grouped = global.KOLConnectObservationHistory?.groupObservationsByRecency(series) || { windows: [{ id: "all", fallback: "", items: series, expanded: series, collapsed: [] }] };
+      grouped.windows.forEach(bucket => {
+        if (!bucket.items.length) return;
+        const labelRow = document.createElement("tr");
+        const labelCell = document.createElement("td");
+        labelCell.colSpan = 5;
+        labelCell.className = "campaign-observation-window-label";
+        const hiddenCount = bucket.collapsed.length;
+        const rawLabel = t(bucket.labelKey || "observationWindowOlder", { count: bucket.items.length });
+        const usable = typeof rawLabel === "string" && rawLabel && rawLabel !== bucket.labelKey && !rawLabel.includes("{count}");
+        labelCell.textContent = usable ? rawLabel : `${bucket.fallback || ""}（${bucket.items.length}）`;
+        labelRow.appendChild(labelCell);
+        body.appendChild(labelRow);
+        const appendPoint = point => {
+          const row = document.createElement("tr");
+          [formatBeijingDisplayTime(point.observed_at, point.observed_at), point.views, point.likes, point.comments, point.engagement_rate == null ? null : `${point.engagement_rate}%`]
+            .forEach((value, index) => row.appendChild(createCell(index === 0 ? (value || "—") : metricText(value))));
+          body.appendChild(row);
+        };
+        bucket.expanded.forEach(appendPoint);
+        if (hiddenCount) {
+          const extraRows = [];
+          const toggleRow = document.createElement("tr");
+          const toggleCell = document.createElement("td");
+          toggleCell.colSpan = 5;
+          const toggle = document.createElement("button");
+          toggle.type = "button";
+          toggle.className = "soft-btn compact-btn";
+          toggle.textContent = t("observationShowEarlier", { count: hiddenCount });
+          toggle.addEventListener("click", () => {
+            const open = toggle.dataset.open === "true";
+            extraRows.forEach(row => { row.hidden = open; });
+            toggle.dataset.open = open ? "false" : "true";
+            toggle.textContent = open ? t("observationShowEarlier", { count: hiddenCount }) : t("observationHideEarlier");
+          });
+          toggleCell.appendChild(toggle);
+          toggleRow.appendChild(toggleCell);
+          body.appendChild(toggleRow);
+          bucket.collapsed.forEach(point => {
+            const row = document.createElement("tr");
+            row.hidden = true;
+            row.className = "campaign-observation-collapsed";
+            [formatBeijingDisplayTime(point.observed_at, point.observed_at), point.views, point.likes, point.comments, point.engagement_rate == null ? null : `${point.engagement_rate}%`]
+              .forEach((value, index) => row.appendChild(createCell(index === 0 ? (value || "—") : metricText(value))));
+            body.appendChild(row);
+            extraRows.push(row);
+          });
+        }
       });
       table.append(head, body);
       section.append(heading, identity, table);
@@ -673,7 +763,7 @@
           const delta = publication.growth?.[metric];
           if (!delta) return t("campaignDetailGrowthUnavailable", { label: t(label) });
           const percentage = delta.percentage == null ? t("campaignDetailPercentageUnavailable") : `${formatNumber(delta.percentage)}%`;
-          return t("campaignDetailGrowthValue", { label: t(label), value: formatNumber(delta.absolute), percentage, start: delta.start_observed_at, end: delta.end_observed_at, decrease: delta.status === "decrease" ? t("campaignDetailObservationDecreased") : "" });
+          return t("campaignDetailGrowthValue", { label: t(label), value: formatNumber(delta.absolute), percentage, start: formatBeijingDisplayTime(delta.start_observed_at, delta.start_observed_at), end: formatBeijingDisplayTime(delta.end_observed_at, delta.end_observed_at), decrease: delta.status === "decrease" ? t("campaignDetailObservationDecreased") : "" });
         }).join("；");
       section.appendChild(growth);
       trends.appendChild(section);
@@ -737,7 +827,7 @@
       title.textContent = relation.creator_name || t("unnamedCreator");
       const meta = document.createElement("small");
       const latestMetricTime = Object.values(analytics?.latest_metrics || {}).map(item => item?.observed_at).filter(Boolean).sort().at(-1);
-      meta.textContent = `${publication.platform || t("creatorUnknownPlatform")} · ${latestMetricTime ? t("campaignDetailLastSuccessfulCapture", { observedAt: latestMetricTime }) : t("campaignDetailNotChecked")}`;
+      meta.textContent = `${publication.platform || t("creatorUnknownPlatform")} · ${latestMetricTime ? t("campaignDetailLastSuccessfulCapture", { observedAt: formatBeijingDisplayTime(latestMetricTime, latestMetricTime) }) : t("campaignDetailNotChecked")}`;
       identity.append(title, meta);
       const refresh = document.createElement("button");
       refresh.type = "button";
@@ -775,7 +865,7 @@
         const metricObservedAt = analytics?.latest_metrics?.[metricName]?.observed_at;
         if (metricObservedAt) {
           const measured = document.createElement("small");
-          measured.textContent = t("campaignDetailMetricObservedAt", { observedAt: metricObservedAt });
+          measured.textContent = t("campaignDetailMetricObservedAt", { observedAt: formatBeijingDisplayTime(metricObservedAt, metricObservedAt) });
           item.appendChild(measured);
         }
         metrics.appendChild(item);
@@ -1369,7 +1459,6 @@
     element("campaign-creator-views").value = "";
     element("campaign-creator-likes").value = "";
     element("campaign-creator-comments").value = "";
-    element("campaign-creator-roi").value = "";
     element("campaign-creator-performance-note").value = "";
     const executionOwner = element("campaign-creator-execution-owner");
     const nextAction = element("campaign-creator-next-action");
@@ -1554,7 +1643,7 @@
     const observed = document.createElement("small");
     observed.className = "hint";
     observed.textContent = publication.observed_at
-      ? t("campaignDetailRecordedAt", { observedAt: publication.observed_at })
+      ? t("campaignDetailRecordedAt", { observedAt: formatBeijingDisplayTime(publication.observed_at, publication.observed_at) })
       : t("campaignDetailObservationAtSave");
 
     const remove = document.createElement("button");
@@ -1625,7 +1714,6 @@
     assignFormValue("campaign-creator-views", relation.views);
     assignFormValue("campaign-creator-likes", relation.likes);
     assignFormValue("campaign-creator-comments", relation.comments);
-    assignFormValue("campaign-creator-roi", relation.roi);
     assignFormValue("campaign-creator-performance-note", relation.performance_note);
     assignFormValue("campaign-creator-execution-owner", relation.owner);
     assignFormValue("campaign-creator-next-action", relation.next_action);
@@ -1669,7 +1757,6 @@
       views: element("campaign-creator-views").value.trim(),
       likes: element("campaign-creator-likes").value.trim(),
       comments: element("campaign-creator-comments").value.trim(),
-      roi: element("campaign-creator-roi").value.trim(),
       performance_note: element("campaign-creator-performance-note").value.trim(),
     };
   }

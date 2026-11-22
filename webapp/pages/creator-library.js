@@ -493,10 +493,31 @@
     return Number.isFinite(number) ? number.toLocaleString() : String(value);
   }
 
-  function formatTime(value) {
-    if (!value) return "--";
+  function formatBeijingDisplayTime(value, fallback) {
+    const empty = fallback != null ? fallback : "";
+    if (global.KOLConnectDateTime?.formatBeijingTime) {
+      return global.KOLConnectDateTime.formatBeijingTime(value, empty);
+    }
+    if (value == null || value === "") return empty;
     const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
+    if (Number.isNaN(date.getTime())) return empty || String(value);
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Shanghai",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    }).formatToParts(date);
+    const get = type => parts.find(part => part.type === type)?.value || "";
+    const label = global.KOLConnectDateTime?.TIME_ZONE_LABEL || "Asia/Shanghai";
+    return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}:${get("second")} ${label}`;
+  }
+
+  function formatTime(value) {
+    return formatBeijingDisplayTime(value, value ? String(value) : "--");
   }
 
   function formatTrend(change) {

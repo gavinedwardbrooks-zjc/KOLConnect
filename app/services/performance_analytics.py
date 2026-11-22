@@ -3,7 +3,7 @@ from __future__ import annotations
 """Pure M8.5 analytics over append-only Publication observations."""
 
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import math
 from typing import Any
@@ -141,6 +141,120 @@ def publication_trend(publication: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+
+CPM_WINDOWS = (("12h", 12), ("24h", 24), ("3d", 72))
+
+
+def _trusted_views(observation: dict[str, Any]) -> float | None:
+    value = _number(observation.get("views"))
+    if value is None:
+        return None
+    provenance = observation.get("field_provenance") if isinstance(observation.get("field_provenance"), dict) else {}
+    field = provenance.get("views") if isinstance(provenance.get("views"), dict) else {}
+    confidence = str(field.get("confidence") or observation.get("confidence") or "").strip().lower()
+    if confidence == "low":
+        return None
+    return value
+
+
+def _latest_trusted_views_in_window(publication: dict[str, Any], now: datetime, hours: int) -> float | None:
+    cutoff = now - timedelta(hours=hours)
+    latest = None
+    for observation in publication.get("observations", []):
+        observed = _parse_time(observation.get("observed_at"))
+        if observed is None or observed > now or observed < cutoff:
+            continue
+        if _trusted_views(observation) is None:
+            continue
+        if latest is None or _observation_key(observation) > _observation_key(latest):
+            latest = observation
+    return _trusted_views(latest) if latest else None
+
+
+def compute_cpm(cost: float | None, views: float | None) -> int | float | None:
+    if cost is None or cost <= 0 or views is None or views <= 0:
+        return None
+    return _rounded(cost / (views / 1000.0), 4)
+
+
+def cpm_windows(rows: list[dict[str, Any]], now: datetime | None = None) -> dict[str, Any]:
+    current = now or datetime.now(timezone.utc)
+    current = current.replace(tzinfo=timezone.utc) if current.tzinfo is None else current.astimezone(timezone.utc)
+    publications = _group_publications(rows)
+    relation_rows: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        relation_id = str(row.get("campaign_creator_id") or "")
+        if relation_id:
+            relation_rows.setdefault(relation_id, row)
+    result: dict[str, Any] = {}
+    for window_id, hours in CPM_WINDOWS:
+        by_currency: dict[str, dict[str, Any]] = {}
+        unknown_cost = 0
+        for relation_id, row in relation_rows.items():
+            cost = _number(row.get("cost"))
+            currency = _currency(row.get("cost_currency"))
+            if cost is None:
+                continue
+            if not currency:
+                unknown_cost += 1
+                continue
+            owned = [item for item in publications.values() if item.get("campaign_creator_id") == relation_id]
+            views = [_latest_trusted_views_in_window(item, current, hours) for item in owned]
+            bucket = by_currency.setdefault(currency, {
+                "cost": 0.0,
+                "views": 0.0,
+                "views_complete": True,
+                "relation_count": 0,
+                "publication_count": 0,
+            })
+            bucket["relation_count"] += 1
+            bucket["publication_count"] += len(owned)
+            if not owned or any(value is None for value in views):
+                bucket["views_complete"] = False
+            else:
+                bucket["cost"] += cost
+                bucket["views"] += sum(views)
+        currency_rows: dict[str, Any] = {}
+        for currency, bucket in sorted(by_currency.items()):
+            if not bucket["views_complete"]:
+                reason = "TRUSTED_VIEWS_INCOMPLETE"
+                cpm = None
+            elif bucket["views"] <= 0:
+                reason = "TRUSTED_VIEWS_MISSING"
+                cpm = None
+            elif bucket["cost"] <= 0:
+                reason = "CONFIRMED_COST_MISSING"
+                cpm = None
+            else:
+                reason = None
+                cpm = compute_cpm(bucket["cost"], bucket["views"])
+            currency_rows[currency] = {
+                "cpm": cpm,
+                "cost": _rounded(bucket["cost"]) if bucket["cost"] else None,
+                "views": _rounded(bucket["views"]) if bucket["views"] else None,
+                "reason": reason,
+            }
+        if not currency_rows:
+            has_cost = any(_number(row.get("cost")) is not None for row in relation_rows.values())
+            window_reason = "UNKNOWN_CURRENCY" if unknown_cost else ("CONFIRMED_COST_MISSING" if not has_cost else "TRUSTED_VIEWS_MISSING")
+            aggregate = None
+        elif len(currency_rows) > 1:
+            window_reason = "MIXED_CURRENCY"
+            aggregate = None
+        else:
+            only = next(iter(currency_rows.values()))
+            aggregate = only["cpm"]
+            window_reason = only["reason"]
+        result[window_id] = {
+            "hours": hours,
+            "cpm": aggregate,
+            "reason": window_reason,
+            "by_currency": currency_rows,
+            "unknown_currency_cost_records": unknown_cost,
+        }
+    return result
+
+
 def _latest_valid(publication: dict[str, Any], metric: str) -> float | None:
     for observation in reversed(publication.get("observations", [])):
         value = _number(observation.get(metric))
@@ -234,7 +348,8 @@ def campaign_performance(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "total_quote_by_currency": monetary["total_quote_by_currency"],
         "efficiency_by_currency": monetary["efficiency_by_currency"],
         "unknown_currency_records": monetary["unknown_currency_records"],
-        "roi": monetary["roi"], "roi_reason": monetary["roi_reason"],
+        "roi": None, "roi_reason": "ROI_RETIRED_USE_CPM",
+        "cpm_windows": cpm_windows(rows),
         "publications": [publication_trend(item) for item in publications.values()],
     }
 
@@ -316,5 +431,6 @@ def creator_historical_performance(rows: list[dict[str, Any]]) -> dict[str, Any]
             "views_complete": value["views_complete"],
             "engagement_complete": value["engagement_complete"],
         } for key, value in sorted(efficiency.items())},
-        "roi": None, "roi_reason": "AUTHORITATIVE_RETURN_INPUT_UNAVAILABLE",
+        "roi": None, "roi_reason": "ROI_RETIRED_USE_CPM",
+        "cpm_windows": cpm_windows(rows),
     }

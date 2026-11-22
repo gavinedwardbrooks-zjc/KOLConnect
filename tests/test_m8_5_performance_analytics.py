@@ -270,7 +270,8 @@ class M85PerformanceAnalyticsTests(unittest.TestCase):
         self.assertEqual(0.2, result["efficiency_by_currency"]["USD"]["cpv"])
         self.assertEqual(1, result["efficiency_by_currency"]["USD"]["cpe"])
         self.assertIsNone(result["roi"])
-        self.assertEqual("AUTHORITATIVE_RETURN_INPUT_UNAVAILABLE", result["roi_reason"])
+        self.assertEqual("ROI_RETIRED_USE_CPM", result["roi_reason"])
+        self.assertIn("12h", result["cpm_windows"])
 
     def test_efficiency_fails_closed_for_missing_zero_and_quote_only(self):
         missing = creator_historical_performance([

@@ -2408,16 +2408,26 @@ button {
 .task-card-more-actions {
   position: absolute;
   z-index: 20;
+  top: calc(100% - 1px);
   right: 0;
   display: grid;
   gap: 6px;
   min-width: 170px;
-  margin-top: 6px;
+  margin-top: 0;
   padding: 8px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
   box-shadow: var(--shadow);
+}
+
+.task-card-more-actions::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -8px;
+  height: 8px;
 }
 
 .task-continue-dialog {
@@ -2966,7 +2976,7 @@ button {
 .dashboard-v2-health-grid span { color: var(--muted); font-size: 13px; }
 .dashboard-v2-health-grid strong { font-size: 20px; }
 .dashboard-v2-insight-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 380px)); justify-content: start; gap: 10px; }
-.dashboard-v2-module[data-dashboard-v2-module="roi"] { max-width: 700px; }
+.dashboard-v2-module[data-dashboard-v2-module="cpm"] { max-width: 700px; }
 .dashboard-v2-insight-columns h3, .dashboard-v2-insight-columns h4 { margin: 0 0 8px; font-size: 14px; }
 .dashboard-v2-drawer[hidden] { display: none; }
 .dashboard-v2-drawer { position: fixed; z-index: 50; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 480px); }

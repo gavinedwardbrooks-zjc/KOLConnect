@@ -58,7 +58,7 @@ async function run() {
     "dashboard-health-critical-bar",
   ];
   for (const platform of ["tiktok", "instagram", "youtube"]) {
-    for (const metric of ["creators", "followers-median", "followers-average", "relations", "publish-rate", "views", "likes", "comments", "engagement", "cost", "roi"]) {
+    for (const metric of ["creators", "followers-median", "followers-average", "relations", "publish-rate", "views", "likes", "comments", "engagement", "cost", "cpm"]) {
       ids.push(`platform-${platform}-${metric}`);
     }
   }
@@ -80,7 +80,7 @@ async function run() {
       async get(url) {
         if (url === "/api/analytics/platforms") return analyticsResponse();
         if (url === "/api/analytics/geography") return { countries: [], languages: [] };
-        if (url === "/api/analytics/roi-trend") return { trend: [] };
+        if (url === "/api/analytics/cpm") return { cpm_windows: {} };
         if (url === "/api/risks") return { summary: { high: 1, medium: 2, low: 3 }, cards: [] };
         if (url === "/api/dashboard") return {
           overview: {}, creator_health: {}, cooperation_performance: {}, action_items: {},
@@ -119,11 +119,11 @@ async function run() {
   assert.equal(elements.get("platform-tiktok-comments").textContent, "200");
   assert.equal(elements.get("platform-tiktok-engagement").textContent, "10%");
   assert.equal(elements.get("platform-tiktok-cost").textContent, "500");
-  assert.equal(elements.get("platform-tiktok-roi").textContent, "1.75");
+  assert.equal(elements.get("platform-tiktok-cpm").textContent, "—");
   assert.equal(elements.get("platform-instagram-followers-average").textContent, "--");
   assert.equal(elements.get("platform-instagram-publish-rate").textContent, "--");
   assert.equal(elements.get("platform-instagram-engagement").textContent, "--");
-  assert.equal(elements.get("platform-instagram-roi").textContent, "--");
+  assert.equal(elements.get("platform-instagram-cpm").textContent, "—");
   assert.equal(elements.get("dashboard-health-score").textContent, "80");
   assert.equal(elements.get("dashboard-risk-high").textContent, "1");
   assert.deepEqual(Array.from(chartCalls[0].config.data.labels), ["TikTok", "Instagram", "YouTube"]);
@@ -134,7 +134,8 @@ async function run() {
   assert.match(html, />Instagram</);
   assert.match(html, />YouTube</);
   assert.match(html, />可见互动率</);
-  assert.match(html, /基于已录入值，不代表系统根据收入自动计算的财务 ROI/);
+  assert.match(html, /历史报价不当成本/);
+  assert.doesNotMatch(html, /基于已录入值，不代表系统根据收入自动计算的财务 ROI/);
   assert.match(html, /id="dashboard-risk-high"/);
   assert.match(html, /id="dashboard-health-score"/);
   console.log("M5.3.1 platform analytics UI: OK");

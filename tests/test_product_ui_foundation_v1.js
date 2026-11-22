@@ -38,7 +38,7 @@ assert.match(html, /自动抓取账号资料并进入审核/);
 assert.match(html, /一行一个达人主页链接/);
 
 assert.match(html, /id="dashboard-v2-modules"/);
-for (const id of ["today", "mail_follow_up", "campaigns", "creator_profile_overview", "missing_info", "roi"]) {
+for (const id of ["today", "mail_follow_up", "campaigns", "creator_profile_overview", "missing_info", "cpm"]) {
   assert.match(html, new RegExp(`data-dashboard-v2-module="${id}"`));
 }
 assert.match(dashboard, /kolconnect-dashboard-layout-v2/);
@@ -71,7 +71,7 @@ class DashboardModuleContainer {
   querySelectorAll() { return this.nodes; }
   appendChild(node) { this.nodes.splice(this.nodes.indexOf(node), 1); this.nodes.push(node); }
 }
-const moduleNodes = ["today", "mail_follow_up", "campaigns", "creator_profile_overview", "missing_info", "roi"]
+const moduleNodes = ["today", "mail_follow_up", "campaigns", "creator_profile_overview", "missing_info", "cpm"]
   .map(id => ({ dataset: { dashboardV2Module: id }, hidden: false }));
 const local = new Map();
 let registeredPage = null;
@@ -87,13 +87,22 @@ const preferences = dashboardWindow.KOLConnectDashboardPreferences;
 assert.equal(preferences.get().visible.today, true);
 preferences.setVisible("missing_info", false);
 assert.equal(moduleNodes.find(node => node.dataset.dashboardV2Module === "missing_info").hidden, true);
-preferences.move("roi", -1);
-assert.notEqual(preferences.get().order.at(-1), "roi");
+preferences.move("cpm", -1);
+assert.notEqual(preferences.get().order.at(-1), "cpm");
 preferences.move("today", 1);
 assert.equal(preferences.get().order[0], "today", "today must remain first");
 local.set("kolconnect-dashboard-layout-v2", "not-json");
 assert.equal(preferences.get().visible.today, true, "malformed preferences must fail safe");
 preferences.reset();
-assert.equal(preferences.get().order.join(","), "today,mail_follow_up,campaigns,creator_profile_overview,missing_info,roi");
+assert.equal(preferences.get().order.join(","), "today,mail_follow_up,campaigns,creator_profile_overview,missing_info,cpm");
+local.set("kolconnect-dashboard-layout-v2", JSON.stringify({
+  version: 2,
+  order: ["today", "mail_follow_up", "campaigns", "creator_profile_overview", "missing_info", "roi"],
+  visible: { roi: false },
+}));
+const migrated = preferences.get();
+assert.ok(migrated.order.includes("cpm"), "saved roi module migrates to cpm");
+assert.ok(!migrated.order.includes("roi"), "saved roi module id is not kept");
+assert.equal(migrated.visible.cpm, false, "hidden roi visibility is preserved on cpm");
 
 console.log("Product UI Foundation V1: OK");

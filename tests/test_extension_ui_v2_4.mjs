@@ -44,7 +44,7 @@ const cache = {
   }
 };
 const merged = mergeInstagramRecentMetrics(missingCapture, { platform: "Instagram", video_id: "reel_one" }, cache, now);
-assert.equal(merged.capture_status, "partial");
+assert.equal(merged.capture_status, "success", "views, likes, and comments are complete even when shares are missing");
 assert.equal(merged.metrics.views.value, 1200);
 assert.equal(merged.metrics.likes.value, 0, "real zero must survive cache reuse");
 assert.equal(merged.metrics.comments.value, 7);

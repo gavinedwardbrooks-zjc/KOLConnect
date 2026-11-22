@@ -203,12 +203,16 @@ function geographyResponse() {
   };
 }
 
-function roiTrendResponse() {
+function cpmResponse() {
   return {
-    trend: [
-      { month: "2026-01", average_recorded_roi: 1.2 },
-      { month: "2026-03", average_recorded_roi: 2.4 },
-    ],
+    cpm_windows: {
+      "12h": { hours: 12, cpm: 12.5, reason: null, by_currency: { USD: { cpm: 12.5, cost: 100, views: 8000, reason: null } }, unknown_currency_cost_records: 0 },
+      "24h": { hours: 24, cpm: 10, reason: null, by_currency: { USD: { cpm: 10, cost: 100, views: 10000, reason: null } }, unknown_currency_cost_records: 0 },
+      "3d": { hours: 72, cpm: null, reason: "MIXED_CURRENCY", by_currency: {
+        USD: { cpm: 10, cost: 100, views: 10000, reason: null },
+        BRL: { cpm: 20, cost: 200, views: 10000, reason: null },
+      }, unknown_currency_cost_records: 0 },
+    },
   };
 }
 
@@ -243,8 +247,8 @@ async function run() {
     "dashboard-risk-high", "dashboard-risk-medium", "dashboard-risk-low", "dashboard-risk-error",
     "dashboard-platform-analytics-chart", "dashboard-platform-analytics-empty",
     "dashboard-platform-analytics-error", "dashboard-country-list", "dashboard-language-list",
-    "dashboard-geography-error", "dashboard-roi-trend-chart", "dashboard-roi-trend-empty",
-    "dashboard-roi-trend-error", "dashboard-roi-latest",
+    "dashboard-geography-error", "dashboard-cpm-12h", "dashboard-cpm-24h", "dashboard-cpm-3d",
+    "dashboard-cpm-note", "dashboard-cpm-error", "dashboard-cpm-legacy-latest", "dashboard-v2-cpm-latest",
     "dashboard-v2-creator-count", "dashboard-v2-account-count", "dashboard-v2-campaign-count",
     "dashboard-v2-spend", "dashboard-v2-missing-email",
     "dashboard-v2-missing-country", "dashboard-v2-missing-language", "dashboard-v2-missing-content-type",
@@ -253,20 +257,19 @@ async function run() {
     "dashboard-v2-mail-actionable-total", "dashboard-v2-mail-followup-list", "dashboard-v2-mail-followup-empty",
     "dashboard-v2-mail-followup-error",
     "dashboard-v2-country-list", "dashboard-v2-language-list",
-    "dashboard-v2-roi-latest",
     "dashboard-v2-drawer", "dashboard-v2-drawer-title", "dashboard-v2-drawer-count",
     "dashboard-v2-drawer-search", "dashboard-v2-drawer-list", "dashboard-v2-drawer-primary",
     "dashboard-v2-customize", "dashboard-customization-dialog", "dashboard-customization-modules",
     "dashboard-customization-reset", "dashboard-customization-done", "dashboard-customization-close",
   ];
   for (const platform of ["tiktok", "instagram", "youtube"]) {
-    for (const metric of ["creators", "followers-median", "followers-average", "relations", "publish-rate", "views", "likes", "comments", "engagement", "cost", "roi"]) {
+    for (const metric of ["creators", "followers-median", "followers-average", "relations", "publish-rate", "views", "likes", "comments", "engagement", "cost", "cpm"]) {
       ids.push(`platform-${platform}-${metric}`);
     }
   }
   const elements = new Map(ids.map(id => [id, new FakeElement("div", id)]));
   const legacyV2Modules = ["today", "mail_follow_up", "campaigns", "creator_overview", "missing_info", "geography", "roi"];
-  const v2Modules = ["today", "mail_follow_up", "campaigns", "creator_profile_overview", "missing_info", "roi"];
+  const v2Modules = ["today", "mail_follow_up", "campaigns", "creator_profile_overview", "missing_info", "cpm"];
   const v2ModuleContainer = new FakeElement("div", "dashboard-v2-modules");
   v2Modules.forEach(id => {
     const module = new FakeElement("section");
@@ -331,7 +334,7 @@ async function run() {
       if (url === "/api/risks") return clone(risksResponse());
       if (url === "/api/analytics/platforms") return clone(platformAnalyticsResponse());
       if (url === "/api/analytics/geography") return clone(geographyResponse());
-      if (url === "/api/analytics/roi-trend") return clone(roiTrendResponse());
+      if (url === "/api/analytics/cpm") return clone(cpmResponse());
       if (url === "/api/mail/follow-up") {
         const response = mailFollowUpResponses.length ? mailFollowUpResponses.shift() : mailFollowUpResponse();
         return response instanceof Promise ? response : clone(response);
@@ -430,19 +433,19 @@ async function run() {
   const riskCall = calls.find(call => call.url === "/api/risks");
   const analyticsCall = calls.find(call => call.url === "/api/analytics/platforms");
   const geographyCall = calls.find(call => call.url === "/api/analytics/geography");
-  const roiTrendCall = calls.find(call => call.url === "/api/analytics/roi-trend");
+  const cpmCall = calls.find(call => call.url === "/api/analytics/cpm");
   const mailFollowUpCall = calls.find(call => call.url === "/api/mail/follow-up");
   assert.ok(dashboardCall, "Dashboard should request its existing aggregate payload");
   assert.ok(riskCall, "Dashboard should request the independent risk summary");
   assert.ok(analyticsCall, "Dashboard should request independent platform analytics");
   assert.ok(geographyCall, "Dashboard should request independent geography analytics");
-  assert.ok(roiTrendCall, "Dashboard should request independent recorded ROI trend");
+  assert.ok(cpmCall, "Dashboard should request console CPM windows");
   assert.ok(mailFollowUpCall, "Dashboard should request the canonical Mail Follow-up read model");
   assert.ok(dashboardCall.signal instanceof AbortSignal);
   assert.ok(riskCall.signal instanceof AbortSignal);
   assert.ok(analyticsCall.signal instanceof AbortSignal);
   assert.ok(geographyCall.signal instanceof AbortSignal);
-  assert.ok(roiTrendCall.signal instanceof AbortSignal);
+  assert.ok(cpmCall.signal instanceof AbortSignal);
   assert.ok(mailFollowUpCall.signal instanceof AbortSignal);
   assert.equal(elements.get("dashboard-total-creators").textContent, "30");
   assert.equal(elements.get("dashboard-campaigns").textContent, "3");
@@ -523,12 +526,11 @@ async function run() {
   mailFollowUpOverview.dataset.dashboardV2Open = "mail-follow-up";
   await sections[0].dispatch("click", { target: mailFollowUpOverview });
   assert.equal(navigations[5].pageName, "mail-follow-up", "Mail Follow-up overview opens the existing Mail Follow-up page");
-  assert.equal(chartCalls.length, 5);
+  assert.equal(chartCalls.length, 4);
   assert.deepEqual(chartCalls[0].config.data.labels, ["TikTok", "YouTube"]);
   assert.deepEqual(chartCalls[1].config.data.datasets[0].data, [9, 3]);
   assert.deepEqual(chartCalls[2].config.data.datasets[0].data, [1, 2]);
   assert.deepEqual(Array.from(chartCalls[3].config.data.labels), ["TikTok", "Instagram", "YouTube"]);
-  assert.deepEqual(Array.from(chartCalls[4].config.data.labels), ["2026-01", "2026-03"]);
   assert.equal(elements.get("dashboard-refresh").listenerCount("click"), 1);
   assert.equal(sections[0].listenerCount("click"), 1);
 
@@ -553,7 +555,7 @@ async function run() {
     const migrated = preferences.get();
     assert.deepEqual(
       Array.from(migrated.order),
-      ["today", "campaigns", "creator_profile_overview", "mail_follow_up", "missing_info", "roi"],
+      ["today", "campaigns", "creator_profile_overview", "mail_follow_up", "missing_info", "cpm"],
       "composite uses the earliest legacy position without reordering unrelated widgets",
     );
     assert.equal(migrated.visible.creator_profile_overview, expectedVisible);
@@ -635,7 +637,7 @@ async function run() {
   assert.equal(navigations.at(-1).params.campaignId, "campaign_one");
 
   await window.KOLConnectPages.navigate("products");
-  assert.equal(chartCalls.filter(chart => chart.destroyed).length, 15, "each Dashboard exit must clean up its own chart set");
+  assert.equal(chartCalls.filter(chart => chart.destroyed).length, 12, "each Dashboard exit must clean up its own chart set");
   assert.equal(elements.get("dashboard-refresh").listenerCount("click"), 0);
   assert.equal(sections[0].listenerCount("click"), 0);
   responses.push(dashboardResponse(31));
@@ -745,7 +747,7 @@ async function run() {
   assert.match(styles, /\.dashboard-v2-insight-columns \{ display: grid; grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 260px\), 380px\)\); justify-content: start;/);
   assert.match(styles, /@media \(max-width: 960px\)[\s\S]*\.dashboard-v2-creator-profile-layout \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); gap: 18px; \}/);
   assert.match(read("webapp/pages/creator-library.js"), /context\.params\.viewMode[\s\S]*global\.localStorage\.setItem\(VIEW_MODE_STORAGE_KEY, requestedMode\)/, "Dashboard view target is consumed by Creator Library");
-  assert.match(styles, /\.dashboard-v2-module\[data-dashboard-v2-module="roi"\] \{ max-width: 700px; \}/);
+  assert.match(styles, /\.dashboard-v2-module\[data-dashboard-v2-module="cpm"\] \{ max-width: 700px; \}/);
   assert.match(styles, /\.dashboard-v2-grid \{ grid-template-columns: 1fr; \}/);
   assert.match(html, />活跃 Campaign</);
   assert.match(html, />待复盘</);

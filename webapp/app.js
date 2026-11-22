@@ -822,6 +822,35 @@ function openContinueScrapeDialog(task) {
   dialog.showModal();
 }
 
+
+function bindTaskCardMoreHover(more) {
+  if (!more) return;
+  let closeTimer = 0;
+  const cancelClose = () => {
+    if (closeTimer) {
+      clearTimeout(closeTimer);
+      closeTimer = 0;
+    }
+  };
+  const scheduleClose = () => {
+    cancelClose();
+    closeTimer = setTimeout(() => {
+      more.open = false;
+      closeTimer = 0;
+    }, 80);
+  };
+  more.addEventListener("pointerenter", () => {
+    cancelClose();
+    more.open = true;
+  });
+  more.addEventListener("pointerleave", scheduleClose);
+  more.addEventListener("focusin", cancelClose);
+  more.addEventListener("focusout", event => {
+    if (more.contains(event.relatedTarget)) return;
+    scheduleClose();
+  });
+}
+
 function renderTaskList() {
   const wrap = $("task-list");
   if (!wrap) return;
@@ -1037,6 +1066,7 @@ function renderTaskList() {
       document.removeEventListener("click", closeMoreOnOutsideClick, true);
       if (more.open) document.addEventListener("click", closeMoreOnOutsideClick, true);
     });
+    bindTaskCardMoreHover(more);
     actions.append(review);
     if (canContinue) actions.append(run);
     actions.append(more);
@@ -1049,7 +1079,7 @@ function renderTaskList() {
       : task.task_type === "email_recheck" ? t("taskTypeEmailRecheck") : t("taskTypeScrape");
     const platforms = task.available_platforms || task.platforms || [task.target_platform || t("platformAll")];
     const timestamp = task.latest_run_at || task.updated_at || task.created_at || "";
-    meta.textContent = t("discoveryTaskMeta", { type: taskType, count: task.total_links || 0, status: scrapeStatusLabel(task.status || "created"), timestamp: timestamp ? ` · ${timestamp}` : "" });
+    meta.textContent = t("discoveryTaskMeta", { type: taskType, count: task.total_links || 0, status: scrapeStatusLabel(task.status || "created"), timestamp: timestamp ? ` · ${formatBeijingDisplayTime(timestamp)}` : "" });
 
     const track = document.createElement("div");
     track.className = "task-progress-track";
@@ -1136,7 +1166,7 @@ function renderTaskDetails() {
   }
   setText(
     "task-detail-summary",
-    `${task.name || task.id}\n${t("taskDetailSummary", { createdAt: String(task.created_at || "").replace("T", " ").replace("Z", ""), completed: task.completed_links || 0, total: task.total_links || 0, pending: task.pending_links || 0, tiktok: task.platform_summary?.TikTok || 0, instagram: task.platform_summary?.Instagram || 0, youtube: task.platform_summary?.YouTube || 0 })}`
+    `${task.name || task.id}\n${t("taskDetailSummary", { createdAt: formatBeijingDisplayTime(task.created_at || ""), completed: task.completed_links || 0, total: task.total_links || 0, pending: task.pending_links || 0, tiktok: task.platform_summary?.TikTok || 0, instagram: task.platform_summary?.Instagram || 0, youtube: task.platform_summary?.YouTube || 0 })}`
   );
   const records = taskDetailsFilteredLinks();
   empty.hidden = records.length > 0;
@@ -1945,7 +1975,7 @@ async function loadReviewTasks() {
   }
 
   tasks.forEach(task => {
-    const createdAt = String(task.created_at || "").replace("T", " ").replace("Z", "");
+    const createdAt = formatBeijingDisplayTime(task.created_at || "");
     const label = `${task.name || task.id} · ${createdAt} · ${task.valid_count || 0} links · ${task.status || ""}`;
     select.add(new Option(label, task.id, false, task.id === selected));
   });
@@ -2402,10 +2432,30 @@ function collectMailAccounts() {
   return Array.from(document.querySelectorAll("#mail-accounts-list .mail-account-card")).map(card => collectMailAccountFromCard(card));
 }
 
-function formatMailSyncUpdatedAt(value) {
-  if (!value) return "--";
+
+function formatBeijingDisplayTime(value, fallback = "") {
+  if (globalThis.KOLConnectDateTime?.formatBeijingTime) {
+    return globalThis.KOLConnectDateTime.formatBeijingTime(value, fallback);
+  }
+  if (!value) return fallback;
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+  if (Number.isNaN(date.getTime())) return fallback || String(value);
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).formatToParts(date);
+  const get = type => parts.find(part => part.type === type)?.value || "";
+  return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}:${get("second")} 北京时间`;
+}
+
+function formatMailSyncUpdatedAt(value) {
+  return formatBeijingDisplayTime(value, "--");
 }
 
 function createTextElement(tagName, className, text) {

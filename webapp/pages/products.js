@@ -27,17 +27,30 @@
     return Boolean(String(product?.archived_at || "").trim());
   }
 
-  function formatDate(value) {
-    if (!value) return "--";
+  function formatBeijingDisplayTime(value, fallback) {
+    const empty = fallback != null ? fallback : "";
+    if (global.KOLConnectDateTime?.formatBeijingTime) {
+      return global.KOLConnectDateTime.formatBeijingTime(value, empty);
+    }
+    if (value == null || value === "") return empty;
     const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return String(value);
-    return new Intl.DateTimeFormat(global.KOLConnectI18n?.getLocale?.() === "en" ? "en-US" : "zh-CN", {
+    if (Number.isNaN(date.getTime())) return empty || String(value);
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Shanghai",
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
       hour: "2-digit",
       minute: "2-digit",
-    }).format(date);
+      second: "2-digit",
+      hour12: false,
+    }).formatToParts(date);
+    const get = type => parts.find(part => part.type === type)?.value || "";
+    return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}:${get("second")} 北京时间`;
+  }
+
+  function formatDate(value) {
+    return formatBeijingDisplayTime(value, value ? String(value) : "--");
   }
 
   function createCell(value, className = "") {

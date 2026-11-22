@@ -62,7 +62,7 @@ async function run() {
         if (url === "/api/risks") return { summary: { high: 0, medium: 0, low: 0 }, cards: [] };
         if (url === "/api/analytics/platforms") return { platforms: [], summary: {} };
         if (url === "/api/analytics/geography") return { countries: [], languages: [] };
-        if (url === "/api/analytics/roi-trend") return { trend: [] };
+        if (url === "/api/analytics/cpm") return { cpm_windows: {} };
         assert.equal(url, "/api/dashboard");
         return responses.shift();
       },

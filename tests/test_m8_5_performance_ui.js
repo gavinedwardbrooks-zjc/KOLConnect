@@ -40,7 +40,7 @@ assert.match(creator, /\/historical-performance/);
 assert.match(creator, /total_cost_by_currency/);
 assert.match(creator, /total_quote_by_currency/);
 assert.match(creator, /efficiency_by_currency/);
-assert.match(creator, /creatorHistoryRoiUnavailable/);
+assert.match(creator, /formatCreatorCpmSummary/);
 assert.match(creator, /creatorHistoryEfficiency/);
 assert.doesNotMatch(creator, /历史.*innerHTML/i);
 
@@ -52,11 +52,12 @@ assert.match(campaign, /X-KOLConnect-Publication-Capture-CSRF/);
 assert.match(campaign, /campaign-publication-batch-(?:pause|resume|cancel)/);
 
 class Element {
-  constructor() { this.children = []; this.textContent = ""; this.hidden = false; this.dataset = {}; }
+  constructor() { this.children = []; this.textContent = ""; this.hidden = false; this.dataset = {}; this.className = ""; }
   append(...children) { this.children.push(...children); }
-  appendChild(child) { this.children.push(child); }
+  appendChild(child) { this.children.push(child); return child; }
   replaceChildren(...children) { this.children = children; this.textContent = ""; }
-  get text() { return this.textContent + this.children.map(child => child.text).join(" "); }
+  addEventListener() {}
+  get text() { return this.textContent + this.children.map(child => child.text == null ? (child.textContent || "") : child.text).join(" "); }
 }
 
 function harness(source, hook) {
@@ -77,7 +78,7 @@ function harness(source, hook) {
           campaignDetailCoverageUnavailable: "统计暂不可用",
           campaignDetailNoStatisticalPublications: "暂无可统计视频",
           campaignDetailPartialData: "部分数据",
-          campaignDetailMoneySummary: `确认成本：${values.cost} · 历史报价：${values.quote} · ROI：—（缺少权威回报数据）`,
+          campaignDetailMoneySummary: `确认成本：${values.cost} · 历史报价：${values.quote}（历史报价不计入成本）`,
           campaignDetailTopCreator: "最佳达人",
           campaignDetailTopVideo: "最佳视频",
           campaignDetailHighestEngagement: "最高互动率",
@@ -97,7 +98,7 @@ function harness(source, hook) {
           creatorHistoryMoneyEfficiency: "金额与效率",
           creatorHistoryMoneySummary: `确认成本：${values.cost} · 历史报价：${values.quote}`,
           creatorHistoryEfficiency: `${values.currency} · CPV ${values.cpv} · CPE ${values.cpe}`,
-          creatorHistoryRoiUnavailable: "ROI：--（缺少权威回报数据）",
+          cpmWindow12h: "近 12 小时 CPM", cpmWindow24h: "近 24 小时 CPM", cpmWindow3d: "近 3 天 CPM", cpmUnavailable: "CPM 暂不可用", cpmMixedCurrency: "多币种未换算",
           campaignDetailAccountUnrecorded: "账号未记录",
           campaignBatchSummary: `总任务 ${values.total} · 已处理 ${values.processed} · 成功 ${values.success} · 部分成功 ${values.partial} · 数据不足 ${values.insufficient} · 失败 ${values.failed} · 跳过 ${values.skipped} · 待处理 ${values.pending} · 中断 ${values.interrupted}`,
           campaignBatchStatus_completed: "已完成",
@@ -105,7 +106,12 @@ function harness(source, hook) {
       },
     },
   };
-  const context = { window, document, Intl, URL, console };
+  const context = { window, document, Intl, URL, console, Date, Number, String, Boolean, Math, JSON, Array, Object, Map, Set };
+  context.globalThis = context;
+  vm.runInNewContext(fs.readFileSync(path.join(root, "webapp", "core", "datetime.js"), "utf8"), context);
+  vm.runInNewContext(fs.readFileSync(path.join(root, "webapp", "core", "observation-history.js"), "utf8"), context);
+  window.KOLConnectDateTime = context.KOLConnectDateTime;
+  window.KOLConnectObservationHistory = context.KOLConnectObservationHistory;
   vm.runInNewContext(source.replace(/\}\)\(window\);\s*$/, `${hook}\n})(window);`), context);
   return { window, elements, get: document.getElementById };
 }
@@ -129,7 +135,7 @@ async function run() {
   assert.equal(c.get("campaign-performance-views-coverage").textContent, "1 / 2 条有数据 · 部分数据");
   assert.equal(c.get("campaign-performance-average-er").textContent, "0%");
   assert.match(c.get("campaign-performance-money").text, /USD 10 · BRL 20/);
-  assert.match(c.get("campaign-performance-trends").text, /2026-01-01T00:00:00Z/);
+  assert.match(c.get("campaign-performance-trends").text, /2026-01-01 08:00:00 北京时间/);
   assert.match(c.get("campaign-performance-trends").text, /—/);
   c.window.testBatch({
     batch: {status: "completed"}, total: 3,
@@ -158,7 +164,7 @@ async function run() {
   assert.match(d.get("creator-history-performance-summary").text, /平均播放 0/);
   assert.match(d.get("creator-history-performance-money").text, /USD 10 · BRL 20/);
   assert.match(d.get("creator-history-performance-money").text, /CPV -- · CPE 0/);
-  assert.match(d.get("creator-history-performance-money").text, /ROI：--/);
+  assert.match(d.get("creator-history-performance-money").text, /CPM 暂不可用|近 12 小时 CPM/);
   assert.match(d.get("creator-history-campaigns").text, /<script>not executed<\/script>/);
   console.log("M8.5 performance analytics UI tests passed");
 }

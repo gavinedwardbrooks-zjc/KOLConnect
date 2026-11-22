@@ -77,7 +77,8 @@ async function run() {
   assert.match(text(), /L1 被动网络采集/);
   assert.match(text(), /来源 L1/);
   assert.match(text(), /high/);
-  assert.match(text(), /2026-09-03T00:00:00Z/);
+  assert.match(text(), /2026-09-03 08:00:00 北京时间/);
+  assert.doesNotMatch(text(), /2026-09-03T00:00:00Z/);
   assert.match(text(), /刷新 TikTok 诊断（只读）/);
   const analysisBefore = JSON.stringify(ui.state.contentAnalysis);
   await ui.refreshCaptureDiagnostics();

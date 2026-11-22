@@ -132,8 +132,10 @@ assert.match(renderAccounts, /t\("alias"\)/);
 assert.match(productSource, /productCount", \{ count: products\.length, plural: products\.length === 1 \? "" : "s" \}/);
 assert.match(agencySource, /pluralY: agencies\.length === 1 \? "y" : "ies"/);
 assert.match(campaignSource, /campaignListCount", \{ count: campaigns\.length, plural: campaigns\.length === 1 \? "" : "s" \}/);
-assert.match(productSource, /getLocale\?\.\(\) === "en" \? "en-US" : "zh-CN"/);
-assert.match(agencySource, /getLocale\?\.\(\) === "en" \? "en-US" : "zh-CN"/);
+assert.match(productSource, /formatBeijingDisplayTime/);
+assert.match(productSource, /timeZone: "Asia\/Shanghai"/);
+assert.match(agencySource, /formatBeijingDisplayTime/);
+assert.match(agencySource, /timeZone: "Asia\/Shanghai"/);
 assert.match(i18nSource, /document\.documentElement\.lang = locale === "en" \? "en" : "zh-CN"/);
 
 console.log("Four-page English residual localization regression: OK");

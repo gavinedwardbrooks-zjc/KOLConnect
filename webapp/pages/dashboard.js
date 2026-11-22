@@ -7,6 +7,7 @@
   let analyticsController = null;
   let geographyController = null;
   let roiTrendController = null;
+  let consoleCpmWindows = null;
   let mailFollowUpController = null;
   let dashboardData = null;
   let lifecycleId = 0;
@@ -21,7 +22,7 @@
     { id: "campaigns", labelKey: "dashboardModuleCampaigns", descriptionKey: "dashboardModuleCampaignsDescription" },
     { id: CREATOR_PROFILE_MODULE_ID, labelKey: "dashboardModuleCreatorProfileOverview", descriptionKey: "dashboardModuleCreatorProfileOverviewDescription" },
     { id: "missing_info", labelKey: "dashboardModuleMissingInfo", descriptionKey: "dashboardModuleMissingInfoDescription" },
-    { id: "roi", labelKey: "dashboardModuleRoi", descriptionKey: "dashboardModuleRoiDescription" },
+    { id: "cpm", labelKey: "dashboardModuleCpm", descriptionKey: "dashboardModuleCpmDescription" },
   ];
 
   function defaultLayout() {
@@ -30,10 +31,16 @@
 
   function normalizeLayout(saved) {
     const known = new Set(MODULES.map(module => module.id));
+    const normalizeModuleId = id => {
+      if (LEGACY_CREATOR_PROFILE_MODULE_IDS.has(id)) return CREATOR_PROFILE_MODULE_ID;
+      if (id === "roi") return "cpm";
+      return id;
+    };
     const legacyIdsPresent = saved.order.some(id => LEGACY_CREATOR_PROFILE_MODULE_IDS.has(id));
+    const roiLegacyPresent = saved.order.includes("roi") || Object.prototype.hasOwnProperty.call(saved.visible || {}, "roi");
     const order = [];
     saved.order.forEach(id => {
-      const normalizedId = LEGACY_CREATOR_PROFILE_MODULE_IDS.has(id) ? CREATOR_PROFILE_MODULE_ID : id;
+      const normalizedId = normalizeModuleId(id);
       if (normalizedId !== "today" && known.has(normalizedId) && !order.includes(normalizedId)) order.push(normalizedId);
     });
     order.unshift("today");
@@ -44,13 +51,18 @@
     const compositeVisible = legacyIdsPresent || legacyVisibilityPresent
       ? [...LEGACY_CREATOR_PROFILE_MODULE_IDS].some(id => saved.visible[id] !== false)
       : saved.visible[CREATOR_PROFILE_MODULE_ID] !== false;
+    const visibleFor = id => {
+      if (Object.prototype.hasOwnProperty.call(saved.visible || {}, id)) return saved.visible[id] !== false;
+      if (id === "cpm" && Object.prototype.hasOwnProperty.call(saved.visible || {}, "roi")) return saved.visible.roi !== false;
+      return true;
+    };
     const visible = Object.fromEntries(MODULES.map(module => [
       module.id,
-      module.essential || (module.id === CREATOR_PROFILE_MODULE_ID ? compositeVisible : saved.visible[module.id] !== false),
+      module.essential || (module.id === CREATOR_PROFILE_MODULE_ID ? compositeVisible : visibleFor(module.id)),
     ]));
     return {
       layout: { version: 3, order, visible },
-      migrated: legacyIdsPresent || legacyVisibilityPresent || saved.version !== 3,
+      migrated: legacyIdsPresent || legacyVisibilityPresent || roiLegacyPresent || saved.version !== 3,
     };
   }
 
@@ -165,11 +177,30 @@
     return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(number);
   }
 
-  function formatTime(value) {
-    if (!value) return "--";
+  function formatBeijingDisplayTime(value, fallback) {
+    const empty = fallback != null ? fallback : "";
+    if (global.KOLConnectDateTime?.formatBeijingTime) {
+      return global.KOLConnectDateTime.formatBeijingTime(value, empty);
+    }
+    if (value == null || value === "") return empty;
     const date = new Date(value);
-    const locale = global.KOLConnectI18n?.getLocale?.() === "en" ? "en-US" : "zh-CN";
-    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString(locale);
+    if (Number.isNaN(date.getTime())) return empty || String(value);
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Shanghai",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    }).formatToParts(date);
+    const get = type => parts.find(part => part.type === type)?.value || "";
+    return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}:${get("second")} 北京时间`;
+  }
+
+  function formatTime(value) {
+    return formatBeijingDisplayTime(value, value ? String(value) : "--");
   }
 
   function formatChange(change) {
@@ -318,7 +349,7 @@
       overview.cooperation_spend_by_currency,
       overview.cooperation_spend_unknown_currency,
     ));
-    setText("dashboard-average-roi", formatNumber(overview.average_roi));
+    setText("dashboard-average-roi", formatCpmValue(consoleCpmWindows, "24h"));
     setText("dashboard-campaigns", formatNumber(cooperation.total_campaigns));
     setText("dashboard-total-cost", formatMoneyTotal(
       cooperation.total_cost,
@@ -326,7 +357,7 @@
       cooperation.cost_unknown_currency_total,
     ));
     setText("dashboard-total-views", formatNumber(cooperation.total_views));
-    setText("dashboard-cooperation-roi", formatNumber(cooperation.average_roi));
+    setText("dashboard-cooperation-cpm", formatCpmValue(consoleCpmWindows, "24h"));
     renderHealthSummary(data?.health_summary);
     renderV2Dashboard(data);
 
@@ -337,8 +368,7 @@
     renderCreatorList("dashboard-pending-contact", actionItems.pending_contact, t("dashboardNoPendingContact"), () => t("dashboardPendingContactStatus"));
     renderCreatorList("dashboard-incomplete-cooperations", actionItems.incomplete_cooperations, t("dashboardNoReviewItems"), record => t("dashboardCampaignLabel", { campaign: record.campaign || t("dashboardUnnamedCampaign") }));
     renderCreatorList("dashboard-top-creators", cooperation.top_creators, t("dashboardNoCooperationData"), record => {
-      const roi = record.average_roi == null ? t("dashboardRoiUnavailable") : t("dashboardRoiValue", { value: formatNumber(record.average_roi) });
-      return t("dashboardCampaignSummary", { count: record.campaign_count || 0, roi });
+      return t("dashboardCampaignSummary", { count: record.campaign_count || 0, roi: t("cpmSeePerformancePanel") });
     });
     renderVisualizations(data);
   }
@@ -634,7 +664,7 @@
         row.cost_totals_by_currency,
         row.cost_unknown_currency_total,
       ));
-      setText(`platform-${platform}-roi`, row.recorded_roi_average == null ? "--" : formatNumber(row.recorded_roi_average));
+      setText(`platform-${platform}-cpm`, "—");
       chartRows.push({ label, row });
     });
 
@@ -701,37 +731,36 @@
     if (error) error.hidden = !failed;
   }
 
-  function renderRecordedRoiTrend(data, failed = false) {
-    const trend = (Array.isArray(data?.trend) ? data.trend : [])
-      .filter(row => typeof row?.month === "string")
-      .map(row => ({ ...row, average_recorded_roi: row.average_recorded_roi == null ? null : Number(row.average_recorded_roi) }));
-    const latest = trend.length ? trend[trend.length - 1].average_recorded_roi : null;
-    setText("dashboard-roi-latest", Number.isFinite(latest) ? formatNumber(latest) : "--");
-    setText("dashboard-v2-roi-latest", Number.isFinite(latest) ? `${formatNumber(latest)}%` : t("dashboardNoRecordedRoi"));
-    renderChart("dashboard-roi-trend-chart", "dashboard-roi-trend-empty", {
-      type: "line",
-      data: {
-        labels: trend.map(row => row.month),
-        datasets: [{
-          label: t("dashboardAverageRecordedRoi"),
-          data: trend.map(row => Number.isFinite(row.average_recorded_roi) ? row.average_recorded_roi : null),
-          borderColor: "#b65d7a",
-          backgroundColor: "rgba(182, 93, 122, 0.14)",
-          fill: true,
-          tension: 0.28,
-          spanGaps: false,
-          pointRadius: 3,
-        }],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
-        scales: { x: { grid: { display: false } } },
-      },
-    }, trend.some(row => Number.isFinite(row.average_recorded_roi)));
-    const error = element("dashboard-roi-trend-error");
+  function formatCpmValue(windows, id) {
+    const row = windows?.[id] || {};
+    if (row.cpm != null && row.cpm !== "") return formatNumber(row.cpm);
+    const parts = Object.entries(row.by_currency || {}).map(([currency, item]) => (
+      item?.cpm == null ? `${currency} —` : `${currency} ${formatNumber(item.cpm)}`
+    ));
+    return parts.length ? parts.join(" · ") : "—";
+  }
+
+  function renderConsoleCpm(data, failed = false) {
+    const windows = data?.cpm_windows || {};
+    consoleCpmWindows = windows;
+    setText("dashboard-cpm-12h", formatCpmValue(windows, "12h"));
+    setText("dashboard-cpm-24h", formatCpmValue(windows, "24h"));
+    setText("dashboard-cpm-3d", formatCpmValue(windows, "3d"));
+    setText("dashboard-v2-cpm-latest", formatCpmValue(windows, "24h"));
+    setText("dashboard-cpm-legacy-latest", formatCpmValue(windows, "24h"));
+    const note = element("dashboard-cpm-note");
+    if (note) {
+      const mixed = Object.values(windows).some(row => row?.reason === "MIXED_CURRENCY");
+      note.textContent = failed ? t("cpmUnavailable") : (mixed ? t("cpmMixedCurrency") : "");
+    }
+    const error = element("dashboard-cpm-error");
     if (error) error.hidden = !failed;
+    setText("dashboard-average-roi", formatCpmValue(windows, "24h"));
+    setText("dashboard-cooperation-cpm", formatCpmValue(windows, "24h"));
+  }
+
+  function renderRecordedRoiTrend(data, failed = false) {
+    renderConsoleCpm(data, failed);
   }
 
   function isCurrentLifecycle(expectedLifecycle, controller) {
@@ -827,7 +856,7 @@
     const controller = resources.createAbortController();
     roiTrendController = controller;
     try {
-      const data = await global.KOLConnectAPI.get("/api/analytics/roi-trend", { signal: controller.signal });
+      const data = await global.KOLConnectAPI.get("/api/analytics/cpm", { signal: controller.signal });
       if (!isCurrentLifecycle(expectedLifecycle, controller)) return;
       renderRecordedRoiTrend(data);
     } catch (error) {

@@ -204,7 +204,7 @@ test("TikTok video-page hydration scripts are identity-bound medium-confidence e
     getElementById: (id) => id === "SIGI_STATE" ? { textContent: JSON.stringify(hydration) } : null,
   };
   const result = collectPublicationPage({ platform: "TikTok", video_id: "100" }, {}, document);
-  assert.equal(result.capture_status, "partial");
+  assert.equal(result.capture_status, "success");
   assert.equal(result.metrics.views.value, 12200);
   assert.equal(result.metrics.views.source, "SIGI_STATE_SCRIPT");
   assert.equal(result.metrics.views.confidence, "medium");
@@ -234,7 +234,7 @@ test("TikTok collector reuses only exact-video high-confidence passive L1 metric
       shares: { value: null, source: "", confidence: "missing" },
     } } }], } };
   const result = await collectPublicationFromTab(1, "https://www.tiktok.com/@creator/video/123");
-  assert.equal(result.capture_status, "partial");
+  assert.equal(result.capture_status, "success");
   assert.equal(result.metrics.views.value, 12200);
   assert.equal(result.metrics.likes.source, "tiktok_item_list_api");
   assert.equal(result.metrics.shares.value, null);
@@ -353,7 +353,7 @@ test("Instagram exact shortcode wins over a different numeric media id and reads
     } },
     { querySelectorAll: () => [], querySelector: () => null },
   );
-  assert.equal(result.capture_status, "partial");
+  assert.equal(result.capture_status, "success");
   assert.equal(result.metrics.views.value, 0);
   assert.equal(result.metrics.likes.value, 1538);
   assert.equal(result.metrics.comments.value, 35);

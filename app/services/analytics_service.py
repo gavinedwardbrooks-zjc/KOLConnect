@@ -95,6 +95,15 @@ class AnalyticsService:
         creators = self._creator_repository.getCreators(include_archived=True)
         return self.build_geography_analytics(creators)
 
+    def get_console_cpm(self) -> dict[str, Any]:
+        from services.performance_analytics import cpm_windows
+
+        try:
+            rows = self._performance_rows()
+        except RuntimeError:
+            rows = []
+        return {"cpm_windows": cpm_windows(rows)}
+
     def get_recorded_roi_trend(self) -> list[dict[str, Any]]:
         relations = self._campaign_creator_repository.getCampaignCreators(
             include_archived=False

@@ -50,7 +50,7 @@ test("simulated TikTok single-video page hydration is used when item_list is abs
     {},
     hydrationDocument(),
   );
-  assert.equal(result.capture_status, "partial");
+  assert.equal(result.capture_status, "success", "views, likes, and comments are complete even when shares are missing");
   assert.equal(result.metrics.views.value, 12200);
   assert.equal(result.metrics.likes.value, 1600);
   assert.equal(result.metrics.comments.value, 19);
@@ -106,7 +106,7 @@ test("collectPublicationFromTab keeps embedded partial metrics when item_list ne
     },
   };
   const result = await collectPublicationFromTab(1, PAGE_URL, 20);
-  assert.equal(result.capture_status, "partial");
+  assert.equal(result.capture_status, "success", "views, likes, and comments are complete even when shares are missing");
   assert.equal(result.metrics.views.value, 12200);
   assert.equal(result.metrics.shares.value, null);
   assert.equal(result.safe_error_code, "");
@@ -128,7 +128,7 @@ test("TikTok single-video capture retries until hydration appears", async () => 
   };
   const result = await collectPublicationFromTab(1, PAGE_URL, 2000);
   assert.ok(mainCalls >= 3, `expected retries, got ${mainCalls} main-world attempts`);
-  assert.equal(result.capture_status, "partial");
+  assert.equal(result.capture_status, "success", "views, likes, and comments are complete even when shares are missing");
   assert.equal(result.metrics.views.value, 12200);
   assert.equal(result.diagnostic.attempts, mainCalls);
   delete globalThis.chrome;

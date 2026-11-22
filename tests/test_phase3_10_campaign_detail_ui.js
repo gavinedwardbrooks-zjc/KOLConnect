@@ -643,7 +643,6 @@ async function run() {
   elements.get("campaign-creator-views").value = "12000";
   elements.get("campaign-creator-likes").value = "800";
   elements.get("campaign-creator-comments").value = "35";
-  elements.get("campaign-creator-roi").value = "3.2";
   elements.get("campaign-creator-performance-note").value = "Strong result";
   await elements.get("campaign-creator-form").dispatch("submit");
   const editCalls = calls.splice(0);
@@ -663,7 +662,8 @@ async function run() {
   assert.equal(patchCall.payload.views, "12000");
   assert.equal(patchCall.payload.likes, "800");
   assert.equal(patchCall.payload.comments, "35");
-  assert.equal(patchCall.payload.roi, "3.2");
+  assert.equal(patchCall.payload.roi, undefined);
+  assert.ok(!Object.prototype.hasOwnProperty.call(patchCall.payload, "roi"));
   assert.equal(patchCall.payload.performance_note, "Strong result");
   assert.equal(editCalls.filter(call => call.url.endsWith("/execution")).length, 0, "unrelated edits must preserve execution fields without a second write");
   assert.equal(relations[0].next_action, "Confirm brief");

@@ -105,9 +105,15 @@
               </div>
             </section>
 
-            <section class="section-card dashboard-v2-module dashboard-v2-wide" data-dashboard-v2-module="roi" aria-label="ROI 与表现" data-i18n-aria-label="dashboardModuleRoi">
-              <div class="dashboard-v2-module-heading"><div><p class="eyebrow" data-i18n="dashboardPerformanceEyebrow">RECORDED PERFORMANCE</p><h2 data-i18n="dashboardModuleRoi">ROI / Performance</h2></div><strong id="dashboard-v2-roi-latest">--</strong></div>
-              <p class="hint" data-i18n="dashboardRoiHint">仅展示已录入的 ROI；多币种金额不做静默换算。</p>
+            <section class="section-card dashboard-v2-module dashboard-v2-wide" data-dashboard-v2-module="cpm" aria-label="CPM 与表现" data-i18n-aria-label="dashboardModuleCpm">
+              <div class="dashboard-v2-module-heading"><div><p class="eyebrow" data-i18n="dashboardPerformanceEyebrow">RECORDED PERFORMANCE</p><h2 data-i18n="dashboardModuleCpm">CPM / Performance</h2></div><strong id="dashboard-v2-cpm-latest">—</strong></div>
+              <p class="hint" data-i18n="dashboardCpmHint">按确认成本和窗口内最新一次可信播放计算 CPM；无确认成本或无可信播放时留空。历史报价不当成本。多币种金额不做静默换算。</p>
+              <div class="dashboard-cpm-windows" id="dashboard-cpm-windows">
+                <div><span data-i18n="cpmWindow12h">近 12 小时</span><strong id="dashboard-cpm-12h">—</strong></div>
+                <div><span data-i18n="cpmWindow24h">近 24 小时</span><strong id="dashboard-cpm-24h">—</strong></div>
+                <div><span data-i18n="cpmWindow3d">近 3 天</span><strong id="dashboard-cpm-3d">—</strong></div>
+              </div>
+              <p class="hint" id="dashboard-cpm-note"></p>
             </section>
           </div>
         </section>
@@ -134,7 +140,7 @@
             <strong id="dashboard-spend">--</strong>
           </div>
           <div class="stat-card">
-            <span class="stat-label">平均 ROI</span>
+            <span class="stat-label">平均 CPM</span>
             <strong id="dashboard-average-roi">--</strong>
           </div>
         </div>
@@ -217,7 +223,7 @@
                   <div><dt>总评论</dt><dd id="platform-tiktok-comments">0</dd></div>
                   <div><dt>可见互动率</dt><dd id="platform-tiktok-engagement">--</dd></div>
                   <div><dt>累计成本</dt><dd id="platform-tiktok-cost">0</dd></div>
-                  <div><dt>平均录入 ROI</dt><dd id="platform-tiktok-roi">--</dd></div>
+                  <div><dt>CPM</dt><dd id="platform-tiktok-cpm">—</dd></div>
                 </dl>
               </article>
               <article class="dashboard-platform-metric-card" data-platform="instagram">
@@ -233,7 +239,7 @@
                   <div><dt>总评论</dt><dd id="platform-instagram-comments">0</dd></div>
                   <div><dt>可见互动率</dt><dd id="platform-instagram-engagement">--</dd></div>
                   <div><dt>累计成本</dt><dd id="platform-instagram-cost">0</dd></div>
-                  <div><dt>平均录入 ROI</dt><dd id="platform-instagram-roi">--</dd></div>
+                  <div><dt>CPM</dt><dd id="platform-instagram-cpm">—</dd></div>
                 </dl>
               </article>
               <article class="dashboard-platform-metric-card" data-platform="youtube">
@@ -249,12 +255,12 @@
                   <div><dt>总评论</dt><dd id="platform-youtube-comments">0</dd></div>
                   <div><dt>可见互动率</dt><dd id="platform-youtube-engagement">--</dd></div>
                   <div><dt>累计成本</dt><dd id="platform-youtube-cost">0</dd></div>
-                  <div><dt>平均录入 ROI</dt><dd id="platform-youtube-roi">--</dd></div>
+                  <div><dt>CPM</dt><dd id="platform-youtube-cpm">—</dd></div>
                 </dl>
               </article>
             </div>
           </div>
-          <p class="dashboard-platform-analytics-note">可见互动率仅按已录入点赞与评论占播放量计算。ROI 基于已录入值，不代表系统根据收入自动计算的财务 ROI。</p>
+          <p class="dashboard-platform-analytics-note">可见互动率仅按已录入点赞与评论占播放量计算。CPM = 确认成本 ÷（播放 ÷ 1000）；无确认成本或无可信播放时留空，历史报价不当成本，多币种不做静默换算。</p>
         </section>
 
         <section class="dashboard-advanced-analytics" data-dashboard-module="geography_roi" aria-label="高级分析">
@@ -275,17 +281,13 @@
             </div>
           </article>
 
-          <article class="section-card dashboard-card dashboard-roi-trend-analytics">
+          <article class="section-card dashboard-card dashboard-cpm-analytics">
             <div class="dashboard-chart-heading">
-              <div><p class="eyebrow">RECORDED ROI TREND</p><h2>已录入 ROI 趋势</h2></div>
-              <span id="dashboard-roi-trend-error" class="dashboard-chart-empty" hidden>ROI 趋势暂不可用</span>
+              <div><p class="eyebrow">CPM</p><h2>确认成本 CPM</h2></div>
+              <span id="dashboard-cpm-error" class="dashboard-chart-empty" hidden>CPM 暂不可用</span>
             </div>
-            <div class="dashboard-roi-latest"><span>Latest recorded average</span><strong id="dashboard-roi-latest">--</strong></div>
-            <div class="dashboard-chart-frame dashboard-roi-chart-frame">
-              <canvas id="dashboard-roi-trend-chart" aria-label="月度已录入 ROI 趋势图" role="img"></canvas>
-              <span id="dashboard-roi-trend-empty" class="dashboard-chart-empty" hidden>暂无已录入 ROI 趋势</span>
-            </div>
-            <p class="dashboard-platform-analytics-note">Based on recorded ROI values, not automatically calculated financial ROI.</p>
+            <div class="dashboard-cpm-latest"><span>近 24 小时 CPM</span><strong id="dashboard-cpm-legacy-latest">—</strong></div>
+            <p class="dashboard-platform-analytics-note">CPM uses confirmed cost and the latest trusted views in each window. Quotes are not treated as cost. Mixed currencies are shown separately with no conversion.</p>
           </article>
         </section>
 
@@ -333,7 +335,7 @@
               <div><span>活跃 Campaign</span><strong id="dashboard-campaigns">--</strong></div>
               <div><span>花费</span><strong id="dashboard-total-cost">--</strong></div>
               <div><span>播放</span><strong id="dashboard-total-views">--</strong></div>
-              <div><span>ROI</span><strong id="dashboard-cooperation-roi">--</strong></div>
+              <div><span>CPM</span><strong id="dashboard-cooperation-cpm">—</strong></div>
             </div>
             <h3>Top 达人</h3>
             <div id="dashboard-top-creators" class="dashboard-list"></div>
@@ -1679,7 +1681,8 @@
               <article><small data-i18n="campaignDetailAverageEngagement">平均互动率</small><strong id="campaign-performance-average-er">—</strong><span id="campaign-performance-er-coverage" data-i18n="campaignDetailNoStatisticalPublications">暂无可统计视频</span></article>
               </div>
               <div class="campaign-performance-highlights" id="campaign-performance-highlights"></div>
-              <p class="campaign-performance-money" id="campaign-performance-money" data-i18n="campaignDetailInitialMoneySummary">确认成本：— · 历史报价：— · ROI：—（缺少权威回报数据）</p>
+              <p class="campaign-performance-money" id="campaign-performance-money" data-i18n="campaignDetailInitialMoneySummary">确认成本：— · 历史报价：—（历史报价不计入成本）</p>
+              <p class="campaign-performance-cpm" id="campaign-performance-cpm">CPM 近 12 小时：—  ·  近 24 小时：—  ·  近 3 天：—</p>
               <div class="campaign-performance-trends" id="campaign-performance-trends"></div>
               <div class="campaign-publication-batch" id="campaign-publication-batch" hidden>
                 <div class="campaign-publication-batch-summary" id="campaign-publication-batch-summary"></div>
@@ -1839,7 +1842,6 @@
                     <label class="field"><span data-i18n="campaignDetailViewCount">播放量</span><input id="campaign-creator-views" type="number" min="0" step="1"></label>
                     <label class="field"><span data-i18n="campaignDetailLikeCount">点赞数</span><input id="campaign-creator-likes" type="number" min="0" step="1"></label>
                     <label class="field"><span data-i18n="campaignDetailCommentCount">评论数</span><input id="campaign-creator-comments" type="number" min="0" step="1"></label>
-                    <label class="field"><span>ROI</span><input id="campaign-creator-roi" type="number" step="0.01"></label>
                   </div>
                   <label class="field">
                     <span data-i18n="campaignDetailPerformanceNote">复盘备注</span>
@@ -1872,7 +1874,6 @@
                     <th data-i18n="campaignDetailCost">成本</th>
                     <th data-i18n="campaignDetailPublishLinks">发布链接</th>
                     <th data-i18n="campaignDetailViews">播放</th>
-                    <th>ROI</th>
                     <th data-i18n="commonActions">操作</th>
                   </tr>
                 </thead>
@@ -2310,6 +2311,8 @@
     </main>
   </div>
 
+  <script src="core/datetime.js"></script>
+  <script src="core/observation-history.js"></script>
   <script src="services/api-client.js"></script>
   <script src="core/page-resources.js"></script>
   <script src="core/page-registry.js"></script>

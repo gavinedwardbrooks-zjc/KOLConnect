@@ -1,4 +1,6 @@
 import {
+  isViewsPerHourText,
+  parseHumanCount,
   parseInstagramReelOverlayTriple
 } from "../core/normalize.js";
 
@@ -7,6 +9,41 @@ const PLATFORM_HOSTS = Object.freeze({
   instagram: new Set(["instagram.com", "www.instagram.com", "m.instagram.com"]),
   youtube: new Set(["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"])
 });
+
+export const CORE_PUBLICATION_METRICS = Object.freeze(["views", "likes", "comments"]);
+
+export function isPresentPublicationMetric(field) {
+  const value = field && typeof field === "object" && "value" in field ? field.value : field;
+  return value !== null && value !== undefined;
+}
+
+export function countCorePublicationMetrics(metrics) {
+  const source = metrics || {};
+  return CORE_PUBLICATION_METRICS.filter((name) => isPresentPublicationMetric(source[name])).length;
+}
+
+export function captureStatusFromPublicationMetrics(metrics) {
+  const available = countCorePublicationMetrics(metrics);
+  if (available === CORE_PUBLICATION_METRICS.length) return "success";
+  if (available > 0) return "partial";
+  return "insufficient";
+}
+
+export function parseInstagramGridOverlayMetrics(overlayText) {
+  const text = String(overlayText || "").replace(/\s+/g, " ").trim();
+  if (!text || isViewsPerHourText(text)) return null;
+  const triple = parseInstagramReelOverlayTriple(text);
+  if (triple) return { views: triple.views, likes: triple.likes, comments: triple.comments, source: "reel_card_overlay_triple" };
+  const labeled = text.match(
+    /([\d.,]+\s*(?:K|M|B|mio|mil|mi|万|萬)?)\s*(?:views?(?!\s*(?:per|\/|an)\s*hour)|plays?|visualiza(?:ç|c)[õo]es?|reproducciones?|观看量|播放量|播放)/i
+  );
+  const raw = labeled?.[1] || "";
+  if (!raw || isViewsPerHourText(raw)) return null;
+  const views = parseHumanCount(raw);
+  if (views == null) return null;
+  return { views, likes: null, comments: null, source: "reel_card_view_label" };
+}
+
 export const INSTAGRAM_RECENT_CACHE_KEY = "instagram_publication_metric_cache_v1";
 export const INSTAGRAM_RECENT_TRUSTED_SOURCES = Object.freeze(new Set([
   "clips_user_api", "structured_data", "reel_detail_structured_data"
@@ -92,8 +129,8 @@ export function mergeInstagramRecentMetrics(capture, identity, cache, now = Date
     reused += 1;
   }
   if (!reused) return capture;
-  const available = Object.values(merged.metrics).filter((field) => field?.value != null).length;
-  merged.capture_status = available === 4 ? "success" : "partial";
+  const available = countCorePublicationMetrics(merged.metrics);
+  merged.capture_status = captureStatusFromPublicationMetrics(merged.metrics);
   merged.safe_error_code = "";
   merged.diagnostic = {
     ...(merged.diagnostic || {}),
@@ -125,25 +162,36 @@ export function collectInstagramReelCardOverlayPage(expectedShortcode, doc = glo
       if (reelLinks.length !== 1) break;
       card = parent;
     }
-    const text = String(card.innerText || card.textContent || "").replace(/\s+/g, " ").trim().slice(0, 500);
+    const chunks = [card.innerText || card.textContent || ""];
+    for (const node of card.querySelectorAll?.("[aria-label], svg") || []) {
+      chunks.push(node.getAttribute?.("aria-label") || "");
+      chunks.push(node.nextElementSibling?.textContent || "");
+      chunks.push(node.parentElement?.textContent || "");
+    }
+    const text = chunks.join(" ").replace(/\s+/g, " ").trim().slice(0, 800);
     return { shortcode, href, overlay_text: text };
   }
   return null;
 }
 
 export function applyInstagramCardOverlayMetrics(capture, overlay, source = "reel_card_overlay_triple") {
-  const triple = parseInstagramReelOverlayTriple(overlay?.overlay_text);
-  if (!triple) return capture;
+  const parsed = parseInstagramGridOverlayMetrics(overlay?.overlay_text);
+  if (!parsed) return capture;
   const merged = { ...capture, metrics: { ...(capture?.metrics || {}) } };
   let reused = 0;
   for (const name of ["views", "likes", "comments"]) {
-    if (merged.metrics[name]?.value != null || triple[name] == null) continue;
-    merged.metrics[name] = { value: triple[name], source, confidence: "medium", missing_reason: "" };
+    if (merged.metrics[name]?.value != null || parsed[name] == null) continue;
+    merged.metrics[name] = {
+      value: parsed[name],
+      source: parsed.source || source,
+      confidence: "medium",
+      missing_reason: ""
+    };
     reused += 1;
   }
   if (!reused) return capture;
-  const available = Object.values(merged.metrics).filter((field) => field?.value != null).length;
-  merged.capture_status = available === 4 ? "success" : available ? "partial" : "insufficient";
+  const available = countCorePublicationMetrics(merged.metrics);
+  merged.capture_status = captureStatusFromPublicationMetrics(merged.metrics);
   merged.safe_error_code = available ? "" : merged.safe_error_code;
   merged.diagnostic = {
     ...(merged.diagnostic || {}),
@@ -180,6 +228,187 @@ export async function mergeInstagramOpenGridMetrics(capture, tabId, identity) {
       merged = applyInstagramCardOverlayMetrics(merged, executed?.[0]?.result, "reel_card_overlay_triple");
     } catch (_) {}
     if (!["views", "likes", "comments"].some((name) => merged?.metrics?.[name]?.value == null)) break;
+  }
+  return merged;
+}
+
+
+export function instagramUsernameFromUrl(pageUrl) {
+  try {
+    const url = new URL(String(pageUrl || ""));
+    if (!/(^|\.)instagram\.com$/i.test(url.hostname)) return "";
+    const parts = url.pathname.split("/").filter(Boolean);
+    if (!parts.length) return "";
+    const reserved = new Set(["p", "reel", "reels", "tv", "stories", "accounts", "explore", "direct", "legal", "about"]);
+    return reserved.has(parts[0].toLowerCase()) ? "" : parts[0];
+  } catch (_) {
+    return "";
+  }
+}
+
+export function collectInstagramProfileUsername(pageUrl, doc = globalThis.document) {
+  const fromValue = (value) => {
+    try {
+      const url = new URL(String(value || ""), "https://www.instagram.com/");
+      if (!/(^|\.)instagram\.com$/i.test(url.hostname)) return "";
+      const parts = url.pathname.split("/").filter(Boolean);
+      if (!parts.length) return "";
+      const reserved = new Set(["p", "reel", "reels", "tv", "stories", "accounts", "explore", "direct", "legal", "about"]);
+      return reserved.has(parts[0].toLowerCase()) ? "" : parts[0];
+    } catch (_) {
+      return "";
+    }
+  };
+  const header = doc?.querySelector?.("header a[href], [role=\"banner\"] a[href]");
+  return fromValue(pageUrl)
+    || fromValue(doc?.querySelector?.('meta[property="og:url"]')?.content)
+    || fromValue(doc?.querySelector?.('link[rel="canonical"]')?.href)
+    || fromValue(header?.href || header?.getAttribute?.("href"))
+    || "";
+}
+
+export function instagramProfileReelsUrl(username) {
+  return `https://www.instagram.com/${encodeURIComponent(String(username || "").trim())}/reels/`;
+}
+
+export function isInstagramProfileUrl(url, username) {
+  const wanted = String(username || "").trim().toLowerCase();
+  if (!wanted) return false;
+  try {
+    const parsed = new URL(String(url || ""));
+    if (!/(^|\.)instagram\.com$/i.test(parsed.hostname)) return false;
+    const parts = parsed.pathname.split("/").filter(Boolean);
+    return Boolean(parts[0] && parts[0].toLowerCase() === wanted);
+  } catch (_) {
+    return false;
+  }
+}
+
+export function isInstagramProfileReelsUrl(url, username) {
+  const wanted = String(username || "").trim().toLowerCase();
+  if (!wanted) return false;
+  try {
+    const parsed = new URL(String(url || ""));
+    if (!/(^|\.)instagram\.com$/i.test(parsed.hostname)) return false;
+    const parts = parsed.pathname.split("/").filter(Boolean);
+    return parts.length === 2 && parts[0].toLowerCase() === wanted && parts[1].toLowerCase() === "reels";
+  } catch (_) {
+    return false;
+  }
+}
+
+async function collectOverlayFromTab(targetTabId, shortcode) {
+  const executed = await chrome.scripting.executeScript({
+    target: { tabId: targetTabId },
+    world: "MAIN",
+    func: collectInstagramReelCardOverlayPage,
+    args: [shortcode]
+  });
+  return executed?.[0]?.result || null;
+}
+
+export async function mergeInstagramProfileGridMetrics(capture, tabId, pageUrl, identity, options = {}) {
+  if (identity?.platform !== "Instagram") return capture;
+  if (capture?.metrics?.views?.value != null) return capture;
+  const timeoutMs = Math.max(1000, Number(options.timeoutMs) || 12000);
+  const pollMs = Math.max(200, Number(options.pollMs) || 400);
+  const startedAt = Date.now();
+  let merged = { ...capture, diagnostic: { ...(capture?.diagnostic || {}) } };
+  let username = "";
+  try {
+    const executed = await chrome.scripting.executeScript({
+      target: { tabId },
+      world: "MAIN",
+      func: collectInstagramProfileUsername,
+      args: [pageUrl],
+    });
+    username = String(executed?.[0]?.result || "").trim();
+  } catch (_) {}
+  if (!username) username = instagramUsernameFromUrl(pageUrl);
+  if (!username) {
+    merged.diagnostic.instagram_profile_grid = "username_missing";
+    return merged;
+  }
+  const reelsUrl = instagramProfileReelsUrl(username);
+  let tabs = [];
+  try {
+    tabs = await chrome.tabs.query({
+      url: ["*://www.instagram.com/*", "*://instagram.com/*", "*://m.instagram.com/*"]
+    }) || [];
+  } catch (_) {
+    tabs = [];
+  }
+  const reusable = tabs.filter((tab) => tab?.id && tab.id !== tabId && isInstagramProfileUrl(tab.url, username));
+  const preferred = reusable.find((tab) => isInstagramProfileReelsUrl(tab.url, username)) || reusable[0];
+  const applyFromTab = async (targetTabId) => {
+    const overlay = await collectOverlayFromTab(targetTabId, identity.video_id);
+    return overlay ? applyInstagramCardOverlayMetrics(merged, overlay) : null;
+  };
+  if (preferred?.id) {
+    try {
+      const applied = await applyFromTab(preferred.id);
+      if (applied?.metrics?.views?.value != null) {
+        applied.diagnostic = {
+          ...(applied.diagnostic || {}),
+          instagram_profile_grid: "reused",
+          instagram_profile_grid_url: preferred.url || reelsUrl,
+          instagram_open_grid: "exact_shortcode_match",
+        };
+        return applied;
+      }
+    } catch (_) {}
+    if (isInstagramProfileReelsUrl(preferred.url, username)) {
+      merged.diagnostic = {
+        ...(merged.diagnostic || {}),
+        instagram_profile_grid: "card_not_found",
+        instagram_profile_grid_url: preferred.url || reelsUrl,
+      };
+      return merged;
+    }
+  }
+  let openedTabId = null;
+  try {
+    const created = await chrome.tabs.create({ url: reelsUrl, active: false });
+    openedTabId = created?.id || null;
+    if (!openedTabId) {
+      merged.diagnostic.instagram_profile_grid = "open_failed";
+      return merged;
+    }
+    while (Date.now() - startedAt < timeoutMs) {
+      let tab;
+      try { tab = await chrome.tabs.get(openedTabId); } catch (_) { break; }
+      if (tab?.status === "complete") {
+        try {
+          const applied = await applyFromTab(openedTabId);
+          if (applied?.metrics?.views?.value != null) {
+            applied.diagnostic = {
+              ...(applied.diagnostic || {}),
+              instagram_profile_grid: "opened",
+              instagram_profile_grid_url: reelsUrl,
+              instagram_open_grid: "exact_shortcode_match",
+            };
+            merged = applied;
+            break;
+          }
+        } catch (_) {}
+      }
+      const waitMs = Math.min(pollMs, timeoutMs - (Date.now() - startedAt));
+      if (waitMs <= 0) break;
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
+    if (merged.metrics?.views?.value == null) {
+      merged.diagnostic = {
+        ...(merged.diagnostic || {}),
+        instagram_profile_grid: "card_not_found",
+        instagram_profile_grid_url: reelsUrl,
+      };
+    }
+  } catch (_) {
+    merged.diagnostic = { ...(merged.diagnostic || {}), instagram_profile_grid: "open_failed" };
+  } finally {
+    if (openedTabId) {
+      try { await chrome.tabs.remove(openedTabId); } catch (_) {}
+    }
   }
   return merged;
 }
@@ -541,12 +770,12 @@ export function collectPublicationPage(target, root = globalThis, doc = globalTh
       fields[name] = { value: null, source: "missing", confidence: "low", missing_reason: "video_identity_mismatch" };
     }
   }
-  const verifiedAvailable = pageIdentityMismatch ? 0 : available;
+  const verifiedAvailable = pageIdentityMismatch ? 0 : countCorePublicationMetrics(result);
   const safeError = verifiedAvailable ? "" : pageIdentityMismatch ? "VIDEO_IDENTITY_MISMATCH"
     : platformRestricted ? "PLATFORM_RESTRICTED" : (authRequired || playbackAuthRequired) ? "AUTH_REQUIRED"
       : playbackUnavailable ? "PLAYBACK_UNAVAILABLE" : "METRICS_NOT_FOUND";
   return {
-    capture_status: verifiedAvailable === 4 ? "success" : (verifiedAvailable ? "partial" : "insufficient"),
+    capture_status: captureStatusFromPublicationMetrics(pageIdentityMismatch ? {} : result),
     safe_error_code: safeError,
     metrics: fields,
     diagnostic: {
@@ -598,8 +827,8 @@ async function mergeTikTokPassiveMetrics(capture, tabId, pageUrl, identity) {
           || !Number.isSafeInteger(field.value) || field.value < 0) continue;
       merged.metrics[name] = { value: field.value, source: field.source, confidence: field.confidence, missing_reason: "" };
     }
-    const available = Object.values(merged.metrics).filter((field) => field?.value !== null && field?.value !== undefined).length;
-    merged.capture_status = available === 4 ? "success" : available ? "partial" : "insufficient";
+    const available = countCorePublicationMetrics(merged.metrics);
+    merged.capture_status = captureStatusFromPublicationMetrics(merged.metrics);
     merged.safe_error_code = available ? "" : "METRICS_NOT_FOUND";
     merged.diagnostic = {
       ...merged.diagnostic,
@@ -657,8 +886,7 @@ export async function collectPublicationFromTab(tabId, pageUrl, timeoutMs = 1500
     if (identity.platform === "TikTok") {
       capture = await mergeTikTokPassiveMetrics(capture, tabId, pageUrl, identity);
     }
-    const available = Object.values(capture.metrics || {})
-      .filter((field) => field?.value !== null && field?.value !== undefined).length;
+    const available = countCorePublicationMetrics(capture.metrics);
     if (available > bestAvailable) {
       bestAvailable = available;
       bestCapture = capture;
@@ -672,8 +900,7 @@ export async function collectPublicationFromTab(tabId, pageUrl, timeoutMs = 1500
     if (waitMs <= 0) break;
     await new Promise((resolve) => setTimeout(resolve, waitMs));
   }
-  if (bestCapture && bestAvailable > Object.values(capture?.metrics || {})
-    .filter((field) => field?.value !== null && field?.value !== undefined).length) capture = bestCapture;
+  if (bestCapture && bestAvailable > countCorePublicationMetrics(capture?.metrics)) capture = bestCapture;
   capture ||= { capture_status: "insufficient", safe_error_code: "EVIDENCE_NOT_FOUND", metrics: {}, diagnostic: {} };
   if (capture.capture_status === "insufficient" && capture.safe_error_code === "METRICS_NOT_FOUND") {
     capture.safe_error_code = "EVIDENCE_NOT_FOUND";
@@ -690,6 +917,9 @@ export async function collectPublicationFromTab(tabId, pageUrl, timeoutMs = 1500
     } catch (_) {}
     try {
       capture = await mergeInstagramOpenGridMetrics(capture, tabId, identity);
+    } catch (_) {}
+    try {
+      capture = await mergeInstagramProfileGridMetrics(capture, tabId, pageUrl, identity);
     } catch (_) {}
     return { identity, ...capture };
   }
