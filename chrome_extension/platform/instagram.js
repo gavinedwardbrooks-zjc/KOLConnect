@@ -4,7 +4,7 @@ import {
   finalizeContentAnalysis,
   mapWithConcurrency
 } from "../core/content_analysis.js";
-import { parseHumanCount } from "../core/normalize.js";
+import { parseHumanCount, parseInstagramReelOverlayTriple, isViewsPerHourText } from "../core/normalize.js";
 import {
   IG_APP_ID,
   INSTAGRAM_CLIPS_PAGE_SIZE,
@@ -345,7 +345,7 @@ export function matchesInstagramMediaIdentity(node = {}, videoId = "") {
   });
   return candidates.some((value) => {
     const text = String(value || "");
-    return text.includes(`/reel/${expected}`) || text.includes(`/p/${expected}`);
+    return text.includes(`/reel/${expected}`) || text.includes(`/reels/${expected}`) || text.includes(`/p/${expected}`);
   });
 }
 
@@ -828,13 +828,13 @@ function discoverInstagramReels() {
     }
   }
 
-  for (const anchor of document.querySelectorAll('a[href*="/reel/"]')) {
-    const match = anchor.href.match(/\/reel\/([^/?#]+)/);
+  for (const anchor of document.querySelectorAll('a[href*="/reel/"], a[href*="/reels/"]')) {
+    const match = (anchor.href || "").match(/\/(?:reel|reels)\/([^/?#]+)/i);
     if (!match) continue;
     let card = anchor;
     let parent = anchor.parentElement;
     for (let depth = 0; parent && depth < 5; depth += 1, parent = parent.parentElement) {
-      const reelLinks = parent.querySelectorAll?.('a[href*="/reel/"]') || [];
+      const reelLinks = parent.querySelectorAll?.('a[href*="/reel/"], a[href*="/reels/"]') || [];
       if (reelLinks.length !== 1) break;
       card = parent;
     }
@@ -885,6 +885,7 @@ function discoverInstagramReels() {
       likes: null,
       comments: null,
       published_at: null,
+      card_overlay_text: clean(card.innerText || card.textContent, 300),
       card_view_candidates: candidates,
       card_view_missing_reason: hasVisibleNumericOverlay
         ? "reel_card_view_candidate_not_found"
@@ -899,33 +900,59 @@ function discoverInstagramReels() {
 
 export function bindInstagramCardViews(items = []) {
   return items.map((item) => {
-    if (item.views != null) return item;
+    const overlayText = [
+      item.card_overlay_text,
+      ...(item.card_view_candidates || []).map((candidate) => candidate?.text)
+    ].filter(Boolean).join(" ");
+    const triple = parseInstagramReelOverlayTriple(overlayText);
+    const next = { ...item };
+    if (triple) {
+      if (next.views == null) {
+        next.views = triple.views;
+        next.views_source = "reel_card_overlay_triple";
+        next.views_confidence = "medium";
+        next.card_view_missing_reason = "";
+      }
+      if (next.likes == null) {
+        next.likes = triple.likes;
+        next.likes_source = "reel_card_overlay_triple";
+        next.likes_confidence = "medium";
+      }
+      if (next.comments == null) {
+        next.comments = triple.comments;
+        next.comments_source = "reel_card_overlay_triple";
+        next.comments_confidence = "medium";
+      }
+    }
+    if (next.views != null) return next;
     for (const candidate of item.card_view_candidates || []) {
       const text = String(candidate?.text || "").trim();
+      if (isViewsPerHourText(text)) continue;
       const labeled = text.match(
-        /([\d.,]+\s*(?:K|M|B|mio|mil|mi|万|萬)?)\s*(?:views?|plays?|visualiza(?:ç|c)[õo]es?|reproducciones?|播放)/i
+        /([\d.,]+\s*(?:K|M|B|mio|mil|mi|万|萬)?)\s*(?:views?(?!\s*(?:per|\/|an)\s*hour)|plays?|visualiza(?:ç|c)[õo]es?|reproducciones?|播放)/i
       );
       const adjacent = /icon_adjacent/.test(candidate?.source || "")
         ? text.match(/^([\d.,]+\s*(?:K|M|B|mio|mil|mi|万|萬)?)$/i)
         : null;
       const rawValue = labeled?.[1] || adjacent?.[1] || "";
+      if (!rawValue || isViewsPerHourText(rawValue)) continue;
       const parsed = parseHumanCount(rawValue);
       if (parsed == null) continue;
       return {
-        ...item,
+        ...next,
         views: parsed,
         views_source: candidate.source || "reel_card_dom",
         views_confidence: "medium",
         card_view_missing_reason: ""
       };
     }
-    return item;
+    return next;
   });
 }
 
 async function fetchInstagramReelDetail(videoUrl) {
   const clean = (value, limit = 3000) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, limit);
-  const videoId = String(videoUrl).match(/\/reel\/([^/?#]+)/)?.[1] || "";
+  const videoId = String(videoUrl).match(/\/(?:reel|reels|p|tv)\/([^/?#]+)/i)?.[1] || "";
   // This function is serialized into the page MAIN world, so identity checks
   // must remain self-contained instead of referencing module-scope helpers.
   const matchesIdentity = (node) => {
@@ -941,7 +968,7 @@ async function fetchInstagramReelDetail(videoUrl) {
     });
     return candidates.some((value) => {
       const text = String(value || "");
-      return text.includes(`/reel/${videoId}`) || text.includes(`/p/${videoId}`);
+      return text.includes(`/reel/${videoId}`) || text.includes(`/reels/${videoId}`) || text.includes(`/p/${videoId}`);
     });
   };
   const registry = globalThis.__KOLCONNECT_DETAIL_CONTROLLERS__
@@ -1140,7 +1167,7 @@ async function fetchInstagramReelDetail(videoUrl) {
       return description.match(expression)?.[1] || null;
     };
     if (metrics.views == null) {
-      metrics.views = labeledCount("views?|plays?|visualiza(?:ç|c)[õo]es?|reproducciones?|播放");
+      metrics.views = labeledCount("views?(?!\\s*(?:per|\\/|an)\\s*hour)|plays?|visualiza(?:ç|c)[õo]es?|reproducciones?|播放");
       if (metrics.views != null) metrics.views_source = "reel_detail_meta";
     }
     if (metrics.likes == null) {
@@ -1154,7 +1181,7 @@ async function fetchInstagramReelDetail(videoUrl) {
     if (metrics.published_at == null) {
       const exactTime = [...parsed.querySelectorAll("time[datetime]")].find((element) => {
         const href = element.closest("a")?.getAttribute("href") || "";
-        return href.includes(`/reel/${videoId}`) || href.includes(`/p/${videoId}`);
+        return href.includes(`/reel/${videoId}`) || href.includes(`/reels/${videoId}`) || href.includes(`/p/${videoId}`);
       });
       const allTimes = [...parsed.querySelectorAll("time[datetime]")];
       const timeValue = exactTime?.getAttribute("datetime")

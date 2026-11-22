@@ -18,7 +18,7 @@ import {
 import { claimAndRunPublicationBatch, resumePublicationBatch } from "./services/publication_batch.js";
 import {
   collectPublicationFromTab, INSTAGRAM_RECENT_CACHE_KEY, isTrustedInstagramPublishedAt,
-  isTrustedInstagramRecentMetric, mergeInstagramRecentPublishedTimes, publicationIdentity
+  isTrustedInstagramRecentMetric, isReusableInstagramCardMetric, mergeInstagramRecentPublishedTimes, publicationIdentity
 } from "./platform/publication_capture.js";
 import {
   allowedUpdateUrl,
@@ -163,9 +163,17 @@ async function analyzeContentForTab(tab, sessionId, request = {}) {
           expires_at: expiresAt,
           metrics: Object.fromEntries(["views", "likes", "comments", "shares"].map((name) => {
             const field = item[name];
-            return [name, isTrustedInstagramRecentMetric(field)
-              ? { value: field.value, source: field.source, confidence: field.confidence }
-              : previous.metrics?.[name] || null];
+            const previousField = previous.metrics?.[name] || null;
+            if (isTrustedInstagramRecentMetric(field)) {
+              return [name, { value: field.value, source: field.source, confidence: field.confidence }];
+            }
+            if (isTrustedInstagramRecentMetric(previousField)) {
+              return [name, previousField];
+            }
+            if (isReusableInstagramCardMetric(field)) {
+              return [name, { value: field.value, source: field.source, confidence: field.confidence }];
+            }
+            return [name, previousField];
           })),
           published_at: isTrustedInstagramPublishedAt(item.published_at)
             ? { value: item.published_at.value, source: item.published_at.source, confidence: item.published_at.confidence }

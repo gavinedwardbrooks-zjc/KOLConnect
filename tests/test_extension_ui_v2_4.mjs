@@ -73,6 +73,20 @@ assert.equal(mergeInstagramRecentMetrics(
   missingCapture, { platform: "Instagram", video_id: "reel_one" }, lowConfidenceCache, now
 ), missingCapture, "lower-confidence recent evidence must not be reused");
 
+const cardCache = {
+  reel_one: { expires_at: now + 60_000, metrics: {
+    views: { value: 92000, source: "reel_card_overlay_triple", confidence: "medium" }
+  } }
+};
+const cardMerged = mergeInstagramRecentMetrics(
+  missingCapture, { platform: "Instagram", video_id: "reel_one" }, cardCache, now
+);
+assert.equal(cardMerged.metrics.views.value, 92000);
+assert.equal(cardMerged.metrics.views.source, "reel_card_overlay_triple");
+assert.equal(cardMerged.metrics.views.confidence, "medium", "card overlay provenance must stay medium");
+assert.notEqual(cardMerged.metrics.views.source, "clips_user_api");
+assert.notEqual(cardMerged.metrics.views.source, "structured_data");
+
 const wrongIdentity = mergeInstagramRecentMetrics(missingCapture, { platform: "Instagram", video_id: "missing" }, cache, now);
 assert.equal(wrongIdentity, missingCapture, "another Reel must never inherit cached metrics");
 const expired = mergeInstagramRecentMetrics(missingCapture, { platform: "Instagram", video_id: "reel_one" }, cache, now + 120_000);

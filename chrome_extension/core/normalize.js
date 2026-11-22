@@ -96,3 +96,35 @@ export function safeAnalysisUrl(value) {
     return "";
   }
 }
+
+export function isViewsPerHourText(value) {
+  return /(?:\bVPH\b|views?\s*(?:per|\/|an)\s*hour)/i.test(String(value || ""));
+}
+
+export function instagramShortcodeFromHref(value) {
+  return String(value || "").match(/\/(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/i)?.[1] || "";
+}
+
+export function instagramHrefMatchesShortcode(value, shortcode) {
+  const expected = String(shortcode || "").trim();
+  if (!expected) return false;
+  return instagramShortcodeFromHref(value) === expected;
+}
+
+export function parseInstagramReelOverlayTriple(value) {
+  const text = normalizeText(value);
+  if (!text) return null;
+  const count = "([\\d.,]+(?:\\s*(?:K|M|B|mio|mil|mi|万|萬))?)";
+  const pattern = new RegExp(`${count}\\s*[/／]\\s*${count}\\s*[/／]\\s*${count}`, "gi");
+  let match;
+  while ((match = pattern.exec(text))) {
+    const nearby = text.slice(Math.max(0, match.index - 20), Math.min(text.length, match.index + match[0].length + 20));
+    if (isViewsPerHourText(nearby) || isViewsPerHourText(match[0])) continue;
+    const views = parseHumanCount(match[1]);
+    const likes = parseHumanCount(match[2]);
+    const comments = parseHumanCount(match[3]);
+    if (views == null || likes == null || comments == null) continue;
+    return { views, likes, comments, raw: match[0].trim() };
+  }
+  return null;
+}

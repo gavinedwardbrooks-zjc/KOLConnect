@@ -984,3 +984,256 @@ test("lost submit response resumes after the committed item without orphaning pe
   delete globalThis.fetch;
   delete globalThis.chrome;
 });
+
+test("YouTube comments come from comments-section contextualInfo and ignore description panels", () => {
+  const commentsPanel = (targetId, count, title) => ({
+    engagementPanelSectionListRenderer: {
+      targetId,
+      header: {
+        engagementPanelTitleHeaderRenderer: {
+          title: { runs: [{ text: title }] },
+          contextualInfo: { runs: [{ text: count }] }
+        }
+      }
+    }
+  });
+  const result = collectPublicationPage(
+    { platform: "YouTube", video_id: "GmT2Hf_R7lU" },
+    {
+      ytInitialPlayerResponse: { videoDetails: { videoId: "GmT2Hf_R7lU", viewCount: "250000" } },
+      ytInitialData: {
+        engagementPanels: [
+          commentsPanel("engagement-panel-structured-description", "46,066", "Description"),
+          commentsPanel("shorts-engagement-panel-comments-section", "1,096", "コメント")
+        ]
+      }
+    },
+    { querySelectorAll: () => [], querySelector: () => null },
+  );
+  assert.equal(result.metrics.views.value, 250000);
+  assert.equal(result.metrics.comments.value, 1096);
+  assert.equal(result.metrics.comments.source, "ytInitialData.engagementPanelTitleHeaderRenderer.contextualInfo");
+  assert.equal(result.metrics.comments.confidence, "high");
+
+  const descriptionOnly = collectPublicationPage(
+    { platform: "YouTube", video_id: "GmT2Hf_R7lU" },
+    {
+      ytInitialPlayerResponse: { videoDetails: { videoId: "GmT2Hf_R7lU", viewCount: "250000" } },
+      ytInitialData: { engagementPanels: [commentsPanel("engagement-panel-structured-description", "46,066", "Description")] }
+    },
+    { querySelectorAll: () => [], querySelector: () => null },
+  );
+  assert.equal(descriptionOnly.metrics.comments.value, null);
+  assert.equal(descriptionOnly.metrics.views.value, 250000);
+});
+
+function instagramCardDocument(cards) {
+  class Element {
+    constructor(tagName, attributes = {}, text = "", children = []) {
+      this.tagName = String(tagName).toUpperCase();
+      this.attributes = attributes;
+      this.text = text;
+      this.children = children;
+      for (const child of children) child.parentElement = this;
+    }
+    getAttribute(name) { return this.attributes[name] ?? null; }
+    get href() { return new URL(this.getAttribute("href") || "", "https://www.instagram.com").href; }
+    get textContent() { return this.text + this.children.map((child) => child.textContent).join(""); }
+    get innerText() { return this.tagName === "SVG" ? "" : this.text + this.children.map((child) => child.innerText).join(""); }
+    querySelectorAll(selector) {
+      const selectors = selector.split(",").map((part) => part.trim());
+      const matches = (node, part) => {
+        const attribute = part.match(/^(\w+)?\[([\w-]+)\*="([^"]+)"( i)?\]$/);
+        if (attribute) {
+          const [, tag, name, value, insensitive] = attribute;
+          const actual = node.getAttribute(name) || "";
+          return (!tag || node.tagName === tag.toUpperCase())
+            && (insensitive ? actual.toLowerCase().includes(value.toLowerCase()) : actual.includes(value));
+        }
+        return part === "svg" && node.tagName === "SVG";
+      };
+      const result = [];
+      const visit = (node) => {
+        for (const child of node.children) {
+          if (selectors.some((part) => matches(child, part))) result.push(child);
+          visit(child);
+        }
+      };
+      visit(this);
+      return result;
+    }
+    querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
+  }
+  const node = (tag, attributes = {}, text = "", children = []) => new Element(tag, attributes, text, children);
+  const root = node("div", {}, "", cards.map((card) => {
+    const overlay = node("div", {}, card.overlay || "");
+    return node("div", {}, "", [
+      node("a", { href: card.href }, "", [overlay])
+    ]);
+  }));
+  return {
+    querySelectorAll(selector) {
+      if (selector.startsWith("script")) return [];
+      return root.querySelectorAll(selector);
+    },
+    querySelector() { return null; }
+  };
+}
+
+test("Instagram VPH is never written as views and keeps likes and comments", () => {
+  const result = collectPublicationPage(
+    { platform: "Instagram", video_id: "DfpTwF9hRBP" },
+    {},
+    {
+      querySelectorAll: (selector) => selector.includes("meta") || selector.includes("application/ld+json") || selector.includes("script") ? [] : [],
+      querySelector: (selector) => {
+        if (selector.includes("og:description") || selector.includes('meta[name="description"]')) {
+          return { content: "6,450 likes, 28 comments, 685.5 VPH, 43 reposts, 86 shares" };
+        }
+        return null;
+      }
+    },
+  );
+  assert.equal(result.metrics.likes.value, 6450);
+  assert.equal(result.metrics.comments.value, 28);
+  assert.equal(result.metrics.views.value, null);
+  assert.equal(result.metrics.views.missing_reason, "not_exposed");
+});
+
+test("Instagram same shortcode grid overlay fills missing views and keeps identity isolation", () => {
+  const document = instagramCardDocument([
+    { href: "/creator/reels/DfpTwF9hRBP/", overlay: "9.2万 / 1663 / 7 2天前" },
+    { href: "/creator/reel/OTHERCODE/", overlay: "11.8万 / 3179 / 21 1天前" }
+  ]);
+  const result = collectPublicationPage(
+    { platform: "Instagram", video_id: "DfpTwF9hRBP" },
+    {},
+    document,
+  );
+  assert.equal(result.metrics.views.value, 92000);
+  assert.equal(result.metrics.likes.value, 1663);
+  assert.equal(result.metrics.comments.value, 7);
+  assert.equal(result.metrics.views.source, "reel_card_overlay_triple");
+  assert.equal(result.metrics.views.confidence, "medium");
+  assert.notEqual(result.metrics.views.source, "instagram_page_script");
+
+  const reelPath = collectPublicationPage(
+    { platform: "Instagram", video_id: "DfpTwF9hRBP" },
+    {},
+    instagramCardDocument([{ href: "/reel/DfpTwF9hRBP/", overlay: "9.2万 / 1663 / 7" }]),
+  );
+  assert.equal(reelPath.metrics.views.value, 92000);
+
+  const mismatch = collectPublicationPage(
+    { platform: "Instagram", video_id: "DfpTwF9hRBP" },
+    {},
+    instagramCardDocument([{ href: "/reels/OTHERCODE/", overlay: "11.8万 / 3179 / 21" }]),
+  );
+  assert.equal(mismatch.metrics.views.value, null);
+  assert.equal(mismatch.metrics.likes.value, null);
+  assert.equal(mismatch.metrics.comments.value, null);
+});
+
+test("Instagram page likes and comments are kept when a grid overlay is missing or is only VPH", () => {
+  const withLikes = collectPublicationPage(
+    { platform: "Instagram", video_id: "DfpTwF9hRBP" },
+    { __additionalDataLoaded: { media: { shortcode: "DfpTwF9hRBP", like_count: 6450, comment_count: 28 } } },
+    instagramCardDocument([{ href: "/reel/DfpTwF9hRBP/", overlay: "685.5 VPH" }]),
+  );
+  assert.equal(withLikes.metrics.likes.value, 6450);
+  assert.equal(withLikes.metrics.comments.value, 28);
+  assert.equal(withLikes.metrics.views.value, null);
+});
+
+test("Instagram mid-confidence card cache is reused honestly and other shortcodes are ignored", async () => {
+  const { mergeInstagramRecentMetrics, applyInstagramCardOverlayMetrics } = await import(moduleUrl);
+  const missing = {
+    capture_status: "partial",
+    safe_error_code: "",
+    metrics: {
+      views: { value: null, source: "missing", confidence: "low", missing_reason: "not_exposed" },
+      likes: { value: 6450, source: "instagram_page_script", confidence: "medium", missing_reason: "" },
+      comments: { value: 28, source: "instagram_page_script", confidence: "medium", missing_reason: "" },
+      shares: { value: null, source: "missing", confidence: "low", missing_reason: "not_exposed" }
+    },
+    diagnostic: { stage: "metrics_collected" }
+  };
+  const now = Date.parse("2026-11-22T00:00:00Z");
+  const merged = mergeInstagramRecentMetrics(missing, { platform: "Instagram", video_id: "DfpTwF9hRBP" }, {
+    DfpTwF9hRBP: {
+      expires_at: now + 60_000,
+      metrics: {
+        views: { value: 92000, source: "reel_card_overlay_triple", confidence: "medium" }
+      }
+    },
+    OTHERCODE: {
+      expires_at: now + 60_000,
+      metrics: { views: { value: 118000, source: "reel_card_overlay_triple", confidence: "medium" } }
+    }
+  }, now);
+  assert.equal(merged.metrics.views.value, 92000);
+  assert.equal(merged.metrics.views.source, "reel_card_overlay_triple");
+  assert.equal(merged.metrics.views.confidence, "medium");
+  assert.equal(merged.metrics.likes.value, 6450);
+  assert.equal(merged.metrics.likes.source, "instagram_page_script");
+
+  const wrong = mergeInstagramRecentMetrics(missing, { platform: "Instagram", video_id: "DfpTwF9hRBP" }, {
+    OTHERCODE: {
+      expires_at: now + 60_000,
+      metrics: { views: { value: 118000, source: "reel_card_overlay_triple", confidence: "medium" } }
+    }
+  }, now);
+  assert.equal(wrong.metrics.views.value, null);
+
+  const fromOverlay = applyInstagramCardOverlayMetrics(missing, {
+    shortcode: "DfpTwF9hRBP",
+    overlay_text: "9.2万 / 1663 / 7"
+  });
+  assert.equal(fromOverlay.metrics.views.value, 92000);
+  assert.equal(fromOverlay.metrics.views.source, "reel_card_overlay_triple");
+  assert.equal(fromOverlay.metrics.views.confidence, "medium");
+  assert.equal(fromOverlay.metrics.likes.value, 6450, "existing likes must not be overwritten by the overlay");
+});
+
+test("Instagram open grid tabs can fill the same shortcode and ignore other cards", async () => {
+  const { collectPublicationFromTab } = await import(moduleUrl);
+  globalThis.chrome = {
+    tabs: {
+      get: async () => ({ url: "https://www.instagram.com/reels/DfpTwF9hRBP/" }),
+      query: async () => ([
+        { id: 13, url: "https://www.instagram.com/reels/DfpTwF9hRBP/" },
+        { id: 21, url: "https://www.instagram.com/creator/reels/" }
+      ])
+    },
+    storage: { session: { get: async () => ({}) } },
+    scripting: {
+      executeScript: async ({ func, args, target }) => {
+        if (func.name === "collectPublicationPage") {
+          return [{ result: {
+            capture_status: "partial", safe_error_code: "",
+            metrics: {
+              views: { value: null, source: "missing", confidence: "low", missing_reason: "not_exposed" },
+              likes: { value: 6450, source: "instagram_page_script", confidence: "medium", missing_reason: "" },
+              comments: { value: 28, source: "instagram_page_script", confidence: "medium", missing_reason: "" },
+              shares: { value: null, source: "missing", confidence: "low", missing_reason: "not_exposed" }
+            },
+            diagnostic: { stage: "metrics_collected" }
+          } }];
+        }
+        if (func.name === "collectInstagramReelCardOverlayPage") {
+          assert.equal(args[0], "DfpTwF9hRBP");
+          assert.equal(target.tabId, 21);
+          return [{ result: { shortcode: "DfpTwF9hRBP", href: "https://www.instagram.com/reel/DfpTwF9hRBP/", overlay_text: "9.2万 / 1663 / 7" } }];
+        }
+        throw new Error(`unexpected func ${func.name}`);
+      }
+    }
+  };
+  const result = await collectPublicationFromTab(13, "https://www.instagram.com/reel/DfpTwF9hRBP/", 50);
+  assert.equal(result.metrics.views.value, 92000);
+  assert.equal(result.metrics.views.source, "reel_card_overlay_triple");
+  assert.equal(result.metrics.views.confidence, "medium");
+  assert.equal(result.metrics.likes.value, 6450);
+  assert.equal(result.metrics.comments.value, 28);
+  delete globalThis.chrome;
+});

@@ -1,3 +1,7 @@
+import {
+  parseInstagramReelOverlayTriple
+} from "../core/normalize.js";
+
 const PLATFORM_HOSTS = Object.freeze({
   tiktok: new Set(["tiktok.com", "www.tiktok.com", "m.tiktok.com"]),
   instagram: new Set(["instagram.com", "www.instagram.com", "m.instagram.com"]),
@@ -69,10 +73,22 @@ export function mergeInstagramRecentMetrics(capture, identity, cache, now = Date
   const merged = { ...capture, metrics: { ...(capture?.metrics || {}) } };
   let reused = 0;
   for (const name of ["views", "likes", "comments", "shares"]) {
-    if (merged.metrics[name]?.value != null) continue;
+    const current = merged.metrics[name];
     const field = cached.metrics?.[name];
-    if (!isTrustedInstagramRecentMetric(field)) continue;
-    merged.metrics[name] = { value: field.value, source: field.source, confidence: "high", missing_reason: "" };
+    if (isTrustedInstagramRecentMetric(field)) {
+      if (current?.value != null && !isReusableInstagramCardMetric(current)) continue;
+      merged.metrics[name] = { value: field.value, source: field.source, confidence: "high", missing_reason: "" };
+      reused += 1;
+      continue;
+    }
+    if (current?.value != null) continue;
+    if (!isReusableInstagramCardMetric(field)) continue;
+    merged.metrics[name] = {
+      value: field.value,
+      source: field.source,
+      confidence: field.confidence || "medium",
+      missing_reason: ""
+    };
     reused += 1;
   }
   if (!reused) return capture;
@@ -85,6 +101,86 @@ export function mergeInstagramRecentMetrics(capture, identity, cache, now = Date
     instagram_recent_cache: "exact_shortcode_match",
     fields_present: Object.fromEntries(Object.entries(merged.metrics).map(([name, field]) => [name, field?.value != null])),
   };
+  return merged;
+}
+
+export function isReusableInstagramCardMetric(field) {
+  if (!Number.isSafeInteger(field?.value) || field.value < 0) return false;
+  if (field.confidence !== "medium" && field.confidence !== "high") return false;
+  return /reel_card|instagram_open_grid|instagram_card_overlay/.test(String(field?.source || ""));
+}
+
+export function collectInstagramReelCardOverlayPage(expectedShortcode, doc = globalThis.document) {
+  const wanted = String(expectedShortcode || "").trim();
+  if (!wanted) return null;
+  const anchors = Array.from(doc?.querySelectorAll?.('a[href*="/reel/"], a[href*="/reels/"]') || []);
+  for (const anchor of anchors) {
+    const href = String(anchor.href || anchor.getAttribute?.("href") || "");
+    const shortcode = href.match(/\/(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/i)?.[1] || "";
+    if (shortcode !== wanted) continue;
+    let card = anchor;
+    let parent = anchor.parentElement;
+    for (let depth = 0; parent && depth < 5; depth += 1, parent = parent.parentElement) {
+      const reelLinks = parent.querySelectorAll?.('a[href*="/reel/"], a[href*="/reels/"]') || [];
+      if (reelLinks.length !== 1) break;
+      card = parent;
+    }
+    const text = String(card.innerText || card.textContent || "").replace(/\s+/g, " ").trim().slice(0, 500);
+    return { shortcode, href, overlay_text: text };
+  }
+  return null;
+}
+
+export function applyInstagramCardOverlayMetrics(capture, overlay, source = "reel_card_overlay_triple") {
+  const triple = parseInstagramReelOverlayTriple(overlay?.overlay_text);
+  if (!triple) return capture;
+  const merged = { ...capture, metrics: { ...(capture?.metrics || {}) } };
+  let reused = 0;
+  for (const name of ["views", "likes", "comments"]) {
+    if (merged.metrics[name]?.value != null || triple[name] == null) continue;
+    merged.metrics[name] = { value: triple[name], source, confidence: "medium", missing_reason: "" };
+    reused += 1;
+  }
+  if (!reused) return capture;
+  const available = Object.values(merged.metrics).filter((field) => field?.value != null).length;
+  merged.capture_status = available === 4 ? "success" : available ? "partial" : "insufficient";
+  merged.safe_error_code = available ? "" : merged.safe_error_code;
+  merged.diagnostic = {
+    ...(merged.diagnostic || {}),
+    stage: available ? "metrics_collected" : merged.diagnostic?.stage,
+    instagram_open_grid: "exact_shortcode_match",
+    fields_present: Object.fromEntries(Object.entries(merged.metrics).map(([name, field]) => [name, field?.value != null])),
+  };
+  return merged;
+}
+
+export async function mergeInstagramOpenGridMetrics(capture, tabId, identity) {
+  if (identity?.platform !== "Instagram") return capture;
+  if (!["views", "likes", "comments"].some((name) => capture?.metrics?.[name]?.value == null)) return capture;
+  let tabs = [];
+  try {
+    tabs = await chrome.tabs.query({
+      url: ["*://www.instagram.com/*", "*://instagram.com/*", "*://m.instagram.com/*"]
+    }) || [];
+  } catch (_) {
+    return capture;
+  }
+  let merged = capture;
+  for (const tab of tabs) {
+    if (!tab?.id || tab.id === tabId) continue;
+    const tabIdentity = publicationIdentity(tab.url || "");
+    if (tabIdentity?.platform === "Instagram" && tabIdentity.video_id !== identity.video_id) continue;
+    try {
+      const executed = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        world: "MAIN",
+        func: collectInstagramReelCardOverlayPage,
+        args: [identity.video_id]
+      });
+      merged = applyInstagramCardOverlayMetrics(merged, executed?.[0]?.result, "reel_card_overlay_triple");
+    } catch (_) {}
+    if (!["views", "likes", "comments"].some((name) => merged?.metrics?.[name]?.value == null)) break;
+  }
   return merged;
 }
 
@@ -131,8 +227,10 @@ export function collectPublicationPage(target, root = globalThis, doc = globalTh
     const parsed = Number(numeric) * multiplier;
     return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
   };
+  const isVphText = (value) => /(?:\bVPH\b|views?\s*(?:per|\/|an)\s*hour)/i.test(String(value || ""));
   const set = (name, value, source, confidence = "high") => {
     if (result[name] !== null || value === null || value === undefined || value === "") return;
+    if (name === "views" && isVphText(value)) return;
     const number = parseCount(value);
     if (number === null) return;
     result[name] = number;
@@ -297,6 +395,18 @@ export function collectPublicationPage(target, root = globalThis, doc = globalTh
             }
           }
         }
+        if (result.comments === null) {
+          const panel = node.engagementPanelSectionListRenderer || node;
+          const targetId = String(node.targetId || panel.targetId || "");
+          if (/engagement-panel-comments-section/i.test(targetId)) {
+            const header = panel.header?.engagementPanelTitleHeaderRenderer
+              || node.header?.engagementPanelTitleHeaderRenderer
+              || panel.engagementPanelTitleHeaderRenderer
+              || node.engagementPanelTitleHeaderRenderer;
+            set("comments", countFrom(header?.contextualInfo),
+              "ytInitialData.engagementPanelTitleHeaderRenderer.contextualInfo");
+          }
+        }
         for (const child of Object.values(node)) if (child && typeof child === "object") queue.push(child);
       }
     }
@@ -368,9 +478,30 @@ export function collectPublicationPage(target, root = globalThis, doc = globalTh
     const labeled = (labels) => description.match(new RegExp(
       `([\\d.,]+\\s*(?:K|M|B|mio|mil|mi|万|萬)?)\\s*(?:${labels})`, "i"
     ))?.[1];
-    set("views", labeled("views?|plays?|visualiza(?:ç|c)[õo]es?|reproducciones?|播放"), "instagram_meta_description", "medium");
+    set("views", labeled("views?(?!\\s*(?:per|\\/|an)\\s*hour)|plays?|visualiza(?:ç|c)[õo]es?|reproducciones?|播放"), "instagram_meta_description", "medium");
     set("likes", labeled("likes?|curtidas?|me gusta|赞|讚"), "instagram_meta_description", "medium");
     set("comments", labeled("comments?|comentários?|comentarios?|评论|評論"), "instagram_meta_description", "medium");
+    const overlayCount = "([\\d.,]+(?:\\s*(?:K|M|B|mio|mil|mi|万|萬))?)";
+    for (const anchor of Array.from(doc?.querySelectorAll?.('a[href*="/reel/"], a[href*="/reels/"]') || [])) {
+      const href = String(anchor.href || anchor.getAttribute?.("href") || "");
+      const shortcode = href.match(/\/(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/i)?.[1] || "";
+      if (shortcode !== String(target.video_id)) continue;
+      identityMatchCount += 1;
+      let card = anchor;
+      let parent = anchor.parentElement;
+      for (let depth = 0; parent && depth < 5; depth += 1, parent = parent.parentElement) {
+        const reelLinks = parent.querySelectorAll?.('a[href*="/reel/"], a[href*="/reels/"]') || [];
+        if (reelLinks.length !== 1) break;
+        card = parent;
+      }
+      const overlayText = String(card.innerText || card.textContent || "").replace(/\s+/g, " ").trim();
+      const triple = overlayText.match(new RegExp(`${overlayCount}\\s*[/／]\\s*${overlayCount}\\s*[/／]\\s*${overlayCount}`, "i"));
+      if (triple && !isVphText(triple[0]) && !isVphText(overlayText.slice(Math.max(0, (triple.index || 0) - 20), (triple.index || 0) + triple[0].length + 20))) {
+        set("views", triple[1], "reel_card_overlay_triple", "medium");
+        set("likes", triple[2], "reel_card_overlay_triple", "medium");
+        set("comments", triple[3], "reel_card_overlay_triple", "medium");
+      }
+    }
   }
   for (const script of pageIdentityMismatch ? []
     : Array.from(doc?.querySelectorAll?.('script[type="application/ld+json"]') || [])) {
@@ -556,6 +687,9 @@ export async function collectPublicationFromTab(tabId, pageUrl, timeoutMs = 1500
     try {
       const stored = await chrome.storage.session.get(INSTAGRAM_RECENT_CACHE_KEY);
       capture = mergeInstagramRecentMetrics(capture, identity, stored?.[INSTAGRAM_RECENT_CACHE_KEY]);
+    } catch (_) {}
+    try {
+      capture = await mergeInstagramOpenGridMetrics(capture, tabId, identity);
     } catch (_) {}
     return { identity, ...capture };
   }

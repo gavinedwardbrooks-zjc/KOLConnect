@@ -143,6 +143,76 @@ const commentCountField = await collectFixture({
 });
 assert.equal(commentCountField.contents[0].comments.value, 66);
 
+function engagementPanel(targetId, contextualText, titleText) {
+  return {
+    engagementPanelSectionListRenderer: {
+      targetId,
+      header: {
+        engagementPanelTitleHeaderRenderer: {
+          title: { runs: [{ text: titleText }] },
+          contextualInfo: { runs: [{ text: contextualText }] }
+        }
+      }
+    }
+  };
+}
+
+const panelComments = await collectFixture({
+  cardViews: "2.3万次观看",
+  player: {
+    videoDetails: { title: "Fixture Short", viewCount: "23377" },
+    microformat: { playerMicroformatRenderer: {} }
+  },
+  initialData: {
+    engagementPanels: [
+      engagementPanel("engagement-panel-structured-description", "46,066", "Description"),
+      engagementPanel("shorts-engagement-panel-comments-section", "1,096", "コメント")
+    ],
+    contents: [{
+      likeButtonViewModel: modernInitialData.contents[0].likeButtonViewModel
+    }]
+  }
+});
+assert.equal(panelComments.contents[0].likes.value, 500);
+assert.equal(panelComments.contents[0].comments.value, 1096);
+assert.equal(panelComments.contents[0].engagement_rate.value, (1596 / 23377) * 100);
+
+const watchPanelComments = await collectFixture({
+  cardViews: "2.3万次观看",
+  player: {
+    videoDetails: { title: "Fixture Short", viewCount: "23377" },
+    microformat: { playerMicroformatRenderer: {} }
+  },
+  initialData: {
+    engagementPanels: [
+      engagementPanel("engagement-panel-comments-section", "1096", "Comments")
+    ],
+    contents: [{
+      likeButtonViewModel: modernInitialData.contents[0].likeButtonViewModel
+    }]
+  }
+});
+assert.equal(watchPanelComments.contents[0].comments.value, 1096);
+
+const descriptionOnlyPanel = await collectFixture({
+  cardViews: "2.3万次观看",
+  player: {
+    videoDetails: { title: "Fixture Short", viewCount: "23377" },
+    microformat: { playerMicroformatRenderer: {} }
+  },
+  initialData: {
+    engagementPanels: [
+      engagementPanel("engagement-panel-structured-description", "46,066", "Description")
+    ],
+    contents: [{
+      likeButtonViewModel: modernInitialData.contents[0].likeButtonViewModel
+    }]
+  }
+});
+assert.equal(descriptionOnlyPanel.contents[0].comments.value, null);
+assert.equal(descriptionOnlyPanel.contents[0].engagement_rate.value, null);
+
+
 const correctedAbbreviation = await collectFixture({
   cardViews: "23000",
   player: { videoDetails: { viewCount: "23377" }, microformat: { playerMicroformatRenderer: {} } },

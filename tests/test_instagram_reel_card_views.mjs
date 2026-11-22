@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { collectRecentContent } from "../chrome_extension/platform/instagram.js";
+import { isViewsPerHourText, parseInstagramReelOverlayTriple } from "../chrome_extension/core/normalize.js";
 
 class Element {
   constructor(tagName, attributes = {}, text = "", children = []) {
@@ -115,3 +116,73 @@ try {
   globalThis.document = saved.document;
   globalThis.window = saved.window;
 }
+
+assert.deepEqual(parseInstagramReelOverlayTriple("9.2万 / 1663 / 7 2天前"), {
+  views: 92000, likes: 1663, comments: 7, raw: "9.2万 / 1663 / 7"
+});
+assert.deepEqual(parseInstagramReelOverlayTriple("11.8万 / 3179 / 21"), {
+  views: 118000, likes: 3179, comments: 21, raw: "11.8万 / 3179 / 21"
+});
+assert.equal(parseInstagramReelOverlayTriple("685.5 VPH"), null);
+assert.equal(parseInstagramReelOverlayTriple("685.5 VPH / 6450 / 28"), null);
+assert.equal(isViewsPerHourText("685.5 VPH"), true);
+assert.equal(isViewsPerHourText("685.5 views per hour"), true);
+assert.equal(isViewsPerHourText("9.2万 views"), false);
+
+function overlayReel(id, overlay, href) {
+  return node("div", {}, "", [
+    node("a", { href: href || `/_anna.pipolo/reel/${id}/` }, "", [
+      node("div", {}, overlay)
+    ])
+  ]);
+}
+
+const overlayCards = node("div", {}, "", [
+  overlayReel("triple-cn", "9.2万 / 1663 / 7 2天前"),
+  overlayReel("triple-reels", "11.9万 / 4557 / 13", "/_anna.pipolo/reels/triple-reels/"),
+  overlayReel("vph-only", "685.5 VPH"),
+  overlayReel("other", "11.8万 / 3179 / 21")
+]);
+
+globalThis.document = {
+  querySelectorAll(selector) {
+    return selector.startsWith("script[") ? [] : overlayCards.querySelectorAll(selector);
+  }
+};
+globalThis.window = {};
+globalThis.chrome = {
+  scripting: {
+    async executeScript({ func, args = [] }) {
+      if (func.name === "fetchInstagramWebProfilePage") {
+        return [{ result: { ok: false, reason: "fixture_api_unavailable" } }];
+      }
+      if (func.name === "discoverInstagramReels") return [{ result: func(...args) }];
+      if (func.name === "fetchInstagramReelDetail") {
+        return [{ result: { video_id: args[0].match(/\/(?:reel|reels)\/([^/?#]+)/i)?.[1] } }];
+      }
+      throw new Error(`Unexpected page function: ${func.name}`);
+    }
+  }
+};
+
+try {
+  const overlayResult = await collectRecentContent(1, { limit: 4, excludePinned: true });
+  const overlayById = Object.fromEntries(overlayResult.contents.map((item) => [item.video_id, item]));
+  assert.equal(overlayById["triple-cn"].views.value, 92000);
+  assert.equal(overlayById["triple-cn"].likes.value, 1663);
+  assert.equal(overlayById["triple-cn"].comments.value, 7);
+  assert.equal(overlayById["triple-cn"].views.source, "reel_card_overlay_triple");
+  assert.equal(overlayById["triple-cn"].views.confidence, "medium");
+  assert.equal(overlayById["triple-reels"].views.value, 119000);
+  assert.equal(overlayById["triple-reels"].likes.value, 4557);
+  assert.equal(overlayById["triple-reels"].comments.value, 13);
+  assert.equal(overlayById["vph-only"].views.value, null);
+  assert.notEqual(overlayById["other"].views.value, overlayById["triple-cn"].views.value);
+  assert.equal(overlayById["other"].views.value, 118000);
+} finally {
+  globalThis.chrome = saved.chrome;
+  globalThis.document = saved.document;
+  globalThis.window = saved.window;
+}
+
+console.log("Instagram reel card overlay triple tests passed.");

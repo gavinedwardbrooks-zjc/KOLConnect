@@ -641,6 +641,20 @@ async function fetchYouTubeContentDetail(videoId) {
     }
     return "";
   };
+  const commentsFromEngagementPanel = (node) => {
+    if (!node || typeof node !== "object") return null;
+    const panel = node.engagementPanelSectionListRenderer || node;
+    const targetId = String(node.targetId || panel.targetId || "");
+    if (!/engagement-panel-comments-section/i.test(targetId)) return null;
+    const header = panel.header?.engagementPanelTitleHeaderRenderer
+      || node.header?.engagementPanelTitleHeaderRenderer
+      || panel.engagementPanelTitleHeaderRenderer
+      || node.engagementPanelTitleHeaderRenderer;
+    const contextual = header?.contextualInfo;
+    if (!contextual) return null;
+    const commentsText = numericTextFrom(contextual) || textFrom(contextual) || "";
+    return /\d/.test(commentsText) ? commentsText : null;
+  };
   const registry = globalThis.__KOLCONNECT_DETAIL_CONTROLLERS__
     ||= new Set();
   const controller = new AbortController();
@@ -719,6 +733,9 @@ async function fetchYouTubeContentDetail(videoId) {
           }
           if (comments) break;
         }
+      }
+      if (comments == null) {
+        comments = commentsFromEngagementPanel(node);
       }
       for (const child of Array.isArray(node) ? node : Object.values(node)) {
         if (child && typeof child === "object") queue.push(child);
