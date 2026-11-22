@@ -87,10 +87,13 @@ class FakeButtonElement extends FakeElement {}
   assert.equal(Object.hasOwn(emptyOptional.creator, "whatsapp"), false);
   assert.equal(Object.hasOwn(emptyOptional.creator, "country"), false);
   assert.equal(Object.hasOwn(emptyOptional.creator, "language"), false);
-  assert.deepEqual(api.validateMutationProfile("ADD", { ...profile, content_category: "" }), []);
+  assert.deepEqual(
+    api.validateMutationProfile("ADD", { ...profile, content_category: "" }),
+    ["内容品类"]
+  );
   assert.deepEqual(
     api.validateMutationProfile("ADD", { ...profile, content_category: "NotARealCategory" }),
-    ["Content Category"]
+    ["内容品类"]
   );
   assert.deepEqual(api.validateMutationProfile("ADD", profile), []);
 
@@ -174,19 +177,28 @@ class FakeButtonElement extends FakeElement {}
   const importMessages = () => sentMessages.filter(
     message => message.type === "KOLCONNECT_NEXT_ADD_ACCOUNT"
   );
+  const findByClass = (node, className) => {
+    if (node?.className === className) return node;
+    for (const child of node?.children || []) {
+      const found = findByClass(child, className);
+      if (found) return found;
+    }
+    return null;
+  };
   const assistantSource = readFileSync(path.join(EXTENSION, "content/floating_assistant.js"), "utf8");
-  assert.match(assistantSource, /内容品类（可选）/);
+  assert.match(assistantSource, /内容品类（必选）/);
+  assert.doesNotMatch(assistantSource, /内容品类（可选）/);
   assert.doesNotMatch(assistantSource, /Content Category \*/);
   assert.doesNotMatch(assistantSource, /请选择 Content Category 后再添加/);
 
   assistant.state.profile = { ...profile, content_category: "" };
-  assistant.initializePreview(assistant.state.profile);
   assistant.state.accountLookup = { state: "ACCOUNT_NOT_FOUND" };
+  assistant.initializePreview(assistant.state.profile);
   assert.equal(assistant.previewInputs.email.value, "creator@example.com");
   assert.equal(assistant.previewInputs.content_category.value, "");
+  assert.equal(findByClass(assistant.root, "kol-primary").disabled, true);
   await assistant.mutateCurrent();
-  assert.equal(importMessages().length, 1, "empty content category must not block add");
-  assert.equal(importMessages()[0].profile.content_category || "", "", "empty content category is omitted or blank, not guessed");
+  assert.equal(importMessages().length, 0, "empty content category must block add");
 
   assistant.previewInputs.email.value = "edited@example.com";
   assistant.previewInputs.whatsapp.value = "+5511888888888";
@@ -194,13 +206,14 @@ class FakeButtonElement extends FakeElement {}
   assistant.previewInputs.language.value = "pt-BR";
   assistant.previewInputs.content_category.value = "Gaming";
   assistant.previewInputs.content_category.listeners.change();
+  assert.equal(findByClass(assistant.root, "kol-primary").disabled, false);
   await assistant.mutateCurrent();
-  assert.equal(importMessages().length, 2);
-  assert.equal(importMessages()[1].profile.email, "edited@example.com");
-  assert.equal(importMessages()[1].profile.whatsapp, "+5511888888888");
-  assert.equal(importMessages()[1].profile.country, "BR");
-  assert.equal(importMessages()[1].profile.language, "pt-BR");
-  assert.equal(importMessages()[1].profile.content_category, "Gaming");
+  assert.equal(importMessages().length, 1);
+  assert.equal(importMessages()[0].profile.email, "edited@example.com");
+  assert.equal(importMessages()[0].profile.whatsapp, "+5511888888888");
+  assert.equal(importMessages()[0].profile.country, "BR");
+  assert.equal(importMessages()[0].profile.language, "pt-BR");
+  assert.equal(importMessages()[0].profile.content_category, "Gaming");
 
   await api.addAccount(profile);
   await api.updateAccount(profile);

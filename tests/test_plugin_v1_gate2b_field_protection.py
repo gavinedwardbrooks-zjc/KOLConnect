@@ -98,6 +98,7 @@ class PluginV1Gate2BFieldProtectionTests(unittest.TestCase):
             "videos": [] if videos is None else videos,
             "video_analysis": {} if video_analysis is None else video_analysis,
             "creator_insight": {},
+            "content_category": "Gaming",
         }
 
     def call(self, payload: dict, action: str) -> _Handler:

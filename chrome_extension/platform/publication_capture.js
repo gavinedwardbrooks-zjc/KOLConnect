@@ -114,7 +114,7 @@ export function collectPublicationPage(target, root = globalThis, doc = globalTh
   const parseCount = (value) => {
     if (typeof value === "number") return Number.isSafeInteger(value) && value >= 0 ? value : null;
     const text = String(value ?? "").trim().replace(/\s+/g, "");
-    const match = text.match(/^([0-9]+(?:[.,][0-9]+)*)(K|M|B|mil|mi|万|萬)?$/i);
+    const match = text.match(/^([0-9]+(?:[.,][0-9]+)*)(K|M|B|mio|mil|mi|万|萬)?$/i);
     if (!match) return null;
     const suffix = (match[2] || "").toUpperCase();
     let numeric = match[1];
@@ -125,7 +125,7 @@ export function collectPublicationPage(target, root = globalThis, doc = globalTh
       numeric = numeric.replace(/[.,]/g, "");
     } else if (!/^\d+$/.test(numeric)) return null;
     const multiplier = {
-      K: 1_000, MIL: 1_000, M: 1_000_000, MI: 1_000_000,
+      K: 1_000, MIL: 1_000, M: 1_000_000, MI: 1_000_000, MIO: 1_000_000,
       B: 1_000_000_000, "万": 10_000, "萬": 10_000
     }[suffix] || 1;
     const parsed = Number(numeric) * multiplier;
@@ -217,7 +217,7 @@ export function collectPublicationPage(target, root = globalThis, doc = globalTh
       };
       const countFrom = (value) => {
         const extract = (text) => String(text || "")
-          .match(/(?:^|[^\d])([\d.,]+\s*(?:K|M|B|mil|mi|万|萬)?)(?=$|[^\d])/i)?.[1] || null;
+          .match(/(?:^|[^\d])([\d.,]+\s*(?:K|M|B|mio|mil|mi|万|萬)?)(?=$|[^\d])/i)?.[1] || null;
         const direct = extract(textFrom(value));
         if (direct || !value || typeof value !== "object") return direct;
         const queue = [value];
@@ -261,7 +261,41 @@ export function collectPublicationPage(target, root = globalThis, doc = globalTh
         }
         if (result.comments === null && node.commentsHeaderRenderer) {
           set("comments", countFrom(node.commentsHeaderRenderer.countText)
+            || countFrom(node.commentsHeaderRenderer.commentCount)
             || countFrom(node.commentsHeaderRenderer), "ytInitialData.commentsHeaderRenderer");
+        }
+        if (result.comments === null && node.commentsEntryPointHeaderRenderer) {
+          set("comments", countFrom(node.commentsEntryPointHeaderRenderer.commentCount)
+            || countFrom(node.commentsEntryPointHeaderRenderer.countText)
+            || countFrom(node.commentsEntryPointHeaderRenderer),
+            "ytInitialData.commentsEntryPointHeaderRenderer");
+        }
+        if (result.comments === null && node.commentsFactoidRenderer) {
+          set("comments", countFrom(node.commentsFactoidRenderer),
+            "ytInitialData.commentsFactoidRenderer");
+        }
+        if (result.comments === null && node.commentCount != null
+            && !node.commentRenderer && !node.commentThreadRenderer
+            && !node.commentsHeaderRenderer && !node.commentsEntryPointHeaderRenderer) {
+          set("comments", countFrom(node.commentCount), "ytInitialData.commentCount");
+        }
+        if (result.comments === null && Array.isArray(node.factoids)) {
+          for (const factoid of node.factoids) {
+            if (result.comments !== null) break;
+            if (factoid?.commentsFactoidRenderer) {
+              set("comments", countFrom(factoid.commentsFactoidRenderer),
+                "ytInitialData.commentsFactoidRenderer");
+              continue;
+            }
+            const renderer = factoid?.factoidRenderer;
+            if (!renderer) continue;
+            const label = textFrom(renderer.label) || textFrom(renderer.accessibilityText)
+              || textFrom(renderer);
+            if (/(?:comments?|comentários?|comentarios?|评论|評論)/i.test(label)) {
+              set("comments", countFrom(renderer.value) || countFrom(renderer),
+                "ytInitialData.factoidRenderer");
+            }
+          }
         }
         for (const child of Object.values(node)) if (child && typeof child === "object") queue.push(child);
       }
@@ -332,7 +366,7 @@ export function collectPublicationPage(target, root = globalThis, doc = globalTh
       || ""
     ).slice(0, 4000);
     const labeled = (labels) => description.match(new RegExp(
-      `([\\d.,]+\\s*(?:K|M|B|万|萬)?)\\s*(?:${labels})`, "i"
+      `([\\d.,]+\\s*(?:K|M|B|mio|mil|mi|万|萬)?)\\s*(?:${labels})`, "i"
     ))?.[1];
     set("views", labeled("views?|plays?|visualiza(?:ç|c)[õo]es?|reproducciones?|播放"), "instagram_meta_description", "medium");
     set("likes", labeled("likes?|curtidas?|me gusta|赞|讚"), "instagram_meta_description", "medium");
@@ -501,7 +535,7 @@ export async function collectPublicationFromTab(tabId, pageUrl, timeoutMs = 1500
     if (capture.capture_status === "success"
         || ["PLATFORM_RESTRICTED", "VIDEO_IDENTITY_MISMATCH", "PLAYBACK_UNAVAILABLE"].includes(capture.safe_error_code)) break;
     if (capture.capture_status === "partial") {
-      if (identity.platform === "Instagram" || capture.metrics?.views?.value != null) break;
+      if (capture.metrics?.views?.value != null) break;
     }
     const waitMs = Math.min(500, timeoutMs - (Date.now() - startedAt));
     if (waitMs <= 0) break;

@@ -198,7 +198,7 @@
     previewSection.append(field);
   }
   const categoryField = create("label", "kol-preview-field");
-  categoryField.append(create("span", "kol-label", "内容品类（可选）"));
+  categoryField.append(create("span", "kol-label", "内容品类（必选）"));
   const categorySelect = create("select", "kol-preview-input");
   const emptyCategory = create("option", "", "请选择");
   emptyCategory.value = "";
@@ -272,10 +272,8 @@
   pinnedInput.checked = true;
   pinnedToggle.append(pinnedInput, create("span", "", "排除明确置顶"));
   dataControls.append(dataRangeSelect, pinnedToggle);
-  contentSection.append(
-    dataControls,
-    create("p", "kol-range-hint", "按所选范围过滤样本。若平台或技术上限导致未抓全，结果会写明实际条数并标记覆盖不完整；平均播放只统计过滤后的有效样本，缺失不会记为 0。TikTok 只整理当前页已观察内容，最多 30 条，不会为凑满条数或天数暴力翻页。")
-  );
+  const rangeHint = create("p", "kol-range-hint", "");
+  contentSection.append(dataControls, rangeHint);
   const contentStatus = create("div", "kol-content-status", "尚未分析。");
   const coreMetrics = create("div", "kol-metric-grid");
   const coreMetricFields = {};
@@ -815,8 +813,26 @@
   };
   diagnosticsRefresh.addEventListener("click", refreshCaptureDiagnostics);
 
+  const rangeHintText = (platform = "") => {
+    const common = "按所选范围过滤样本。若平台或技术上限导致未抓全，结果会写明实际条数并标记覆盖不完整；平均播放只统计过滤后的有效样本，缺失不会记为 0。";
+    if (platform === "TikTok") {
+      return `${common}TikTok 只整理当前页已观察内容，最多 30 条，不会为凑满条数或天数暴力翻页。`;
+    }
+    if (platform === "Instagram") {
+      return `${common}Instagram 会通过已打开页面可用的公开接口分页读取 Reels，最多 50 条；接口失败时回退到当前页已暴露的数据，最多整理 30 条。不会为凑满条数或天数暴力翻页。缺播放、点赞、评论或发布时间时保持空缺，不会记为 0，也不保证每次接口都成功或每条都能补齐发布时间。`;
+    }
+    if (platform === "YouTube") {
+      return `${common}YouTube 会从 Videos 与 Shorts 列表分别发现内容，最多整理 30 条，并在已拉取的作品页 HTML 中读取已暴露的播放、点赞和评论。不会额外打开 30 个 Shorts 页，也不会为评论再请求评论线程。缺某一项时保持空缺，不会记为 0，也不保证每条 Shorts 都有评论。`;
+    }
+    return common;
+  };
+  const hasSelectedContentCategory = () => Boolean(String(
+    state.preview?.content_category || previewInputs.content_category?.value || ""
+  ).trim());
+
   const renderProfile = () => {
     const profile = state.profile;
+    rangeHint.textContent = rangeHintText(profile?.platform);
     const creatorName = typeof profile?.fields?.creator_name?.value === "string"
       ? profile.fields.creator_name.value.trim()
       : "";
@@ -851,7 +867,8 @@
         : state.mutationOffline ? "KOLConnect 未运行" : "添加到 KOLConnect";
       importButton.disabled = state.mutationPending
         || state.mutationOffline
-        || !validIdentity;
+        || !validIdentity
+        || !hasSelectedContentCategory();
     } else if (lookup.state === "ACCOUNT_EXISTS") {
       const creatorName = String(lookup.creator?.display_name || "已收录达人");
       const linked = (lookup.linked_accounts || []).map((account) => (
@@ -862,7 +879,7 @@
       importButton.textContent = state.mutationPending && state.pendingAction === "UPDATE"
         ? "正在更新…"
         : state.mutationOffline ? "KOLConnect 未运行" : "更新账号";
-      importButton.disabled = state.mutationPending || state.mutationOffline || !validIdentity;
+      importButton.disabled = state.mutationPending || state.mutationOffline || !validIdentity || !hasSelectedContentCategory();
     } else if (lookup.state === "AMBIGUOUS") {
       accountAwarenessText.textContent = "账号归属存在歧义，未执行自动判断。";
       importButton.textContent = "账号归属待确认";
@@ -1642,6 +1659,11 @@
     }
     if (!action) {
       setStatus("请先等待 KOLConnect 收录状态核对完成。", "warning");
+      return;
+    }
+    if (!hasSelectedContentCategory()) {
+      setStatus("请选择内容品类后再添加或更新。", "warning");
+      renderProfile();
       return;
     }
     if (action === "ADD") resetCreatorSelector();

@@ -2813,6 +2813,14 @@ def import_extension_capture(payload: dict, action: object) -> dict:
     content_category = str(
         payload.get("content_category") or creator.get("content_category") or ""
     ).strip()
+    content_category_options = {
+        "Gaming", "Lifestyle", "Beauty", "Tech", "Comedy", "Education",
+        "Music", "Sports", "Travel", "Food", "News", "Other",
+    }
+    if not content_category:
+        raise ValueError("请选择内容品类。")
+    if content_category not in content_category_options:
+        raise ValueError("内容品类无效。")
     normalized_payload = {
         **payload,
         "creator": {

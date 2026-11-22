@@ -124,6 +124,13 @@ assert.match(assistantSource, /覆盖不完整，已获取 \$\{returnedCount\} �
 assert.match(assistantSource, /不能视为已抓全 \$\{targetCount\} 条/);
 assert.match(assistantSource, /覆盖不完整，实际获取 \$\{returnedCount\} 条，未达到所选 \$\{targetCount\} 条/);
 assert.match(assistantSource, /TikTok 只整理当前页已观察内容，最多 30 条，不会为凑满条数或天数暴力翻页/);
+assert.match(assistantSource, /platform === "TikTok"/);
+assert.match(assistantSource, /platform === "Instagram"/);
+assert.match(assistantSource, /platform === "YouTube"/);
+assert.match(assistantSource, /Instagram 会通过已打开页面可用的公开接口分页读取 Reels，最多 50 条/);
+assert.match(assistantSource, /YouTube 会从 Videos 与 Shorts 列表分别发现内容，最多整理 30 条/);
+assert.match(assistantSource, /不会额外打开 30 个 Shorts 页，也不会为评论再请求评论线程/);
+assert.doesNotMatch(assistantSource, /create\("p", "kol-range-hint", "[^"]*TikTok 只整理/);
 assert.match(assistantSource, /platform === "TikTok" \? "最近最多30条" : "最近30条"/);
 assert.doesNotMatch(assistantSource, /已抓全30条|已抓全 30 条|已覆盖满 30 天/);
 

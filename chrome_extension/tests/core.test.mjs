@@ -15,7 +15,11 @@ assert.equal(normalizeFollowerText("1,234"), "1234");
 assert.equal(normalizeFollowerText("1.234"), "1234");
 assert.equal(normalizeFollowerText("1,2 mil"), "1200");
 assert.equal(normalizeFollowerText("1,2 mi"), "1200000");
+assert.equal(normalizeFollowerText("1,2 mio"), "1200000");
 assert.equal(normalizeFollowerText("350 mil"), "350000");
+assert.equal(normalizeFollowerText("461 mil visualizações"), "461000");
+assert.equal(normalizeFollowerText("998 mil seguidores"), "998000");
+assert.equal(normalizeFollowerText("99.8万粉丝"), "998000");
 
 assert.equal(matchesTikTok("https://www.tiktok.com/@creator"), true);
 assert.equal(matchesInstagram("https://instagram.com/creator/"), true);
@@ -101,7 +105,7 @@ assert.equal(payload.creator.username, "@creator");
 assert.equal(payload.creator.fields.followers.value, "1200");
 assert.deepEqual(payload.videos, []);
 assert.deepEqual(validateMutationProfile("ADD", partialProfile), []);
-assert.deepEqual(validateMutationProfile("UPDATE", { platform: "TikTok" }), ["主页链接", "用户名"]);
+assert.deepEqual(validateMutationProfile("UPDATE", { platform: "TikTok" }), ["主页链接", "用户名", "内容品类"]);
 
 const manifest = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url), "utf8"));
 assert.equal(manifest.manifest_version, 3);

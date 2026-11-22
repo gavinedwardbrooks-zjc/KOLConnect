@@ -90,6 +90,7 @@ class PluginV1Gate2AExplicitMutationTests(unittest.TestCase):
             },
             "videos": [],
             "creator_insight": {"level": "medium"},
+            "content_category": "Gaming",
         }
 
     def counts(self) -> dict[str, int]:

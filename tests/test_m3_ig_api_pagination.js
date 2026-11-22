@@ -165,6 +165,33 @@ function media(id, overrides = {}) {
   domFollowerText = "18.7K followers";
   assert.equal(Schema.finalizeProfile(Instagram.collectInstagramPage()).followers, "18700");
 
+  const headerOnlyDocument = global.document;
+  global.window = { _sharedData: null, __initialData: null };
+  global.document = {
+    querySelector() { return null; },
+    body: { innerText: "99.8万粉丝 214帖子" },
+    documentElement: { innerText: "99.8万粉丝 214帖子" },
+    querySelectorAll() { return []; }
+  };
+  assert.equal(Schema.finalizeProfile(Instagram.collectInstagramPage()).followers, "998000");
+  global.document = {
+    querySelector() { return null; },
+    body: { innerText: "998 mil seguidores" },
+    documentElement: { innerText: "998 mil seguidores" },
+    querySelectorAll() { return []; }
+  };
+  assert.equal(Schema.finalizeProfile(Instagram.collectInstagramPage()).followers, "998000");
+  global.document = {
+    querySelector() { return null; },
+    body: { innerText: "Digital creator" },
+    documentElement: { innerText: "Digital creator" },
+    querySelectorAll() { return []; }
+  };
+  const missingFollowers = Instagram.collectInstagramPage().fields.followers;
+  assert.equal(missingFollowers.value, null);
+  assert.equal(Schema.finalizeProfile({ ...Instagram.collectInstagramPage(), fields: { ...Instagram.collectInstagramPage().fields, followers: missingFollowers } }).followers, null);
+  global.document = headerOnlyDocument;
+
   domFollowerText = "";
   global.window = {
     _sharedData: {
@@ -330,7 +357,12 @@ function media(id, overrides = {}) {
     ["1,734,182", 1734182],
     ["1.8万粉丝", 18000],
     ["1.8萬粉絲", 18000],
-    ["18.7K followers", 18700]
+    ["18.7K followers", 18700],
+    ["461 mil visualizações", 461000],
+    ["998 mil seguidores", 998000],
+    ["1,2 mi", 1200000],
+    ["1,5 mio", 1500000],
+    ["99.8万粉丝", 998000]
   ]) {
     assert.equal(Normalize.parseHumanCount(raw), expected, raw);
   }

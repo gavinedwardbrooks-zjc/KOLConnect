@@ -96,6 +96,53 @@ assert.equal(exact.contents[0].likes.value, 500);
 assert.equal(exact.contents[0].comments.value, 100);
 assert.equal(exact.contents[0].engagement_rate.value, (600 / 23377) * 100);
 
+const entryPointComments = await collectFixture({
+  cardViews: "2.3万次观看",
+  player: {
+    videoDetails: { title: "Fixture Short", viewCount: "23377" },
+    microformat: { playerMicroformatRenderer: {} }
+  },
+  initialData: {
+    contents: [{
+      likeButtonViewModel: modernInitialData.contents[0].likeButtonViewModel,
+      commentsEntryPointHeaderRenderer: { commentCount: { simpleText: "88" } }
+    }]
+  }
+});
+assert.equal(entryPointComments.contents[0].likes.value, 500);
+assert.equal(entryPointComments.contents[0].comments.value, 88);
+assert.equal(entryPointComments.contents[0].engagement_rate.value, (588 / 23377) * 100);
+
+const factoidComments = await collectFixture({
+  cardViews: "2.3万次观看",
+  player: {
+    videoDetails: { title: "Fixture Short", viewCount: "23377" },
+    microformat: { playerMicroformatRenderer: {} }
+  },
+  initialData: {
+    contents: [{
+      likeButtonViewModel: modernInitialData.contents[0].likeButtonViewModel,
+      commentsFactoidRenderer: { value: { simpleText: "77" }, accessibilityText: "77 comments" }
+    }]
+  }
+});
+assert.equal(factoidComments.contents[0].comments.value, 77);
+
+const commentCountField = await collectFixture({
+  cardViews: "2.3万次观看",
+  player: {
+    videoDetails: { title: "Fixture Short", viewCount: "23377" },
+    microformat: { playerMicroformatRenderer: {} }
+  },
+  initialData: {
+    contents: [{
+      likeButtonViewModel: modernInitialData.contents[0].likeButtonViewModel,
+      commentCount: { simpleText: "66" }
+    }]
+  }
+});
+assert.equal(commentCountField.contents[0].comments.value, 66);
+
 const correctedAbbreviation = await collectFixture({
   cardViews: "23000",
   player: { videoDetails: { viewCount: "23377" }, microformat: { playerMicroformatRenderer: {} } },

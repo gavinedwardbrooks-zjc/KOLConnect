@@ -224,6 +224,38 @@ class PluginContractAndEmailRecheckTests(unittest.TestCase):
         self.assertEqual("Lifestyle", creator["content_category"])
         self.assertEqual("maria@example.com", account["account_email"])
 
+    def test_extension_import_rejects_empty_content_category(self) -> None:
+        with self.assertRaisesRegex(ValueError, "请选择内容品类"):
+            self.server.import_extension_capture(
+                {
+                    "task_name": "Extension contract",
+                    "creator": {
+                        "creator_name": "Maria",
+                        "platform": "TikTok",
+                        "profile_url": "https://www.tiktok.com/@maria",
+                        "followers": "1000",
+                    },
+                    "content_category": "",
+                },
+                "ADD",
+            )
+
+    def test_extension_import_rejects_invalid_content_category(self) -> None:
+        with self.assertRaisesRegex(ValueError, "内容品类无效"):
+            self.server.import_extension_capture(
+                {
+                    "task_name": "Extension contract",
+                    "creator": {
+                        "creator_name": "Maria",
+                        "platform": "TikTok",
+                        "profile_url": "https://www.tiktok.com/@maria",
+                        "followers": "1000",
+                    },
+                    "content_category": "NotARealCategory",
+                },
+                "ADD",
+            )
+
     def test_regular_scrape_import_behavior_is_unchanged(self) -> None:
         repository = self.server.get_creator_repository()
         summary = repository.importTaskResults(

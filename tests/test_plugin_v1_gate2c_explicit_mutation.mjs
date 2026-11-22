@@ -76,11 +76,11 @@ assert.equal(requests[0].videos[0].views, 0);
 assert.equal(requests[0].videos[0].field_provenance.views.source, "reel_card_dom");
 assert.equal(addResult.warnings[0].code, "EMAIL_CONFLICT_PRESERVED");
 assert.equal(updateResult.preserved_fields[0], "creator.email");
-assert.deepEqual(api.validateMutationProfile("UPDATE", { ...mutationProfile, content_category: "" }), []);
-assert.deepEqual(api.validateMutationProfile("ADD", { ...mutationProfile, content_category: "" }), []);
+assert.deepEqual(api.validateMutationProfile("UPDATE", { ...mutationProfile, content_category: "" }), ["内容品类"]);
+assert.deepEqual(api.validateMutationProfile("ADD", { ...mutationProfile, content_category: "" }), ["内容品类"]);
 assert.deepEqual(
   api.validateMutationProfile("ADD", { ...mutationProfile, content_category: "NotARealCategory" }),
-  ["Content Category"]
+  ["内容品类"]
 );
 assert.throws(
   () => api.buildMutationPayload("", mutationProfile),
@@ -272,6 +272,12 @@ prepare(existing, {
 existing.assistant.previewInputs.content_category.value = "";
 existing.assistant.previewInputs.content_category.listeners.change();
 assert.equal(existing.button().textContent, "更新账号");
+assert.equal(existing.button().disabled, true);
+await existing.assistant.mutateCurrent();
+assert.equal(existing.sent.filter((message) => message.type === "KOLCONNECT_NEXT_UPDATE_ACCOUNT").length, 0);
+assert.match(existing.status().textContent, /请选择内容品类后再添加或更新/);
+existing.assistant.previewInputs.content_category.value = "Gaming";
+existing.assistant.previewInputs.content_category.listeners.change();
 assert.equal(existing.button().disabled, false);
 await existing.assistant.mutateCurrent();
 assert.equal(existing.sent.filter((message) => message.type === "KOLCONNECT_NEXT_UPDATE_ACCOUNT").length, 1);

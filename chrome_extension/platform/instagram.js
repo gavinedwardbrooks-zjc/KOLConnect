@@ -565,6 +565,38 @@ export function collectInstagramPage() {
       if (domFollowers) break;
     }
   }
+  if (!domFollowers) {
+    const pageSemanticFollowerNodes = [
+      ...document.querySelectorAll([
+        'a[href*="/followers"]',
+        '[data-testid*="follower" i]',
+        '[aria-label*="followers" i]',
+        '[aria-label*="seguidores" i]',
+        '[aria-label*="粉丝"]',
+        '[aria-label*="粉絲"]'
+      ].join(","))
+    ];
+    for (const node of pageSemanticFollowerNodes) {
+      for (const value of [
+        node.getAttribute?.("title"),
+        node.getAttribute?.("aria-label"),
+        node.textContent
+      ]) {
+        domFollowers = extractFollowerCount(value, false);
+        if (domFollowers) break;
+      }
+      if (domFollowers) break;
+    }
+  }
+  if (!domFollowers) {
+    const visibleText = String(
+      document.body?.innerText
+      || document.documentElement?.innerText
+      || document.body?.textContent
+      || ""
+    );
+    domFollowers = extractFollowerCount(visibleText, true);
+  }
   const explicitBioSelector = [
     'header [data-testid="user-bio"]',
     'header [data-testid*="bio" i]',
@@ -663,6 +695,7 @@ export async function collectProfile(tabId) {
         try {
           const fallbackResult = await executeProfileCollector(tabId, collectInstagramPage);
           const fallbackFollowers = fallbackResult?.fields?.followers;
+          apiResult.web_profile_info_followers_reason = "followers_not_in_web_profile_info";
           if (hasUsableFollowers(fallbackFollowers?.value)) {
             apiResult.fields.followers = fallbackFollowers;
             apiResult.searched_sources = [
@@ -672,6 +705,9 @@ export async function collectProfile(tabId) {
               ])
             ];
             apiResult.followers_fallback_used = true;
+            apiResult.followers_dom_found = true;
+          } else {
+            apiResult.followers_dom_found = false;
           }
         } catch (error) {
           console.warn(
@@ -691,6 +727,9 @@ export async function collectProfile(tabId) {
       "[KOLConnect][Instagram] web_profile_info failed; using hydration/DOM fallback.",
       error?.message || error
     );
+    if (!apiResponse) {
+      apiResponse = { ok: false, reason: String(error?.message || "web_profile_info_exception") };
+    }
   }
   const result = await executeProfileCollector(tabId, collectInstagramPage);
   result.fields ||= {};
@@ -701,6 +740,7 @@ export async function collectProfile(tabId) {
   });
   applyPublicProfileFields(result);
   result.api_fallback_reason = apiResponse?.reason || "web_profile_info_unavailable";
+  result.followers_dom_found = hasUsableFollowers(result.fields.followers?.value);
   delete result.bio_candidates;
   return result;
 }
@@ -863,10 +903,10 @@ export function bindInstagramCardViews(items = []) {
     for (const candidate of item.card_view_candidates || []) {
       const text = String(candidate?.text || "").trim();
       const labeled = text.match(
-        /([\d.,]+\s*(?:K|M|B|mil|mi|万)?)\s*(?:views?|plays?|visualiza(?:ç|c)[õo]es?|reproducciones?|播放)/i
+        /([\d.,]+\s*(?:K|M|B|mio|mil|mi|万|萬)?)\s*(?:views?|plays?|visualiza(?:ç|c)[õo]es?|reproducciones?|播放)/i
       );
       const adjacent = /icon_adjacent/.test(candidate?.source || "")
-        ? text.match(/^([\d.,]+\s*(?:K|M|B|mil|mi|万)?)$/i)
+        ? text.match(/^([\d.,]+\s*(?:K|M|B|mio|mil|mi|万|萬)?)$/i)
         : null;
       const rawValue = labeled?.[1] || adjacent?.[1] || "";
       const parsed = parseHumanCount(rawValue);
@@ -1094,7 +1134,7 @@ async function fetchInstagramReelDetail(videoUrl) {
     );
     const labeledCount = (labels) => {
       const expression = new RegExp(
-        `([\\d.,]+\\s*(?:K|M|B|mil|mi|万)?)\\s*(?:${labels})`,
+        `([\\d.,]+\\s*(?:K|M|B|mio|mil|mi|万|萬)?)\\s*(?:${labels})`,
         "i"
       );
       return description.match(expression)?.[1] || null;

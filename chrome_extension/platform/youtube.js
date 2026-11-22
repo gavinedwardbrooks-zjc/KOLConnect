@@ -688,7 +688,37 @@ async function fetchYouTubeContentDetail(videoId) {
         }
       }
       if (comments == null && node.commentsHeaderRenderer) {
-        comments = numericTextFrom(node.commentsHeaderRenderer) || null;
+        comments = numericTextFrom(node.commentsHeaderRenderer.commentCount)
+          || numericTextFrom(node.commentsHeaderRenderer) || null;
+      }
+      if (comments == null && node.commentsEntryPointHeaderRenderer) {
+        comments = numericTextFrom(node.commentsEntryPointHeaderRenderer.commentCount)
+          || numericTextFrom(node.commentsEntryPointHeaderRenderer) || null;
+      }
+      if (comments == null && node.commentsFactoidRenderer) {
+        comments = numericTextFrom(node.commentsFactoidRenderer) || null;
+      }
+      if (comments == null && node.commentCount != null
+          && !node.commentRenderer && !node.commentThreadRenderer
+          && !node.commentsHeaderRenderer && !node.commentsEntryPointHeaderRenderer) {
+        comments = textFrom(node.commentCount) || numericTextFrom(node.commentCount) || null;
+        if (comments && !/\d/.test(comments)) comments = null;
+      }
+      if (comments == null && Array.isArray(node.factoids)) {
+        for (const factoid of node.factoids) {
+          if (factoid?.commentsFactoidRenderer) {
+            comments = numericTextFrom(factoid.commentsFactoidRenderer) || null;
+          } else if (factoid?.factoidRenderer) {
+            const label = textFrom(factoid.factoidRenderer.label)
+              || textFrom(factoid.factoidRenderer.accessibilityText)
+              || textFrom(factoid.factoidRenderer);
+            if (/(?:comments?|comentários?|comentarios?|评论|評論)/i.test(label)) {
+              comments = textFrom(factoid.factoidRenderer.value)
+                || numericTextFrom(factoid.factoidRenderer) || null;
+            }
+          }
+          if (comments) break;
+        }
       }
       for (const child of Array.isArray(node) ? node : Object.values(node)) {
         if (child && typeof child === "object") queue.push(child);

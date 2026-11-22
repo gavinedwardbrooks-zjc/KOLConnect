@@ -289,6 +289,31 @@ test("Instagram current-page meta keeps verified likes and comments when views a
   assert.equal(result.metrics.likes.source, "instagram_meta_description");
 });
 
+test("Instagram meta parses multilingual mil and mio view counts", () => {
+  const portuguese = {
+    querySelectorAll: () => [],
+    querySelector: (selector) => selector.includes("og:description")
+      ? { content: "461 mil visualizações, 1,2 mil curtidas, 35 comentários" }
+      : null,
+  };
+  const portugueseResult = collectPublicationPage({ platform: "Instagram", video_id: "MIL1" }, {}, portuguese);
+  assert.equal(portugueseResult.metrics.views.value, 461000);
+  assert.equal(portugueseResult.metrics.likes.value, 1200);
+  assert.equal(portugueseResult.metrics.comments.value, 35);
+  assert.equal(portugueseResult.metrics.views.source, "instagram_meta_description");
+
+  const spanish = {
+    querySelectorAll: () => [],
+    querySelector: (selector) => selector.includes("og:description")
+      ? { content: "1,5 mio reproducciones, 2,3 mil me gusta, 10 comentarios" }
+      : null,
+  };
+  const spanishResult = collectPublicationPage({ platform: "Instagram", video_id: "MIO1" }, {}, spanish);
+  assert.equal(spanishResult.metrics.views.value, 1500000);
+  assert.equal(spanishResult.metrics.likes.value, 2300);
+  assert.equal(spanishResult.metrics.comments.value, 10);
+});
+
 test("Instagram localized and code-based structured evidence remains exact-video partial", () => {
   const meta = { content: "1.538 curtidas, 35 comentários" };
   const document = {
@@ -509,11 +534,70 @@ test("Instagram login overlay does not preempt later public exact-reel evidence"
     } },
   };
   const result = await collectPublicationFromTab(12, "https://www.instagram.com/reel/REEL_LOGIN/", 1000);
-  assert.equal(calls, 2);
+  assert.ok(calls >= 2);
   assert.equal(result.capture_status, "partial");
   assert.equal(result.metrics.likes.value, 1538);
   assert.equal(result.metrics.views.value, null);
   delete globalThis.chrome;
+});
+
+test("Instagram keeps likes and comments while waiting for later views and does not fabricate them", async () => {
+  let calls = 0;
+  globalThis.chrome = {
+    tabs: { get: async () => ({ url: "https://www.instagram.com/reel/REEL_LATE_VIEWS/" }) },
+    scripting: { executeScript: async () => {
+      calls += 1;
+      const metrics = {
+        likes: { value: 1538, source: "instagram_meta_description", confidence: "medium" },
+        comments: { value: 35, source: "instagram_meta_description", confidence: "medium" },
+        views: {
+          value: calls === 1 ? null : 461000,
+          source: calls === 1 ? "missing" : "instagram_meta_description",
+          confidence: calls === 1 ? "low" : "medium",
+        },
+      };
+      return [{ result: { capture_status: "partial", safe_error_code: "", metrics,
+        diagnostic: { stage: "metrics_collected" } } }];
+    } },
+  };
+  const result = await collectPublicationFromTab(13, "https://www.instagram.com/reel/REEL_LATE_VIEWS/", 1000);
+  assert.ok(calls >= 2);
+  assert.equal(result.metrics.likes.value, 1538);
+  assert.equal(result.metrics.comments.value, 35);
+  assert.equal(result.metrics.views.value, 461000);
+  delete globalThis.chrome;
+});
+
+test("YouTube watch HTML alternate comment fields are read and missing comments stay null", () => {
+  const entry = collectPublicationPage(
+    { platform: "YouTube", video_id: "yt_entry" },
+    {
+      ytInitialPlayerResponse: { videoDetails: { videoId: "yt_entry", viewCount: "1000" } },
+      ytInitialData: { contents: [{ commentsEntryPointHeaderRenderer: { commentCount: { simpleText: "88" } } }] },
+    },
+    { querySelectorAll: () => [], querySelector: () => null },
+  );
+  assert.equal(entry.metrics.views.value, 1000);
+  assert.equal(entry.metrics.comments.value, 88);
+  assert.equal(entry.metrics.comments.source, "ytInitialData.commentsEntryPointHeaderRenderer");
+
+  const factoid = collectPublicationPage(
+    { platform: "YouTube", video_id: "yt_factoid" },
+    {
+      ytInitialPlayerResponse: { videoDetails: { videoId: "yt_factoid", viewCount: "1000" } },
+      ytInitialData: { contents: [{ commentsFactoidRenderer: { value: { simpleText: "77 comments" } } }] },
+    },
+    { querySelectorAll: () => [], querySelector: () => null },
+  );
+  assert.equal(factoid.metrics.comments.value, 77);
+
+  const missing = collectPublicationPage(
+    { platform: "YouTube", video_id: "yt_no_comments" },
+    { ytInitialPlayerResponse: { videoDetails: { videoId: "yt_no_comments", viewCount: "1000" } }, ytInitialData: { contents: [] } },
+    { querySelectorAll: () => [], querySelector: () => null },
+  );
+  assert.equal(missing.metrics.views.value, 1000);
+  assert.equal(missing.metrics.comments.value, null);
 });
 
 test("YouTube playability failure is classified without fabricating metrics", () => {
