@@ -152,7 +152,7 @@ async function run() {
       showError() {}, showSaved() {},
       t(key, params = {}) {
         const labels = {
-          creatorSummaryGenerating: "正在整理本地资料摘要...", creatorSummaryPartial: "已根据本地资料整理，部分数据仍待补充。",
+          creatorSummaryGenerating: "正在整理本地资料摘要...", creatorSummaryPartial: "已根据本地资料整理，部分数据仍待补充。", creatorSummaryPerformancePending: "已根据本地资料整理，表现数据仍待补充。",
           creatorSummaryInsufficient: "数据不足。当前缺少可用于表现分析的数据。", creatorFreshnessStaleDecision: "数据更新时间较早，请在决策前重新采集",
           creatorSummaryUnavailable: "摘要暂时无法生成，原始达人资料仍可正常查看", creatorSummaryGenerate: "刷新摘要",
           creatorSummaryPrompt: "正在整理本地资料摘要...", creatorFieldVideoCount: "视频数量", creatorDataPartial: "部分数据可用",
@@ -247,6 +247,9 @@ async function run() {
 
   summaryRequest = deferred();
   const insufficientClick = elements.get("creator-ai-summary-generate").dispatch("click");
+  assert.doesNotMatch(elements.get("creator-ai-summary-status").textContent, /正在整理/);
+  assert.equal(elements.get("creator-ai-summary-content").hidden, false);
+  assert.match(descendantsText(elements.get("creator-ai-summary-profile")), /达人名称/);
   summaryRequest.resolve({
     ...partial,
     data_status: "insufficient",
@@ -255,7 +258,9 @@ async function run() {
     limitations: [{ message: "当前缺少可用于表现分析的数据。" }],
   });
   await insufficientClick;
-  assert.match(elements.get("creator-ai-summary-status").textContent, /数据不足/); // 29
+  assert.match(elements.get("creator-ai-summary-status").textContent, /表现数据仍待补充/);
+  assert.doesNotMatch(elements.get("creator-ai-summary-status").textContent, /数据不足/);
+  assert.doesNotMatch(elements.get("creator-ai-summary-status").textContent, /正在整理/);
   const missingVideoText = descendantsText(elements.get("creator-ai-summary-performance"));
   const pendingText = descendantsText(elements.get("creator-ai-summary-limitations"));
   assert.doesNotMatch(missingVideoText, /视频数量 0(?:\D|$)/); // 33
@@ -293,6 +298,43 @@ async function run() {
   await errorClick;
   assert.match(elements.get("creator-ai-summary-status").textContent, /原始达人资料仍可正常查看/);
   assert.equal(elements.get("creator-library-detail-summary").textContent, originalDetailSummary); // 31
+
+  summaryRequest = deferred();
+  const emptyClick = elements.get("creator-ai-summary-generate").dispatch("click");
+  summaryRequest.resolve({
+    data_status: "insufficient",
+    profile: {},
+    performance: { average_views: null, median_views: null, video_count: null, creator_score: null, stability: null },
+    observations: [],
+    limitations: [],
+    freshness: { status: "unknown" },
+  });
+  await emptyClick;
+  assert.match(elements.get("creator-ai-summary-status").textContent, /数据不足/);
+  assert.doesNotMatch(elements.get("creator-ai-summary-status").textContent, /正在整理/);
+
+  const originalGet = context.api.get;
+  context.api.get = async (url) => {
+    if (typeof url === "string" && url.endsWith("/ai-decision")) throw new Error("capability check failed");
+    return originalGet(url);
+  };
+  summaryRequest = deferred();
+  summaryRequest.resolve(partial);
+  await registeredPage.load(context);
+  assert.doesNotMatch(elements.get("creator-ai-decision-status").textContent, /正在检查 AI 配置/);
+  assert.match(elements.get("creator-ai-decision-status").textContent, /设置|不可用|配置/);
+  context.api.get = originalGet;
+  aiCapability = { enabled: false, key_configured: true };
+  summaryRequest = deferred();
+  summaryRequest.resolve(partial);
+  await registeredPage.load(context);
+  assert.match(elements.get("creator-ai-decision-status").textContent, /设置中启用/);
+  assert.doesNotMatch(elements.get("creator-ai-decision-status").textContent, /正在检查 AI 配置/);
+  aiCapability = { enabled: true, key_configured: true };
+  summaryRequest = deferred();
+  summaryRequest.resolve(partial);
+  await registeredPage.load(context);
+  assert.match(elements.get("creator-ai-decision-status").textContent, /AI 已配置/);
 
   await elements.get("creator-ai-decision-generate").dispatch("click");
   const decisionCalls = calls.filter(call => typeof call === "object" && call.url.endsWith("/ai-decision"));

@@ -77,8 +77,20 @@ class CreatorSummaryService:
         campaign_creator_count = max(0, int(source_data.get("campaign_creator_count") or 0))
         limitations = self._limitations(profile, performance, campaign_creator_count)
         observations = self._observations(profile, performance, campaign_creator_count)
+        profile_facts = any(
+            profile.get(field) not in (None, "")
+            for field in (
+                "name", "platform", "followers", "country", "language",
+                "content_category", "profile_url", "bio", "email", "quote",
+            )
+        )
         core_performance = [performance[field] for field in ("average_views", "median_views", "video_count")]
-        data_status = "sufficient" if all(core_performance) else "partial" if any(core_performance) else "insufficient"
+        if all(core_performance):
+            data_status = "sufficient"
+        elif any(core_performance) or profile_facts:
+            data_status = "partial"
+        else:
+            data_status = "insufficient"
         freshness = self._summary_freshness(performance)
 
         used_sources = ["creators"]

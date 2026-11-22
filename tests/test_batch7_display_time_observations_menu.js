@@ -20,7 +20,8 @@ function loadScript(rel) {
 const time = loadScript("webapp/core/datetime.js");
 const stored = "2026-11-21T16:00:00Z";
 const formatted = time.KOLConnectDateTime.formatBeijingTime(stored);
-assert.match(formatted, /2026-11-22 00:00:00 北京时间/);
+assert.equal(formatted, "2026-11-22 00:00:00");
+assert.doesNotMatch(formatted, /北京时间/);
 assert.doesNotMatch(formatted, /Z/);
 assert.equal(stored, "2026-11-21T16:00:00Z");
 assert.equal(time.KOLConnectDateTime.formatBeijingTime("2026-11-22"), "2026-11-22");
@@ -42,11 +43,16 @@ const byId = Object.fromEntries(grouped.windows.map((bucket) => [bucket.id, buck
 assert.equal(byId["12h"].items.length, 4);
 assert.equal(byId["12h"].expanded.length, 3);
 assert.equal(byId["12h"].collapsed.length, 1);
-assert.equal(byId["24h"].items.map((item) => item.observation_id).join(), "b1");
-assert.equal(byId["72h"].items.map((item) => item.observation_id).join(), "c1");
-assert.equal(byId.older.items.map((item) => item.observation_id).join(), "d1");
-assert.equal(byId.older.expanded.length, 0);
+assert.deepEqual(byId["24h"].items.map((item) => item.observation_id), ["a1", "a2", "a3", "a4", "b1"]);
+assert.equal(byId["24h"].expanded.length, 3);
+assert.equal(byId["24h"].collapsed.length, 2);
+assert.deepEqual(byId["3d"].items.map((item) => item.observation_id), ["a1", "a2", "a3", "a4", "b1", "c1"]);
+assert.equal(history.KOLConnectObservationHistory.countObservationsByWindow(series, now)["12h"], 4);
+assert.equal(history.KOLConnectObservationHistory.countObservationsByWindow(series, now)["24h"], 5);
+assert.equal(history.KOLConnectObservationHistory.countObservationsByWindow(series, now)["3d"], 6);
+assert.ok(!byId.older);
 assert.equal(grouped.total, 7);
+assert.equal(history.KOLConnectObservationHistory.observationsInWindow(series, "12h", now).items.length, 4);
 
 const app = fs.readFileSync(path.join(root, "webapp/app.js"), "utf8");
 const css = fs.readFileSync(path.join(root, "webapp/styles.css"), "utf8");
@@ -61,7 +67,12 @@ assert.doesNotMatch(css, /\.task-card-more-actions\s*\{[^}]*margin-top:\s*6px/);
 
 const campaign = fs.readFileSync(path.join(root, "webapp/pages/campaign-detail.js"), "utf8");
 assert.match(campaign, /formatBeijingDisplayTime/);
-assert.match(campaign, /groupObservationsByRecency/);
+assert.match(campaign, /renderPublicationObservationRows/);
+assert.match(campaign, /selectedObservationWindow/);
+assert.match(campaign, /countObservationsByWindow/);
+assert.match(campaign, /latestCompletedRaw/);
+assert.match(campaign, /formatBeijingDisplayTime\(latestCompletedRaw/);
+assert.doesNotMatch(campaign, /北京时间/);
 assert.match(campaign, /formatCampaignCpmSummary/);
 assert.doesNotMatch(campaign, /campaign-creator-roi/);
 assert.doesNotMatch(campaign, /roi:\s*element/);

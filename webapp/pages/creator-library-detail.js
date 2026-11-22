@@ -75,7 +75,7 @@
       hour12: false,
     }).formatToParts(date);
     const get = type => parts.find(part => part.type === type)?.value || "";
-    return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}:${get("second")} 北京时间`;
+    return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}:${get("second")}`;
   }
 
   function formatTime(value) {
@@ -453,20 +453,32 @@
     const currentLifecycle = lifecycleId;
     const button = element("creator-ai-decision-generate");
     capabilityController?.abort();
-    capabilityController = pageContext.resources.createAbortController();
+    const thisController = pageContext.resources.createAbortController();
+    capabilityController = thisController;
     const content = element("creator-ai-decision-content");
     if (button && content?.hidden) button.disabled = true;
     if (content?.hidden) setText("creator-ai-decision-status", t("creatorAiDecisionChecking"));
     try {
       const data = await pageContext.api.get(
         `/api/creator-library/${encodeURIComponent(creatorId)}/ai-decision`,
-        { signal: capabilityController.signal },
+        { signal: thisController.signal },
       );
-      if (!pageContext || currentLifecycle !== lifecycleId) return;
+      if (!pageContext || currentLifecycle !== lifecycleId || capabilityController !== thisController) return;
       applyAiCapability(data?.capability);
     } catch (error) {
-      if (error?.name !== "AbortError" && pageContext && currentLifecycle === lifecycleId) {
-        applyAiCapability(null);
+      if (!pageContext || currentLifecycle !== lifecycleId || capabilityController !== thisController) return;
+      if (error?.name === "AbortError") {
+        const current = element("creator-ai-decision-status")?.textContent || "";
+        if (current === t("creatorAiDecisionChecking")) applyAiCapability(aiCapability);
+        return;
+      }
+      applyAiCapability(null);
+    } finally {
+      if (
+        pageContext && currentLifecycle === lifecycleId && capabilityController === thisController
+        && (element("creator-ai-decision-status")?.textContent || "") === t("creatorAiDecisionChecking")
+      ) {
+        applyAiCapability(aiCapability);
       }
     }
   }
@@ -558,8 +570,12 @@
       if (!pendingMessages.includes(message)) pendingMessages.push(message);
     }
     renderList("creator-ai-summary-limitations", pendingMessages, t("creatorSummaryNoLimits"));
-    if (dataStatus === "insufficient") {
+    const hasProfileFacts = basicEntries.some(([, value]) => hasRecordedValue(value));
+    const hasPerformanceFacts = performanceRows.length > 0;
+    if (!hasProfileFacts && !hasPerformanceFacts) {
       setText("creator-ai-summary-status", t("creatorSummaryInsufficient"));
+    } else if (!hasPerformanceFacts) {
+      setText("creator-ai-summary-status", t("creatorSummaryPerformancePending"));
     } else if (freshnessStatus === "stale") {
       setText("creator-ai-summary-status", t("creatorFreshnessStaleDecision"));
     } else {
@@ -572,23 +588,39 @@
   async function generateAISummary() {
     const currentLifecycle = lifecycleId;
     const button = element("creator-ai-summary-generate");
+    const content = element("creator-ai-summary-content");
+    const contentVisible = Boolean(content) && !content.hidden;
+    const previousStatus = element("creator-ai-summary-status")?.textContent || "";
+    const generatingText = t("creatorSummaryGenerating");
     summaryController?.abort();
-    summaryController = pageContext.resources.createAbortController();
+    const thisController = pageContext.resources.createAbortController();
+    summaryController = thisController;
     if (button) button.disabled = true;
-    setText("creator-ai-summary-status", t("creatorSummaryGenerating"));
+    if (!contentVisible) setText("creator-ai-summary-status", generatingText);
     try {
       const data = await pageContext.api.get(
         `/api/creator-library/${encodeURIComponent(creatorId)}/ai-summary`,
-        { signal: summaryController.signal },
+        { signal: thisController.signal },
       );
       if (!pageContext || currentLifecycle !== lifecycleId) return;
       renderAISummary(data);
     } catch (error) {
-      if (error?.name !== "AbortError" && pageContext && currentLifecycle === lifecycleId) {
-        setText("creator-ai-summary-status", t("creatorSummaryUnavailable"));
+      if (!pageContext || currentLifecycle !== lifecycleId || summaryController !== thisController) return;
+      if (error?.name === "AbortError") {
+        const current = element("creator-ai-summary-status")?.textContent || "";
+        if (current === generatingText) {
+          setText(
+            "creator-ai-summary-status",
+            previousStatus && previousStatus !== generatingText ? previousStatus : t("creatorSummaryUnavailable"),
+          );
+        }
+        return;
       }
+      setText("creator-ai-summary-status", t("creatorSummaryUnavailable"));
     } finally {
-      if (button && pageContext && currentLifecycle === lifecycleId) button.disabled = false;
+      if (button && pageContext && currentLifecycle === lifecycleId && summaryController === thisController) {
+        button.disabled = false;
+      }
     }
   }
 

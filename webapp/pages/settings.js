@@ -36,8 +36,7 @@
       hour12: false,
     }).formatToParts(date);
     const get = type => parts.find(part => part.type === type)?.value || "";
-    const label = global.KOLConnectDateTime?.TIME_ZONE_LABEL || "Asia/Shanghai";
-    return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}:${get("second")} ${label}`;
+    return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}:${get("second")}`;
   }
 
   function handleError(error) {

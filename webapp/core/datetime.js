@@ -2,8 +2,6 @@
   "use strict";
 
   const TIME_ZONE = "Asia/Shanghai";
-  const TIME_ZONE_LABEL = "北京时间";
-
   function parseTimestamp(value) {
     if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
     const text = String(value ?? "").trim();
@@ -42,7 +40,7 @@
     }
     if (typeof parsed === "string") return parsed;
     const part = partsFor(parsed);
-    return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}:${part.second} ${TIME_ZONE_LABEL}`;
+    return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}:${part.second}`;
   }
 
   function formatBeijingDate(value, fallback) {
@@ -57,7 +55,6 @@
 
   globalThis.KOLConnectDateTime = {
     TIME_ZONE,
-    TIME_ZONE_LABEL,
     parseTimestamp,
     formatBeijingTime,
     formatBeijingDate,

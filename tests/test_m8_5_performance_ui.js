@@ -123,19 +123,23 @@ async function run() {
     global.testInvalidate = () => { lifecycleId += 1; };`);
   c.window.testRender(null);
   assert.equal(c.get("campaign-performance-total-views").textContent, "—");
+  const observedAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   c.window.testRender({
     totals: {views: {total: 0, valid_count: 1, total_publications: 2}},
     average_er: 0, valid_er_count: 1, total_publications: 2,
     total_cost_by_currency: {USD: 10, BRL: 20},
     publications: [{creator_name: "Creator", platform: "TikTok", series: [
-      {observed_at: "2026-01-01T00:00:00Z", views: 0, likes: null, comments: 1, engagement_rate: null},
+      {observed_at: observedAt, views: 0, likes: null, comments: 1, engagement_rate: null},
     ]}],
   });
+  const expectedObserved = c.window.KOLConnectDateTime.formatBeijingTime(observedAt);
   assert.equal(c.get("campaign-performance-total-views").textContent, "0");
   assert.equal(c.get("campaign-performance-views-coverage").textContent, "1 / 2 条有数据 · 部分数据");
   assert.equal(c.get("campaign-performance-average-er").textContent, "0%");
   assert.match(c.get("campaign-performance-money").text, /USD 10 · BRL 20/);
-  assert.match(c.get("campaign-performance-trends").text, /2026-01-01 08:00:00 北京时间/);
+  assert.match(c.get("campaign-performance-trends").text, new RegExp(expectedObserved.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  assert.doesNotMatch(c.get("campaign-performance-trends").text, /北京时间/);
+  assert.doesNotMatch(c.get("campaign-performance-trends").text, /T\d{2}:\d{2}:\d{2}Z/);
   assert.match(c.get("campaign-performance-trends").text, /—/);
   c.window.testBatch({
     batch: {status: "completed"}, total: 3,

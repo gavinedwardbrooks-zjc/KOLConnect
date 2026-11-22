@@ -30,6 +30,7 @@
   let publicationBatchPollTimer = null;
   let campaignPerformance = null;
   let campaignPerformanceError = false;
+  let selectedObservationWindow = "12h";
   let campaignBrief = null;
   let contentSubmissions = [];
   let fxRates = new Map();
@@ -103,8 +104,7 @@
       hour12: false,
     }).formatToParts(date);
     const get = type => parts.find(part => part.type === type)?.value || "";
-    const label = global.KOLConnectDateTime?.TIME_ZONE_LABEL || "Asia/Shanghai";
-    return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}:${get("second")} ${label}`;
+    return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}:${get("second")}`;
   }
 
   function formatNumber(value) {
@@ -651,6 +651,78 @@
     }).join("  ·  ");
   }
 
+
+  function observationWindowLabel(windowDef, count) {
+    const rawLabel = t(windowDef.labelKey, { count });
+    const usable = typeof rawLabel === "string" && rawLabel && rawLabel !== windowDef.labelKey && !String(rawLabel).includes("{count}");
+    return usable ? rawLabel : `${windowDef.fallback || ""}（${count}）`;
+  }
+
+  function renderPublicationObservationRows(body, series) {
+    const history = global.KOLConnectObservationHistory;
+    const windows = history?.WINDOWS || [];
+    const now = Date.now();
+    const counts = history?.countObservationsByWindow?.(series, now) || {};
+    const selected = selectedObservationWindow || history?.DEFAULT_WINDOW || "12h";
+    if (windows.length) {
+      const switcherRow = document.createElement("tr");
+      const switcherCell = document.createElement("td");
+      switcherCell.colSpan = 5;
+      switcherCell.className = "campaign-observation-window-switcher";
+      windows.forEach(windowDef => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = selected === windowDef.id ? "soft-btn compact-btn is-selected" : "soft-btn compact-btn";
+        button.textContent = observationWindowLabel(windowDef, counts[windowDef.id] || 0);
+        button.addEventListener("click", () => {
+          selectedObservationWindow = windowDef.id;
+          renderCampaignPerformanceAnalytics();
+        });
+        switcherCell.appendChild(button);
+      });
+      switcherRow.appendChild(switcherCell);
+      body.appendChild(switcherRow);
+    }
+    const bucket = history?.observationsInWindow?.(series, selected, now) || {
+      items: series,
+      expanded: (series || []).slice(0, 3),
+      collapsed: (series || []).slice(3),
+    };
+    const appendPoint = (point, hidden = false) => {
+      const row = document.createElement("tr");
+      if (hidden) {
+        row.hidden = true;
+        row.className = "campaign-observation-collapsed";
+      }
+      [formatBeijingDisplayTime(point.observed_at, point.observed_at), point.views, point.likes, point.comments, point.engagement_rate == null ? null : `${point.engagement_rate}%`]
+        .forEach((value, index) => row.appendChild(createCell(index === 0 ? (value || "—") : metricText(value))));
+      body.appendChild(row);
+      return row;
+    };
+    (bucket.expanded || []).forEach(point => appendPoint(point));
+    const hiddenCount = (bucket.collapsed || []).length;
+    if (hiddenCount) {
+      const extraRows = [];
+      const toggleRow = document.createElement("tr");
+      const toggleCell = document.createElement("td");
+      toggleCell.colSpan = 5;
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "soft-btn compact-btn";
+      toggle.textContent = t("observationShowEarlier", { count: hiddenCount });
+      toggle.addEventListener("click", () => {
+        const open = toggle.dataset.open === "true";
+        extraRows.forEach(row => { row.hidden = open; });
+        toggle.dataset.open = open ? "false" : "true";
+        toggle.textContent = open ? t("observationShowEarlier", { count: hiddenCount }) : t("observationHideEarlier");
+      });
+      toggleCell.appendChild(toggle);
+      toggleRow.appendChild(toggleCell);
+      body.appendChild(toggleRow);
+      bucket.collapsed.forEach(point => extraRows.push(appendPoint(point, true)));
+    }
+  }
+
   function renderCampaignPerformanceAnalytics() {
     const data = campaignPerformance;
     const totals = data?.totals || {};
@@ -705,55 +777,7 @@
       ["campaignDetailObservedAt", "campaignDetailViews", "campaignDetailLikes", "campaignDetailComments", "campaignDetailEngagementRate"].forEach(key => headRow.appendChild(createCell(t(key))));
       head.appendChild(headRow);
       const body = document.createElement("tbody");
-      const grouped = global.KOLConnectObservationHistory?.groupObservationsByRecency(series) || { windows: [{ id: "all", fallback: "", items: series, expanded: series, collapsed: [] }] };
-      grouped.windows.forEach(bucket => {
-        if (!bucket.items.length) return;
-        const labelRow = document.createElement("tr");
-        const labelCell = document.createElement("td");
-        labelCell.colSpan = 5;
-        labelCell.className = "campaign-observation-window-label";
-        const hiddenCount = bucket.collapsed.length;
-        const rawLabel = t(bucket.labelKey || "observationWindowOlder", { count: bucket.items.length });
-        const usable = typeof rawLabel === "string" && rawLabel && rawLabel !== bucket.labelKey && !rawLabel.includes("{count}");
-        labelCell.textContent = usable ? rawLabel : `${bucket.fallback || ""}（${bucket.items.length}）`;
-        labelRow.appendChild(labelCell);
-        body.appendChild(labelRow);
-        const appendPoint = point => {
-          const row = document.createElement("tr");
-          [formatBeijingDisplayTime(point.observed_at, point.observed_at), point.views, point.likes, point.comments, point.engagement_rate == null ? null : `${point.engagement_rate}%`]
-            .forEach((value, index) => row.appendChild(createCell(index === 0 ? (value || "—") : metricText(value))));
-          body.appendChild(row);
-        };
-        bucket.expanded.forEach(appendPoint);
-        if (hiddenCount) {
-          const extraRows = [];
-          const toggleRow = document.createElement("tr");
-          const toggleCell = document.createElement("td");
-          toggleCell.colSpan = 5;
-          const toggle = document.createElement("button");
-          toggle.type = "button";
-          toggle.className = "soft-btn compact-btn";
-          toggle.textContent = t("observationShowEarlier", { count: hiddenCount });
-          toggle.addEventListener("click", () => {
-            const open = toggle.dataset.open === "true";
-            extraRows.forEach(row => { row.hidden = open; });
-            toggle.dataset.open = open ? "false" : "true";
-            toggle.textContent = open ? t("observationShowEarlier", { count: hiddenCount }) : t("observationHideEarlier");
-          });
-          toggleCell.appendChild(toggle);
-          toggleRow.appendChild(toggleCell);
-          body.appendChild(toggleRow);
-          bucket.collapsed.forEach(point => {
-            const row = document.createElement("tr");
-            row.hidden = true;
-            row.className = "campaign-observation-collapsed";
-            [formatBeijingDisplayTime(point.observed_at, point.observed_at), point.views, point.likes, point.comments, point.engagement_rate == null ? null : `${point.engagement_rate}%`]
-              .forEach((value, index) => row.appendChild(createCell(index === 0 ? (value || "—") : metricText(value))));
-            body.appendChild(row);
-            extraRows.push(row);
-          });
-        }
-      });
+      renderPublicationObservationRows(body, series);
       table.append(head, body);
       section.append(heading, identity, table);
       const growth = document.createElement("p");
@@ -997,8 +1021,9 @@
       .reduce((total, key) => total + Number(counts[key] || 0), 0);
     const pending = ["pending", "opening", "collecting"]
       .reduce((total, key) => total + Number(counts[key] || 0), 0);
-    const latestCompletedAt = (publicationBatch.items || [])
-      .map(item => String(item.completed_at || "")).filter(Boolean).sort().at(-1) || "--";
+    const latestCompletedRaw = (publicationBatch.items || [])
+      .map(item => String(item.completed_at || "")).filter(Boolean).sort().at(-1);
+    const latestCompletedAt = latestCompletedRaw ? formatBeijingDisplayTime(latestCompletedRaw, "--") : "--";
     summary.textContent = t("campaignBatchSummary", {
       processed, total: publicationBatch.total || 0, success: counts.success || 0,
       partial: counts.partial || 0, insufficient: counts.insufficient || 0, failed: counts.failed || 0,

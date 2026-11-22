@@ -3790,3 +3790,12 @@ button {
   .mail-workspace-grid { grid-template-columns: 1fr; }
   .mail-workspace-heading { gap: 12px; }
 }
+
+.campaign-observation-window-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.campaign-observation-window-switcher .is-selected {
+  font-weight: 600;
+}

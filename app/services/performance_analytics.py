@@ -199,7 +199,13 @@ def cpm_windows(rows: list[dict[str, Any]], now: datetime | None = None) -> dict
                 unknown_cost += 1
                 continue
             owned = [item for item in publications.values() if item.get("campaign_creator_id") == relation_id]
-            views = [_latest_trusted_views_in_window(item, current, hours) for item in owned]
+            views = [
+                value
+                for value in (_latest_trusted_views_in_window(item, current, hours) for item in owned)
+                if value is not None
+            ]
+            if not views:
+                continue
             bucket = by_currency.setdefault(currency, {
                 "cost": 0.0,
                 "views": 0.0,
@@ -209,11 +215,8 @@ def cpm_windows(rows: list[dict[str, Any]], now: datetime | None = None) -> dict
             })
             bucket["relation_count"] += 1
             bucket["publication_count"] += len(owned)
-            if not owned or any(value is None for value in views):
-                bucket["views_complete"] = False
-            else:
-                bucket["cost"] += cost
-                bucket["views"] += sum(views)
+            bucket["cost"] += cost
+            bucket["views"] += sum(views)
         currency_rows: dict[str, Any] = {}
         for currency, bucket in sorted(by_currency.items()):
             if not bucket["views_complete"]:

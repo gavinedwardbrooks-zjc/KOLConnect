@@ -434,6 +434,21 @@ export function publicationIdentity(rawUrl) {
 }
 
 export function collectPublicationPage(target, root = globalThis, doc = globalThis.document) {
+  const coreMetricNames = ["views", "likes", "comments"];
+  const isPresentCoreMetric = (field) => {
+    const value = field && typeof field === "object" && "value" in field ? field.value : field;
+    return value !== null && value !== undefined;
+  };
+  const countCoreMetrics = (metrics) => {
+    const source = metrics || {};
+    return coreMetricNames.filter((name) => isPresentCoreMetric(source[name])).length;
+  };
+  const statusFromCoreMetrics = (metrics) => {
+    const available = countCoreMetrics(metrics);
+    if (available === coreMetricNames.length) return "success";
+    if (available > 0) return "partial";
+    return "insufficient";
+  };
   const result = { views: null, likes: null, comments: null, shares: null };
   const evidence = {};
   const parseCount = (value) => {
@@ -770,12 +785,12 @@ export function collectPublicationPage(target, root = globalThis, doc = globalTh
       fields[name] = { value: null, source: "missing", confidence: "low", missing_reason: "video_identity_mismatch" };
     }
   }
-  const verifiedAvailable = pageIdentityMismatch ? 0 : countCorePublicationMetrics(result);
+  const verifiedAvailable = pageIdentityMismatch ? 0 : countCoreMetrics(result);
   const safeError = verifiedAvailable ? "" : pageIdentityMismatch ? "VIDEO_IDENTITY_MISMATCH"
     : platformRestricted ? "PLATFORM_RESTRICTED" : (authRequired || playbackAuthRequired) ? "AUTH_REQUIRED"
       : playbackUnavailable ? "PLAYBACK_UNAVAILABLE" : "METRICS_NOT_FOUND";
   return {
-    capture_status: captureStatusFromPublicationMetrics(pageIdentityMismatch ? {} : result),
+    capture_status: statusFromCoreMetrics(pageIdentityMismatch ? {} : result),
     safe_error_code: safeError,
     metrics: fields,
     diagnostic: {

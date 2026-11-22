@@ -46,7 +46,7 @@
       hour12: false,
     }).formatToParts(date);
     const get = type => parts.find(part => part.type === type)?.value || "";
-    return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}:${get("second")} 北京时间`;
+    return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}:${get("second")}`;
   }
 
   function formatDate(value) {
