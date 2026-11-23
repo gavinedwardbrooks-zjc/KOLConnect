@@ -18,8 +18,13 @@ class DashboardService:
     _EXECUTING_STAGES = {"agreed", "executing"}
     _ACTION_ITEMS_PER_CATEGORY_LIMIT = 5
 
-    def __init__(self, repository: DashboardRepository) -> None:
+    def __init__(
+        self,
+        repository: DashboardRepository,
+        publication_performance_repository: Any | None = None,
+    ) -> None:
         self._repository = repository
+        self._publication_performance_repository = publication_performance_repository
 
     def getOverview(self) -> dict[str, Any]:
         creators = self._repository.get_creators()
@@ -322,16 +327,16 @@ class DashboardService:
         campaign_rows = []
         for campaign_id, campaign in campaigns_by_id.items():
             records = [row for row in relations if str(row.get("campaign_id") or "") == campaign_id]
-            published = sum(1 for row in records if self._has_publish_links(row.get("publish_links")))
             campaign_rows.append({
                 "campaign_id": campaign_id,
                 "name": str(campaign.get("name") or ""),
                 "status": str(campaign.get("status") or ""),
                 "creator_count": len(records),
-                "published_count": published,
+                "published_count": self._published_count(records),
                 "start_date": str(campaign.get("start_date") or ""),
             })
         campaign_rows.sort(key=lambda row: (row["start_date"] or "9999", row["name"].casefold()))
+        self._attach_campaign_cpm(campaign_rows)
         return {
             "creator_count": len(creators),
             "account_count": len(accounts),
@@ -351,6 +356,62 @@ class DashboardService:
     @staticmethod
     def _status_count(creators: list[dict[str, Any]], status: str) -> int:
         return sum(1 for creator in creators if str(creator.get("status") or "") == status)
+
+    def _attach_campaign_cpm(self, campaign_rows: list[dict[str, Any]]) -> None:
+        if self._publication_performance_repository is None:
+            return
+        from services.performance_analytics import cpm_windows
+
+        rows = self._publication_performance_repository.analytics_rows()
+        grouped: dict[str, list[dict[str, Any]]] = {}
+        for row in rows:
+            campaign_id = str(row.get("campaign_id") or "")
+            if campaign_id:
+                grouped.setdefault(campaign_id, []).append(dict(row))
+        for campaign in campaign_rows:
+            campaign["cpm_windows"] = cpm_windows(grouped.get(str(campaign.get("campaign_id") or ""), []))
+
+    @classmethod
+    def _published_count(cls, records: list[dict[str, Any]]) -> int:
+        total = 0
+        for row in records:
+            publications = row.get("publications")
+            if isinstance(publications, str) and publications.strip().startswith("["):
+                try:
+                    publications = json.loads(publications)
+                except (TypeError, json.JSONDecodeError):
+                    publications = None
+            if isinstance(publications, list):
+                total += sum(1 for item in publications if cls._has_publication_url(item))
+                continue
+            total += cls._count_publish_links(row.get("publish_links"))
+        return total
+
+    @staticmethod
+    def _has_publication_url(value: object) -> bool:
+        if isinstance(value, dict):
+            return any(
+                str(value.get(key) or "").strip()
+                for key in ("actual_publish_url", "publication_url", "publish_link")
+            )
+        return bool(str(value or "").strip())
+
+    @classmethod
+    def _count_publish_links(cls, value: object) -> int:
+        if isinstance(value, (list, tuple)):
+            return sum(1 for item in value if str(item or "").strip())
+        text = str(value or "").strip()
+        if not text:
+            return 0
+        if text.startswith("["):
+            try:
+                parsed = json.loads(text)
+            except (TypeError, json.JSONDecodeError):
+                return 1
+            if isinstance(parsed, list):
+                return sum(1 for item in parsed if str(item or "").strip())
+            return 1
+        return 1
 
     @staticmethod
     def _has_publish_links(value: object) -> bool:

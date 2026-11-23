@@ -2662,7 +2662,13 @@ def get_dashboard_data() -> dict:
             if factory
             else DashboardRepository(creator_repository)
         )
-        service = DashboardService(repository)
+        performance_repository = None
+        if factory and getattr(creator_repository.store, "is_sqlite_authority", False):
+            performance_repository = factory.publication_performance()
+        service = DashboardService(
+            repository,
+            publication_performance_repository=performance_repository,
+        )
         return {
             "overview": service.getOverview(),
             "creator_health": service.getCreatorHealth(),

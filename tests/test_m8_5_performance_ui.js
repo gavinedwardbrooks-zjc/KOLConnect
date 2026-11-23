@@ -11,6 +11,10 @@ const campaign = fs.readFileSync(path.join(root, "webapp", "pages", "campaign-de
 const creator = fs.readFileSync(path.join(root, "webapp", "pages", "creator-library-detail.js"), "utf8");
 
 [
+  "campaign-performance-total-views",
+  "campaign-performance-total-likes",
+  "campaign-performance-total-comments",
+  "campaign-performance-average-er",
   "campaign-performance-top-video",
   "campaign-performance-highest-er",
   "campaign-performance-cost",
@@ -118,6 +122,7 @@ async function run() {
     global.testReload = () => { resources = {signal: undefined}; campaignId = 'c1'; return reloadCampaignPerformanceAnalytics(); };
     global.testInvalidate = () => { lifecycleId += 1; };`);
   c.window.testRender(null);
+  assert.equal(c.get("campaign-performance-total-views").textContent, "—");
   assert.equal(c.get("campaign-performance-cost").textContent, "—");
   const observedAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   c.window.testRender({
@@ -129,6 +134,9 @@ async function run() {
     ]}],
   });
   const expectedObserved = c.window.KOLConnectDateTime.formatBeijingTime(observedAt);
+  assert.equal(c.get("campaign-performance-total-views").textContent, "0");
+  assert.equal(c.get("campaign-performance-average-er").textContent, "0%");
+  assert.doesNotMatch(c.get("campaign-performance-totals").text + c.get("campaign-performance-summary").text, /条有数据/);
   assert.equal(c.get("campaign-performance-cost").textContent.includes("USD 10") || c.get("campaign-performance-cost").text.includes("USD 10"), true);
   assert.match(c.get("campaign-performance-cost").text, /BRL 20/);
   assert.equal(c.get("campaign-performance-cpm").textContent, "—");

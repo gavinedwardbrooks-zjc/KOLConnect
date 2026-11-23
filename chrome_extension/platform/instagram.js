@@ -39,6 +39,35 @@ export function normalizeInstagramIdentity(value) {
   return String(value ?? "").trim().replace(/^@/, "").toLowerCase();
 }
 
+const INSTAGRAM_RESERVED_SHORTCODES = new Set([
+  "p", "tv", "reel", "reels", "reelstab", "clips", "clipstab", "stories", "tagged",
+  "audio", "explore", "direct", "accounts", "share", "live", "home", "popular",
+  "suggested", "followers", "following", "saved", "highlights"
+]);
+
+export function instagramShortcodeFromUrl(url) {
+  return String(url || "").match(/\/(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/i)?.[1] || "";
+}
+
+export function isReservedInstagramShortcode(value) {
+  const text = String(value || "").trim();
+  if (!text) return true;
+  if (INSTAGRAM_RESERVED_SHORTCODES.has(text.toLowerCase())) return true;
+  // Navigation / tab identifiers such as reelsTab or clipsTab are not shortcodes.
+  if (/^[a-z]+[A-Z][A-Za-z]+$/.test(text)) return true;
+  return false;
+}
+
+export function isUsableInstagramContentItem(item, expectedUsername = "") {
+  const shortcode = instagramShortcodeFromUrl(item?.video_url)
+    || (isReservedInstagramShortcode(item?.video_id) ? "" : String(item?.video_id || "").trim());
+  if (!shortcode || isReservedInstagramShortcode(shortcode)) return false;
+  const owner = normalizeInstagramIdentity(item?.creator_username);
+  const expected = normalizeInstagramIdentity(expectedUsername);
+  if (owner && expected && owner !== expected) return false;
+  return true;
+}
+
 export function fetchInstagramWebProfilePage(appId) {
   const clean = (value, limit = 5000) => String(value ?? "").trim().slice(0, limit);
   const current = new URL(location.href);
@@ -752,14 +781,21 @@ export function getDiagnostics(result) {
   };
 }
 
-function discoverInstagramReels() {
+export function discoverInstagramReels() {
   const clean = (value, limit = 2000) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, limit);
+  const reservedShortcodes = new Set(["p", "tv", "reel", "reels", "reelstab", "clips", "clipstab", "stories", "tagged", "audio", "explore", "direct", "accounts", "share", "live", "home", "popular", "suggested", "followers", "following", "saved", "highlights"]);
+  const isReservedShortcode = (value) => {
+    const token = String(value || "").trim();
+    if (!token) return true;
+    if (reservedShortcodes.has(token.toLowerCase())) return true;
+    return /^[a-z]+[A-Z][A-Za-z]+$/.test(token);
+  };
   const byId = new Map();
   const add = (raw) => {
     const videoUrl = clean(raw.video_url);
     const videoId = clean(raw.video_id || videoUrl.match(/\/reel\/([^/?#]+)/)?.[1], 128);
     const key = videoId || videoUrl;
-    if (!key) return;
+    if (!key || isReservedShortcode(videoId)) return;
     const previous = byId.get(key) || {};
     byId.set(key, {
       ...previous,
@@ -805,10 +841,12 @@ function discoverInstagramReels() {
       visited += 1;
       const shortcode = node.shortcode || node.code;
       const isVideo = node.is_video || node.media_type === 2 || node.product_type === "clips";
-      if (shortcode && isVideo) {
+      if (shortcode && isVideo && !isReservedShortcode(shortcode)) {
+        const owner = node.user || node.owner || {};
         add({
           video_id: shortcode,
           video_url: `https://www.instagram.com/reel/${shortcode}/`,
+          creator_username: clean(owner.username || owner.user_name, 128).replace(/^@/, ""),
           title: clean(
             node.caption?.text
             || node.edge_media_to_caption?.edges?.[0]?.node?.text
@@ -830,7 +868,7 @@ function discoverInstagramReels() {
 
   for (const anchor of document.querySelectorAll('a[href*="/reel/"], a[href*="/reels/"]')) {
     const match = (anchor.href || "").match(/\/(?:reel|reels)\/([^/?#]+)/i);
-    if (!match) continue;
+    if (!match || isReservedShortcode(match[1])) continue;
     let card = anchor;
     let parent = anchor.parentElement;
     for (let depth = 0; parent && depth < 5; depth += 1, parent = parent.parentElement) {
@@ -1283,7 +1321,9 @@ async function collectInstagramLegacyContent(tabId, options = {}) {
   const limit = Math.max(1, Math.min(30, Number(options.limit) || 30));
   options.onProgress?.({ phase: "discovering" });
   const rawDiscovered = await executePageFunction(tabId, discoverInstagramReels);
-  const discovered = bindInstagramCardViews(rawDiscovered);
+  const expectedUsername = String(options.expectedUsername || "").trim();
+  const discovered = bindInstagramCardViews(rawDiscovered)
+    .filter((item) => isUsableInstagramContentItem(item, expectedUsername));
   const eligible = discovered.filter((item) => !options.excludePinned || !item.is_pinned).slice(0, limit);
   options.onProgress?.({
     phase: "discovered",
@@ -1348,6 +1388,7 @@ export const RECENT_CONTENT_LIMIT = INSTAGRAM_MAX_REELS;
 export async function collectRecentContent(tabId, options = {}) {
   const limit = Math.max(1, Math.min(INSTAGRAM_MAX_REELS, Number(options.limit) || INSTAGRAM_MAX_REELS));
   const apiDiagnostics = [];
+  let expectedUsername = String(options.expectedUsername || "").trim();
   options.onProgress?.({ phase: "discovering", source: "clips_user_api" });
   try {
     if (options.signal?.aborted) throw new DOMException("Aborted", "AbortError");
@@ -1358,8 +1399,8 @@ export async function collectRecentContent(tabId, options = {}) {
       throw error;
     }
     const targetUserId = String(profileResponse.user?.id || "").trim();
-    const expectedUsername = String(
-      profileResponse.user?.username || profileResponse.requested_username || ""
+    expectedUsername = String(
+      profileResponse.user?.username || profileResponse.requested_username || expectedUsername || ""
     ).trim().toLowerCase();
     const paginated = await paginateInstagramClips({
       targetUserId,
@@ -1386,12 +1427,15 @@ export async function collectRecentContent(tabId, options = {}) {
         const productType = String(media?.product_type || "").trim().toLowerCase();
         return !productType || productType === "clips" || productType === "reels";
       })
-      .map(mapInstagramMedia);
-    const usernameMismatches = mapped.filter((item) => (
-      expectedUsername
-      && item.creator_username
-      && item.creator_username.toLowerCase() !== expectedUsername
-    )).length;
+      .map(mapInstagramMedia)
+      .filter((item) => isUsableInstagramContentItem(item, expectedUsername));
+    const usernameMismatches = paginated.items
+      .map(mapInstagramMedia)
+      .filter((item) => (
+        expectedUsername
+        && item.creator_username
+        && normalizeInstagramIdentity(item.creator_username) !== expectedUsername
+      )).length;
     apiDiagnostics.push({
       source: "web_profile_info",
       status: "success",
@@ -1454,6 +1498,7 @@ export async function collectRecentContent(tabId, options = {}) {
   logUnavailableFallbacks(apiDiagnostics);
   const legacy = await collectInstagramLegacyContent(tabId, {
     ...options,
+    expectedUsername,
     limit: Math.min(limit, 30)
   });
   legacy.collector_mode = "legacy_fallback";

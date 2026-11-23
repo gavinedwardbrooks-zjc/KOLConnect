@@ -81,7 +81,7 @@ const html = fs.readFileSync(path.join(root, "webapp/index.html"), "utf8");
 assert.doesNotMatch(html, /id="campaign-creator-roi"/);
 assert.doesNotMatch(html, /已录入 ROI/);
 assert.match(html, /id="campaign-performance-cpm"/);
-assert.match(html, /id="dashboard-cpm-12h"/);
+assert.doesNotMatch(html, /data-dashboard-v2-module="cpm"/);
 assert.match(html, /core\/datetime\.js/);
 assert.match(html, /core\/observation-history\.js/);
 assert.match(css, /data-dashboard-v2-module="cpm"/);

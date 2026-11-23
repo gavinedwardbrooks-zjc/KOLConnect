@@ -105,16 +105,6 @@
               </div>
             </section>
 
-            <section class="section-card dashboard-v2-module dashboard-v2-wide" data-dashboard-v2-module="cpm" aria-label="CPM 与表现" data-i18n-aria-label="dashboardModuleCpm">
-              <div class="dashboard-v2-module-heading"><div><p class="eyebrow" data-i18n="dashboardPerformanceEyebrow">RECORDED PERFORMANCE</p><h2 data-i18n="dashboardModuleCpm">CPM / Performance</h2></div><strong id="dashboard-v2-cpm-latest">—</strong></div>
-              <p class="hint" data-i18n="dashboardCpmHint">按确认成本和窗口内最新一次可信播放计算 CPM；无确认成本或无可信播放时留空。历史报价不当成本。多币种金额不做静默换算。</p>
-              <div class="dashboard-cpm-windows" id="dashboard-cpm-windows">
-                <div><span data-i18n="cpmWindow12h">近 12 小时</span><strong id="dashboard-cpm-12h">—</strong></div>
-                <div><span data-i18n="cpmWindow24h">近 24 小时</span><strong id="dashboard-cpm-24h">—</strong></div>
-                <div><span data-i18n="cpmWindow3d">近 3 天</span><strong id="dashboard-cpm-3d">—</strong></div>
-              </div>
-              <p class="hint" id="dashboard-cpm-note"></p>
-            </section>
           </div>
         </section>
 
@@ -281,7 +271,7 @@
             </div>
           </article>
 
-          <article class="section-card dashboard-card dashboard-cpm-analytics">
+          <article class="section-card dashboard-card dashboard-cpm-analytics dashboard-v1-retired" hidden aria-hidden="true">
             <div class="dashboard-chart-heading">
               <div><p class="eyebrow">CPM</p><h2>确认成本 CPM</h2></div>
               <span id="dashboard-cpm-error" class="dashboard-chart-empty" hidden>CPM 暂不可用</span>
@@ -1664,7 +1654,7 @@
             <div class="campaign-detail-section-heading">
               <div><p class="eyebrow" data-i18n="campaignDetailPublishedContentEyebrow">PUBLISHED CONTENT</p><h2 data-i18n="campaignDetailPublishedPerformance">发布内容表现</h2></div>
               <div class="action-row">
-                <span class="campaign-list-count" id="campaign-publication-performance-count" data-i18n="campaignDetailInitialRecordCount">0 条</span>
+                <span class="campaign-list-count" id="campaign-publication-performance-count">0 条</span>
                 <button class="primary-btn" id="campaign-publications-refresh-all" type="button" data-i18n="campaignDetailRefreshAll">用 Chrome 插件批量采集</button>
               </div>
             </div>
@@ -1673,6 +1663,12 @@
               <button class="soft-btn compact-btn" id="campaign-performance-tab-details" type="button" role="tab" aria-selected="false" data-i18n="campaignPerformanceContentDetails">内容明细</button>
             </div>
             <div id="campaign-performance-overview" role="tabpanel">
+              <div class="campaign-performance-summary campaign-performance-totals" id="campaign-performance-totals">
+                <article><small data-i18n="campaignDetailTotalViewsLabel">总播放</small><strong id="campaign-performance-total-views">—</strong></article>
+                <article><small data-i18n="campaignDetailTotalLikesLabel">总点赞</small><strong id="campaign-performance-total-likes">—</strong></article>
+                <article><small data-i18n="campaignDetailTotalCommentsLabel">总评论</small><strong id="campaign-performance-total-comments">—</strong></article>
+                <article><small data-i18n="campaignDetailAverageEngagement">平均互动率</small><strong id="campaign-performance-average-er">—</strong></article>
+              </div>
               <div class="campaign-performance-summary" id="campaign-performance-summary">
               <article>
                 <small data-i18n="campaignDetailTopVideo">最佳视频</small>
@@ -1902,7 +1898,8 @@
               <h3 data-i18n="campaignDetailBriefAttachments">Brief 附件</h3>
               <div id="campaign-brief-attachment-list" class="campaign-brief-attachment-list"></div>
               <div class="action-row campaign-brief-attachment-controls">
-                <label class="field"><span data-i18n="campaignDetailUploadFile">上传文件或图片</span><input id="campaign-brief-attachment-file" type="file" multiple accept="image/*,.pdf,.txt,.md,.doc,.docx,.csv"></label>
+                <input id="campaign-brief-attachment-file" type="file" multiple accept="image/*,.pdf,.txt,.md,.doc,.docx,.csv" hidden>
+                <button class="soft-btn" id="campaign-brief-attachment-add-file" type="button" data-i18n="campaignDetailUploadFile">上传文件或图片</button>
                 <label class="field"><span data-i18n="campaignDetailPasteLink">粘贴链接</span><input id="campaign-brief-attachment-link" type="url" placeholder="https://"></label>
                 <button class="soft-btn" id="campaign-brief-attachment-add-link" type="button" data-i18n="campaignDetailAddLink">添加链接</button>
               </div>
@@ -1926,7 +1923,8 @@
               <label class="field"><span data-i18n="campaignDetailContentReference">内容 / 文件引用</span><input id="content-submission-reference" type="text" placeholder="https://"></label>
             </div>
             <div class="action-row campaign-brief-attachment-controls">
-              <label class="field"><span data-i18n="campaignDetailUploadFile">上传文件或图片</span><input id="content-submission-file" type="file" multiple accept="image/*,.pdf,.txt,.md,.doc,.docx,.csv"></label>
+              <input id="content-submission-file" type="file" multiple accept="image/*,.pdf,.txt,.md,.doc,.docx,.csv" hidden>
+              <button class="soft-btn" id="content-submission-add-file" type="button" data-i18n="campaignDetailUploadFile">上传文件或图片</button>
               <button class="secondary-btn" id="content-submission-create" type="button" data-i18n="campaignDetailSubmitForReview">提交审核内容</button>
             </div>
             <div id="content-submission-list" class="campaign-publication-performance-list"></div>

@@ -220,17 +220,14 @@ export async function mergeInstagramOpenGridMetrics(capture, tabId, identity) {
   }
   let merged = capture;
   for (const tab of tabs) {
-    if (!tab?.id || tab.id === tabId) continue;
+    if (!tab?.id) continue;
     const tabIdentity = publicationIdentity(tab.url || "");
-    if (tabIdentity?.platform === "Instagram" && tabIdentity.video_id !== identity.video_id) continue;
+    // Read the current tab too when it has already landed on a Reels grid.
+    // Only skip a different Instagram video page, never a same-shortcode or non-video tab.
+    if (tabIdentity?.platform === "Instagram" && tabIdentity.video_id && tabIdentity.video_id !== identity.video_id) continue;
     try {
-      const executed = await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        world: "MAIN",
-        func: collectInstagramReelCardOverlayPage,
-        args: [identity.video_id]
-      });
-      merged = applyInstagramCardOverlayMetrics(merged, executed?.[0]?.result, "reel_card_overlay_triple");
+      const overlay = await collectOverlayFromTab(tab.id, identity.video_id);
+      merged = applyInstagramCardOverlayMetrics(merged, overlay, "reel_card_overlay_triple");
     } catch (_) {}
     if (!["views", "likes", "comments"].some((name) => merged?.metrics?.[name]?.value == null)) break;
   }
@@ -350,7 +347,42 @@ export function ensureInstagramReelsGrid(username, doc = globalThis.document, wi
   return { state: isReelsPath(currentHref) ? "waiting" : "not_reels", href: currentHref, has_cards: hasCards };
 }
 
-async function collectOverlayFromTab(targetTabId, shortcode) {
+export function hoverInstagramReelCard(expectedShortcode, doc = globalThis.document) {
+  const wanted = String(expectedShortcode || "").trim();
+  if (!wanted) return { hovered: false, shortcode: wanted };
+  const linkSelector = 'a[href*="/reel/"], a[href*="/reels/"], a[href*="/p/"], a[href*="/tv/"]';
+  const anchors = Array.from(doc?.querySelectorAll?.(linkSelector) || []);
+  for (const anchor of anchors) {
+    const href = String(anchor.href || anchor.getAttribute?.("href") || "");
+    const shortcode = href.match(/\/(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/i)?.[1] || "";
+    if (shortcode !== wanted) continue;
+    let card = anchor;
+    let parent = anchor.parentElement;
+    for (let depth = 0; parent && depth < 5; depth += 1, parent = parent.parentElement) {
+      const reelLinks = parent.querySelectorAll?.(linkSelector) || [];
+      if (reelLinks.length !== 1) break;
+      card = parent;
+    }
+    try {
+      card.dispatchEvent?.(new MouseEvent("mouseover", { bubbles: true }));
+      card.dispatchEvent?.(new MouseEvent("mouseenter", { bubbles: true }));
+    } catch (_) {}
+    return { hovered: true, shortcode, href };
+  }
+  return { hovered: false, shortcode: wanted };
+}
+
+async function collectOverlayFromTab(targetTabId, shortcode, options = {}) {
+  const hoverWaitMs = Math.max(0, Number(options.hoverWaitMs ?? 150));
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId: targetTabId },
+      world: "MAIN",
+      func: hoverInstagramReelCard,
+      args: [shortcode]
+    });
+  } catch (_) {}
+  if (hoverWaitMs) await new Promise((resolve) => setTimeout(resolve, hoverWaitMs));
   const executed = await chrome.scripting.executeScript({
     target: { tabId: targetTabId },
     world: "MAIN",
@@ -391,31 +423,51 @@ export async function mergeInstagramProfileGridMetrics(capture, tabId, pageUrl, 
   } catch (_) {
     tabs = [];
   }
-  // Only reuse a tab that is already on this account's Reels grid.
-  // Reusing the posts homepage would read a different first screen (often without view overlays)
-  // and must not click Reels on a tab the user already has open.
-  const preferred = tabs.find((tab) => tab?.id && tab.id !== tabId && isInstagramProfileReelsUrl(tab.url, username));
+  // Reuse a tab already on this account's Reels grid, including the current
+  // capture tab after Instagram redirects or the user jumps to /reels/.
+  // Do not reuse the posts homepage (different first screen, often no view overlays)
+  // and do not click Reels on a tab the user already has open unless we opened it.
+  // Prefer the live URL from tabs.query so a redirected or user-jumped
+  // current tab is visible. Do not use tabs.get here: callers and tests may
+  // stub get() for a different opened tab.
+  const currentUrl = tabs.find((tab) => tab?.id === tabId)?.url || pageUrl;
   const applyFromTab = async (targetTabId) => {
     const overlay = await collectOverlayFromTab(targetTabId, identity.video_id);
     return overlay ? applyInstagramCardOverlayMetrics(merged, overlay) : null;
   };
-  if (preferred?.id) {
-    try {
-      const applied = await applyFromTab(preferred.id);
-      if (applied?.metrics?.views?.value != null) {
-        applied.diagnostic = {
-          ...(applied.diagnostic || {}),
-          instagram_profile_grid: "reused",
-          instagram_profile_grid_url: preferred.url || reelsUrl,
-          instagram_open_grid: "exact_shortcode_match",
-        };
-        return applied;
+  const reusableReelsTabs = [];
+  const seenTabIds = new Set();
+  const consider = (tab) => {
+    if (!tab?.id || seenTabIds.has(tab.id) || !isInstagramProfileReelsUrl(tab.url, username)) return;
+    seenTabIds.add(tab.id);
+    reusableReelsTabs.push(tab);
+  };
+  consider({ id: tabId, url: currentUrl });
+  for (const tab of tabs) consider(tab);
+  if (reusableReelsTabs.length) {
+    while (Date.now() - startedAt < timeoutMs) {
+      for (const tab of reusableReelsTabs) {
+        try {
+          const applied = await applyFromTab(tab.id);
+          if (applied?.metrics?.views?.value != null) {
+            applied.diagnostic = {
+              ...(applied.diagnostic || {}),
+              instagram_profile_grid: tab.id === tabId ? "current" : "reused",
+              instagram_profile_grid_url: tab.url || reelsUrl,
+              instagram_open_grid: "exact_shortcode_match",
+            };
+            return applied;
+          }
+        } catch (_) {}
       }
-    } catch (_) {}
+      const waitMs = Math.min(pollMs, timeoutMs - (Date.now() - startedAt));
+      if (waitMs <= 0) break;
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
     merged.diagnostic = {
       ...(merged.diagnostic || {}),
       instagram_profile_grid: "card_not_found",
-      instagram_profile_grid_url: preferred.url || reelsUrl,
+      instagram_profile_grid_url: reusableReelsTabs[0]?.url || reelsUrl,
     };
     return merged;
   }
@@ -818,7 +870,17 @@ export function collectPublicationPage(target, root = globalThis, doc = globalTh
         if (reelLinks.length !== 1) break;
         card = parent;
       }
-      const overlayText = String(card.innerText || card.textContent || "").replace(/\s+/g, " ").trim();
+      try {
+        card.dispatchEvent?.(new MouseEvent("mouseover", { bubbles: true }));
+        card.dispatchEvent?.(new MouseEvent("mouseenter", { bubbles: true }));
+      } catch (_) {}
+      const overlayChunks = [card.innerText || card.textContent || ""];
+      for (const node of card.querySelectorAll?.("[aria-label], svg") || []) {
+        overlayChunks.push(node.getAttribute?.("aria-label") || "");
+        overlayChunks.push(node.nextElementSibling?.textContent || "");
+        overlayChunks.push(node.parentElement?.textContent || "");
+      }
+      const overlayText = overlayChunks.join(" ").replace(/\s+/g, " ").trim();
       const triple = overlayText.match(new RegExp(`${overlayCount}\\s*[/／]\\s*${overlayCount}\\s*[/／]\\s*${overlayCount}`, "i"));
       if (triple && !isVphText(triple[0]) && !isVphText(overlayText.slice(Math.max(0, (triple.index || 0) - 20), (triple.index || 0) + triple[0].length + 20))) {
         set("views", triple[1], "reel_card_overlay_triple", "medium");

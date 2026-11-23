@@ -1096,6 +1096,11 @@
 
   function renderCampaignPerformanceAnalytics() {
     const data = campaignPerformance;
+    const totals = data?.totals || {};
+    ["views", "likes", "comments"].forEach(metric => {
+      setText(`campaign-performance-total-${metric}`, metricText(totals[metric]?.total));
+    });
+    setText("campaign-performance-average-er", data?.average_er == null ? "—" : `${formatNumber(data.average_er)}%`);
     const topVideo = data?.top_video;
     setText("campaign-performance-top-video", topVideo?.creator_name || t("campaignDetailNoViews"));
     setText("campaign-performance-top-video-detail", topVideo ? `${topVideo.platform || t("creatorUnknownPlatform")} · ${t("campaignDetailKnownViews", { count: formatNumber(topVideo.views) })}` : "");
@@ -1180,11 +1185,23 @@
     renderPublicationPerformance();
   }
 
+  function relationPublications(relation) {
+    const raw = relation?.publications;
+    if (Array.isArray(raw)) return raw.filter(item => item && typeof item === "object");
+    if (typeof raw === "string" && raw.trim().startsWith("[")) {
+      try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed.filter(item => item && typeof item === "object") : [];
+      } catch (_error) {
+        return [];
+      }
+    }
+    return [];
+  }
+
   function allPublications() {
     return relations.flatMap(relation => (
-      Array.isArray(relation.publications)
-        ? relation.publications.map(publication => ({ relation, publication }))
-        : []
+      relationPublications(relation).map(publication => ({ relation, publication }))
     ));
   }
 
@@ -1195,8 +1212,16 @@
     const refreshAll = element("campaign-publications-refresh-all");
     if (!list || !empty || !count || !refreshAll) return;
     const publications = allPublications();
+    const performancePublications = Array.isArray(campaignPerformance?.publications)
+      ? campaignPerformance.publications
+      : [];
+    const displayCount = Math.max(
+      publications.length,
+      performancePublications.length,
+      Number(campaignPerformance?.publication_count) || 0,
+    );
     list.replaceChildren();
-    count.textContent = t("campaignDetailRecordCount", { count: publications.length });
+    count.textContent = t("campaignDetailRecordCount", { count: displayCount });
     empty.hidden = publications.length !== 0;
     refreshAll.disabled = publicationRefreshPending || publications.length === 0;
     renderPublicationBatch();
@@ -2419,6 +2444,12 @@
       listen("campaign-brief-add-block", "click", () => {
         briefBlocks.push({ block_id: "", title: "", body: "", position: briefBlocks.length + 1, attachments: [] });
         renderBriefEditor();
+      });
+      listen("campaign-brief-attachment-add-file", "click", () => {
+        element("campaign-brief-attachment-file")?.click();
+      });
+      listen("content-submission-add-file", "click", () => {
+        element("content-submission-file")?.click();
       });
       listen("campaign-brief-attachment-add-link", "click", () => {
         const input = element("campaign-brief-attachment-link");

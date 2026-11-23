@@ -111,11 +111,36 @@ class SQLiteDashboardRepository(DashboardRepository):
                 ORDER BY cc.created_at DESC, cc.id DESC
                 """
             ).fetchall()
+            link_rows = connection.execute(
+                """
+                SELECT campaign_creator_id, publication_id, publish_link, platform,
+                       published_at, actual_account_uid, video_id, source
+                FROM campaign_creator_publish_links
+                ORDER BY campaign_creator_id, position
+                """
+            ).fetchall()
+        publications_by_relation = defaultdict(list)
+        for link in link_rows:
+            url = str(link["publish_link"] or "").strip()
+            if not url:
+                continue
+            publications_by_relation[str(link["campaign_creator_id"] or "")].append({
+                "publication_id": str(link["publication_id"] or ""),
+                "actual_publish_url": url,
+                "publication_url": url,
+                "publish_link": url,
+                "platform": str(link["platform"] or ""),
+                "published_at": str(link["published_at"] or ""),
+                "actual_account_uid": str(link["actual_account_uid"] or ""),
+                "video_id": str(link["video_id"] or ""),
+                "source": str(link["source"] or ""),
+            })
         self._campaign_creators = []
         for row in rows:
             relation = dict(row)
             platform = str(relation.pop("creator_platform", "") or "")
             campaign_name = str(relation.pop("campaign_name", "") or "")
+            publications = publications_by_relation.get(str(relation.get("id") or ""), [])
             relation.update(
                 {
                     "creator_name": str(relation.get("creator_name") or ""),
@@ -126,6 +151,8 @@ class SQLiteDashboardRepository(DashboardRepository):
                     "campaign_archived_at": (
                         str(relation.get("campaign_archived_at") or "").strip() or None
                     ),
+                    "publications": publications,
+                    "publish_links": [item["actual_publish_url"] for item in publications],
                 }
             )
             self._campaign_creators.append(relation)

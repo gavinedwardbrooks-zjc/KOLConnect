@@ -173,7 +173,7 @@ function dashboardResponse(totalCreators = 12) {
         language_creators: [],
         content_type_creators: [],
       },
-      campaigns: [{ campaign_id: "campaign_one", name: "Campaign One", status: "running", creator_count: 2, published_count: 1 }],
+      campaigns: [{ campaign_id: "campaign_one", name: "Campaign One", status: "running", creator_count: 2, published_count: 1, cpm_windows: { "3d": { cpm: 0.25 } } }],
     },
   };
 }
@@ -269,7 +269,7 @@ async function run() {
   }
   const elements = new Map(ids.map(id => [id, new FakeElement("div", id)]));
   const legacyV2Modules = ["today", "mail_follow_up", "campaigns", "creator_overview", "missing_info", "geography", "roi"];
-  const v2Modules = ["today", "mail_follow_up", "campaigns", "creator_profile_overview", "missing_info", "cpm"];
+  const v2Modules = ["today", "mail_follow_up", "campaigns", "creator_profile_overview", "missing_info"];
   const v2ModuleContainer = new FakeElement("div", "dashboard-v2-modules");
   v2Modules.forEach(id => {
     const module = new FakeElement("section");
@@ -362,7 +362,7 @@ async function run() {
           dashboardNoNextActions: "暂无需要处理的事项。", dashboardActionOverdue: "逾期", dashboardActionDueToday: "今天到期",
           dashboardActionNeedDecision: "需要我决定", dashboardActionContentReview: "内容待审核", dashboardActionContentScript: "脚本",
           dashboardWaitingToConnect: "等待建立联系", dashboardUnnamedObject: "未命名对象", dashboardNoCampaigns: "暂无 Campaign。",
-          dashboardCampaignProgress: "{status} · {creators} 位达人 · 已发布 {published}", dashboardNoPlatformAccounts: "暂无平台账号数据。",
+          dashboardCampaignProgress: "{status} · {creators} 位达人 · 已发布 {published} · CPM {cpm}", dashboardNoPlatformAccounts: "暂无平台账号数据。",
           dashboardOtherPlatform: "其他", dashboardAccountCount: "{count} 个账号", dashboardHealthScore: "{score} 分", dashboardNoData: "暂无数据",
           dashboardNoSearchMatches: "没有符合当前搜索条件的对象。", dashboardAccountUnavailable: "账号信息未录入", dashboardCountryLanguageMissing: "国家/语言待补充",
           dashboardViewCreator: "查看达人", dashboardMissingEmailAccounts: "缺少邮箱的账号", dashboardMissingCountryCreators: "缺少国家/地区的达人",
@@ -428,7 +428,7 @@ async function run() {
   ];
   responses.push(initialDashboard);
   await window.KOLConnectPages.navigate("dashboard");
-  assert.equal(calls.length, 6);
+  assert.equal(calls.length, 5);
   const dashboardCall = calls.find(call => call.url === "/api/dashboard");
   const riskCall = calls.find(call => call.url === "/api/risks");
   const analyticsCall = calls.find(call => call.url === "/api/analytics/platforms");
@@ -439,13 +439,12 @@ async function run() {
   assert.ok(riskCall, "Dashboard should request the independent risk summary");
   assert.ok(analyticsCall, "Dashboard should request independent platform analytics");
   assert.ok(geographyCall, "Dashboard should request independent geography analytics");
-  assert.ok(cpmCall, "Dashboard should request console CPM windows");
+  assert.equal(cpmCall, undefined, "Workspace CPM should not be requested on the console");
   assert.ok(mailFollowUpCall, "Dashboard should request the canonical Mail Follow-up read model");
   assert.ok(dashboardCall.signal instanceof AbortSignal);
   assert.ok(riskCall.signal instanceof AbortSignal);
   assert.ok(analyticsCall.signal instanceof AbortSignal);
   assert.ok(geographyCall.signal instanceof AbortSignal);
-  assert.ok(cpmCall.signal instanceof AbortSignal);
   assert.ok(mailFollowUpCall.signal instanceof AbortSignal);
   assert.equal(elements.get("dashboard-total-creators").textContent, "30");
   assert.equal(elements.get("dashboard-campaigns").textContent, "3");
@@ -485,6 +484,8 @@ async function run() {
   assert.match(elements.get("dashboard-v2-mail-followup-list").children[0].children[0].textContent, /邮件达人/);
   assert.doesNotMatch(elements.get("dashboard-v2-mail-followup-list").children.map(row => row.children.map(child => child.textContent).join("")).join(""), /creator_internal/);
   assert.equal(elements.get("dashboard-v2-campaign-list").children[0].dataset.dashboardCampaignId, "campaign_one");
+  assert.match(elements.get("dashboard-v2-campaign-list").children[0].children[1].textContent, /已发布 1/);
+  assert.match(elements.get("dashboard-v2-campaign-list").children[0].children[1].textContent, /CPM 0\.25|CPM 0.25/);
   await sections[0].dispatch("click", { target: nextActions[0].children[1] });
   assert.equal(navigations.at(-1).pageName, "campaign-detail");
   assert.equal(navigations.at(-1).params.campaignId, "campaign_one");
@@ -555,7 +556,7 @@ async function run() {
     const migrated = preferences.get();
     assert.deepEqual(
       Array.from(migrated.order),
-      ["today", "campaigns", "creator_profile_overview", "mail_follow_up", "missing_info", "cpm"],
+      ["today", "campaigns", "creator_profile_overview", "mail_follow_up", "missing_info"],
       "composite uses the earliest legacy position without reordering unrelated widgets",
     );
     assert.equal(migrated.visible.creator_profile_overview, expectedVisible);

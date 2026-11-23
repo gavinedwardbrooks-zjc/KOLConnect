@@ -22,7 +22,6 @@
     { id: "campaigns", labelKey: "dashboardModuleCampaigns", descriptionKey: "dashboardModuleCampaignsDescription" },
     { id: CREATOR_PROFILE_MODULE_ID, labelKey: "dashboardModuleCreatorProfileOverview", descriptionKey: "dashboardModuleCreatorProfileOverviewDescription" },
     { id: "missing_info", labelKey: "dashboardModuleMissingInfo", descriptionKey: "dashboardModuleMissingInfoDescription" },
-    { id: "cpm", labelKey: "dashboardModuleCpm", descriptionKey: "dashboardModuleCpmDescription" },
   ];
 
   function defaultLayout() {
@@ -33,7 +32,6 @@
     const known = new Set(MODULES.map(module => module.id));
     const normalizeModuleId = id => {
       if (LEGACY_CREATOR_PROFILE_MODULE_IDS.has(id)) return CREATOR_PROFILE_MODULE_ID;
-      if (id === "roi") return "cpm";
       return id;
     };
     const legacyIdsPresent = saved.order.some(id => LEGACY_CREATOR_PROFILE_MODULE_IDS.has(id));
@@ -506,7 +504,12 @@
       const title = document.createElement("strong");
       title.textContent = campaign.name || t("dashboardUnnamedCampaign");
       const detail = document.createElement("span");
-      detail.textContent = t("dashboardCampaignProgress", { status: campaign.status || "--", creators: formatNumber(campaign.creator_count), published: formatNumber(campaign.published_count) });
+      detail.textContent = t("dashboardCampaignProgress", {
+        status: campaign.status || "--",
+        creators: formatNumber(campaign.creator_count),
+        published: formatNumber(campaign.published_count),
+        cpm: formatCpmValue(campaign.cpm_windows, "3d"),
+      });
       item.append(title, detail);
       target.appendChild(item);
     });
@@ -1000,14 +1003,14 @@
       applyDashboardLayout();
       await Promise.all([
         loadDashboard(), loadRisks(), loadPlatformAnalytics(),
-        loadGeographyAnalytics(), loadRecordedRoiTrend(), loadMailFollowUp(),
+        loadGeographyAnalytics(), loadMailFollowUp(),
       ]);
     },
 
     bind() {
       if (!resources || resources.disposed) return;
       resources.listen(element("dashboard-refresh"), "click", () => Promise.all([
-        loadDashboard(), loadPlatformAnalytics(), loadGeographyAnalytics(), loadRecordedRoiTrend(), loadMailFollowUp(),
+        loadDashboard(), loadPlatformAnalytics(), loadGeographyAnalytics(), loadMailFollowUp(),
       ]));
       resources.listen(document.querySelector('.page[data-page="dashboard"]'), "click", handleDashboardClick);
       resources.listen(element("dashboard-v2-drawer"), "click", handleDashboardClick);

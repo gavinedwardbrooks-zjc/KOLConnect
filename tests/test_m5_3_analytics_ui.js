@@ -105,17 +105,14 @@ async function run() {
 
   await registeredPage.load();
   assert.ok(calls.includes("/api/analytics/geography"));
-  assert.ok(calls.includes("/api/analytics/cpm"));
+  assert.ok(!calls.includes("/api/analytics/cpm"));
   assert.ok(!calls.includes("/api/analytics/roi-trend"));
   assert.equal(elements.get("dashboard-country-list").children[0].children[0].textContent, "Brazil");
   assert.equal(elements.get("dashboard-country-list").children[0].children[1].textContent, "4");
   assert.equal(elements.get("dashboard-country-list").children[0].children[2].textContent, "活跃 3");
   assert.equal(elements.get("dashboard-language-list").children[0].children[0].textContent, "Portuguese");
-  assert.match(elements.get("dashboard-cpm-12h").textContent, /12\.5|12.5/);
-  assert.equal(elements.get("dashboard-cpm-24h").textContent, "10");
-  assert.match(elements.get("dashboard-cpm-3d").textContent, /USD 10/);
-  assert.match(elements.get("dashboard-cpm-3d").textContent, /BRL 20/);
-  assert.equal(elements.get("dashboard-cpm-note").textContent, "多币种未换算");
+  assert.equal(elements.get("dashboard-cpm-12h").textContent, "");
+  assert.equal(elements.get("dashboard-cpm-24h").textContent, "");
   assert.equal(elements.get("dashboard-risk-high").textContent, "1");
   assert.equal(elements.get("dashboard-health-score").textContent, "80");
   assert.equal(chartCalls.length, 0, "retired recorded ROI trend chart is not drawn");
@@ -123,7 +120,8 @@ async function run() {
   const html = fs.readFileSync(path.join(root, "webapp/index.html"), "utf8");
   assert.match(html, /id="dashboard-country-list"/);
   assert.match(html, /id="dashboard-language-list"/);
-  assert.match(html, /id="dashboard-cpm-12h"/);
+  assert.doesNotMatch(html, /data-dashboard-v2-module="cpm"/);
+  assert.doesNotMatch(html, />CPM \/ Performance</);
   assert.doesNotMatch(html, /Based on recorded ROI values, not automatically calculated financial ROI\./);
   assert.doesNotMatch(html, /已录入 ROI/);
   console.log("M5.3 geography and CPM analytics UI: OK");
