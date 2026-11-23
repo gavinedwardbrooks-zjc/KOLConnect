@@ -150,7 +150,8 @@ export function isReusableInstagramCardMetric(field) {
 export function collectInstagramReelCardOverlayPage(expectedShortcode, doc = globalThis.document) {
   const wanted = String(expectedShortcode || "").trim();
   if (!wanted) return null;
-  const anchors = Array.from(doc?.querySelectorAll?.('a[href*="/reel/"], a[href*="/reels/"]') || []);
+  const linkSelector = 'a[href*="/reel/"], a[href*="/reels/"], a[href*="/p/"], a[href*="/tv/"]';
+  const anchors = Array.from(doc?.querySelectorAll?.(linkSelector) || []);
   for (const anchor of anchors) {
     const href = String(anchor.href || anchor.getAttribute?.("href") || "");
     const shortcode = href.match(/\/(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/i)?.[1] || "";
@@ -158,10 +159,14 @@ export function collectInstagramReelCardOverlayPage(expectedShortcode, doc = glo
     let card = anchor;
     let parent = anchor.parentElement;
     for (let depth = 0; parent && depth < 5; depth += 1, parent = parent.parentElement) {
-      const reelLinks = parent.querySelectorAll?.('a[href*="/reel/"], a[href*="/reels/"]') || [];
+      const reelLinks = parent.querySelectorAll?.(linkSelector) || [];
       if (reelLinks.length !== 1) break;
       card = parent;
     }
+    try {
+      card.dispatchEvent?.(new MouseEvent("mouseover", { bubbles: true }));
+      card.dispatchEvent?.(new MouseEvent("mouseenter", { bubbles: true }));
+    } catch (_) {}
     const chunks = [card.innerText || card.textContent || ""];
     for (const node of card.querySelectorAll?.("[aria-label], svg") || []) {
       chunks.push(node.getAttribute?.("aria-label") || "");
@@ -259,10 +264,31 @@ export function collectInstagramProfileUsername(pageUrl, doc = globalThis.docume
       return "";
     }
   };
+  const fromLinks = (selector) => {
+    const nodes = Array.from(doc?.querySelectorAll?.(selector) || []);
+    for (const node of nodes) {
+      const username = fromValue(node?.href || node?.getAttribute?.("href"));
+      if (username) return username;
+    }
+    return "";
+  };
+  const fromJsonLd = () => {
+    for (const script of Array.from(doc?.querySelectorAll?.('script[type="application/ld+json"]') || [])) {
+      try {
+        const data = JSON.parse(String(script.textContent || "null"));
+        const author = data?.author;
+        const username = fromValue(author?.url || author?.identifier || "");
+        if (username) return username;
+      } catch (_) {}
+    }
+    return "";
+  };
   const header = doc?.querySelector?.("header a[href], [role=\"banner\"] a[href]");
   return fromValue(pageUrl)
     || fromValue(doc?.querySelector?.('meta[property="og:url"]')?.content)
     || fromValue(doc?.querySelector?.('link[rel="canonical"]')?.href)
+    || fromLinks("article header a[href]")
+    || fromJsonLd()
     || fromValue(header?.href || header?.getAttribute?.("href"))
     || "";
 }
@@ -295,6 +321,33 @@ export function isInstagramProfileReelsUrl(url, username) {
   } catch (_) {
     return false;
   }
+}
+
+export function ensureInstagramReelsGrid(username, doc = globalThis.document, win = globalThis) {
+  const wanted = String(username || "").trim().toLowerCase();
+  const hrefOf = (node) => String(node?.href || node?.getAttribute?.("href") || "");
+  const currentHref = String(win?.location?.href || "");
+  const isReelsPath = (href) => {
+    try {
+      const parsed = new URL(String(href || ""), "https://www.instagram.com/");
+      if (!/(^|\.)instagram\.com$/i.test(parsed.hostname)) return false;
+      const parts = parsed.pathname.split("/").filter(Boolean);
+      return parts.length >= 2 && parts[0].toLowerCase() === wanted && parts[1].toLowerCase() === "reels";
+    } catch (_) {
+      return false;
+    }
+  };
+  const linkSelector = 'a[href*="/reel/"], a[href*="/reels/"], a[href*="/p/"], a[href*="/tv/"]';
+  const hasCards = Boolean(doc?.querySelector?.(linkSelector));
+  if (!wanted) return { state: "username_missing", href: currentHref, has_cards: hasCards };
+  if (isReelsPath(currentHref) && hasCards) return { state: "ready", href: currentHref, has_cards: true };
+  const candidates = Array.from(doc?.querySelectorAll?.('a[href], [role="tab"]') || []);
+  const reelsTab = candidates.find((node) => isReelsPath(hrefOf(node)));
+  if (reelsTab) {
+    try { reelsTab.click(); } catch (_) {}
+    return { state: "clicked", href: hrefOf(reelsTab) || currentHref, has_cards: hasCards };
+  }
+  return { state: isReelsPath(currentHref) ? "waiting" : "not_reels", href: currentHref, has_cards: hasCards };
 }
 
 async function collectOverlayFromTab(targetTabId, shortcode) {
@@ -338,8 +391,10 @@ export async function mergeInstagramProfileGridMetrics(capture, tabId, pageUrl, 
   } catch (_) {
     tabs = [];
   }
-  const reusable = tabs.filter((tab) => tab?.id && tab.id !== tabId && isInstagramProfileUrl(tab.url, username));
-  const preferred = reusable.find((tab) => isInstagramProfileReelsUrl(tab.url, username)) || reusable[0];
+  // Only reuse a tab that is already on this account's Reels grid.
+  // Reusing the posts homepage would read a different first screen (often without view overlays)
+  // and must not click Reels on a tab the user already has open.
+  const preferred = tabs.find((tab) => tab?.id && tab.id !== tabId && isInstagramProfileReelsUrl(tab.url, username));
   const applyFromTab = async (targetTabId) => {
     const overlay = await collectOverlayFromTab(targetTabId, identity.video_id);
     return overlay ? applyInstagramCardOverlayMetrics(merged, overlay) : null;
@@ -357,16 +412,15 @@ export async function mergeInstagramProfileGridMetrics(capture, tabId, pageUrl, 
         return applied;
       }
     } catch (_) {}
-    if (isInstagramProfileReelsUrl(preferred.url, username)) {
-      merged.diagnostic = {
-        ...(merged.diagnostic || {}),
-        instagram_profile_grid: "card_not_found",
-        instagram_profile_grid_url: preferred.url || reelsUrl,
-      };
-      return merged;
-    }
+    merged.diagnostic = {
+      ...(merged.diagnostic || {}),
+      instagram_profile_grid: "card_not_found",
+      instagram_profile_grid_url: preferred.url || reelsUrl,
+    };
+    return merged;
   }
   let openedTabId = null;
+  let activatedOpenedTab = false;
   try {
     const created = await chrome.tabs.create({ url: reelsUrl, active: false });
     openedTabId = created?.id || null;
@@ -374,38 +428,64 @@ export async function mergeInstagramProfileGridMetrics(capture, tabId, pageUrl, 
       merged.diagnostic.instagram_profile_grid = "open_failed";
       return merged;
     }
+    let reissuedUrl = false;
     while (Date.now() - startedAt < timeoutMs) {
       let tab;
       try { tab = await chrome.tabs.get(openedTabId); } catch (_) { break; }
-      if (tab?.status === "complete") {
+      const actualUrl = tab?.url || "";
+      const onReels = isInstagramProfileReelsUrl(actualUrl, username);
+      if (tab?.status === "complete" || onReels) {
+        if (!onReels && isInstagramProfileUrl(actualUrl, username)) {
+          try {
+            await chrome.scripting.executeScript({
+              target: { tabId: openedTabId },
+              world: "MAIN",
+              func: ensureInstagramReelsGrid,
+              args: [username],
+            });
+          } catch (_) {}
+          if (!reissuedUrl) {
+            reissuedUrl = true;
+            try { await chrome.tabs.update(openedTabId, { url: reelsUrl, active: false }); } catch (_) {}
+          }
+        }
         try {
           const applied = await applyFromTab(openedTabId);
           if (applied?.metrics?.views?.value != null) {
             applied.diagnostic = {
               ...(applied.diagnostic || {}),
               instagram_profile_grid: "opened",
-              instagram_profile_grid_url: reelsUrl,
+              instagram_profile_grid_url: actualUrl || reelsUrl,
               instagram_open_grid: "exact_shortcode_match",
             };
             merged = applied;
             break;
           }
         } catch (_) {}
+        if (!activatedOpenedTab && Date.now() - startedAt >= Math.min(4000, Math.max(800, timeoutMs / 2))) {
+          activatedOpenedTab = true;
+          try { await chrome.tabs.update(openedTabId, { active: true }); } catch (_) {}
+        }
       }
       const waitMs = Math.min(pollMs, timeoutMs - (Date.now() - startedAt));
       if (waitMs <= 0) break;
       await new Promise((resolve) => setTimeout(resolve, waitMs));
     }
     if (merged.metrics?.views?.value == null) {
+      let finalUrl = reelsUrl;
+      try { finalUrl = (await chrome.tabs.get(openedTabId))?.url || reelsUrl; } catch (_) {}
       merged.diagnostic = {
         ...(merged.diagnostic || {}),
         instagram_profile_grid: "card_not_found",
-        instagram_profile_grid_url: reelsUrl,
+        instagram_profile_grid_url: finalUrl,
       };
     }
   } catch (_) {
     merged.diagnostic = { ...(merged.diagnostic || {}), instagram_profile_grid: "open_failed" };
   } finally {
+    if (activatedOpenedTab && tabId) {
+      try { await chrome.tabs.update(tabId, { active: true }); } catch (_) {}
+    }
     if (openedTabId) {
       try { await chrome.tabs.remove(openedTabId); } catch (_) {}
     }
@@ -726,7 +806,7 @@ export function collectPublicationPage(target, root = globalThis, doc = globalTh
     set("likes", labeled("likes?|curtidas?|me gusta|赞|讚"), "instagram_meta_description", "medium");
     set("comments", labeled("comments?|comentários?|comentarios?|评论|評論"), "instagram_meta_description", "medium");
     const overlayCount = "([\\d.,]+(?:\\s*(?:K|M|B|mio|mil|mi|万|萬))?)";
-    for (const anchor of Array.from(doc?.querySelectorAll?.('a[href*="/reel/"], a[href*="/reels/"]') || [])) {
+    for (const anchor of Array.from(doc?.querySelectorAll?.('a[href*="/reel/"], a[href*="/reels/"], a[href*="/p/"], a[href*="/tv/"]') || [])) {
       const href = String(anchor.href || anchor.getAttribute?.("href") || "");
       const shortcode = href.match(/\/(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/i)?.[1] || "";
       if (shortcode !== String(target.video_id)) continue;
@@ -734,7 +814,7 @@ export function collectPublicationPage(target, root = globalThis, doc = globalTh
       let card = anchor;
       let parent = anchor.parentElement;
       for (let depth = 0; parent && depth < 5; depth += 1, parent = parent.parentElement) {
-        const reelLinks = parent.querySelectorAll?.('a[href*="/reel/"], a[href*="/reels/"]') || [];
+        const reelLinks = parent.querySelectorAll?.('a[href*="/reel/"], a[href*="/reels/"], a[href*="/p/"], a[href*="/tv/"]') || [];
         if (reelLinks.length !== 1) break;
         card = parent;
       }

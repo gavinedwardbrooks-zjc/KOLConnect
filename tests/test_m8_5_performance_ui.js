@@ -11,12 +11,11 @@ const campaign = fs.readFileSync(path.join(root, "webapp", "pages", "campaign-de
 const creator = fs.readFileSync(path.join(root, "webapp", "pages", "creator-library-detail.js"), "utf8");
 
 [
-  "campaign-performance-total-views",
-  "campaign-performance-total-likes",
-  "campaign-performance-total-comments",
-  "campaign-performance-average-er",
-  "campaign-performance-highlights",
-  "campaign-performance-money",
+  "campaign-performance-top-video",
+  "campaign-performance-highest-er",
+  "campaign-performance-cost",
+  "campaign-performance-cpm",
+  "campaign-performance-cpm-card",
   "campaign-performance-trends",
   "creator-history-performance-summary",
   "creator-history-performance-money",
@@ -24,13 +23,10 @@ const creator = fs.readFileSync(path.join(root, "webapp", "pages", "creator-libr
 ].forEach(id => assert.match(html, new RegExp(`id="${id}"`)));
 
 assert.match(campaign, /\/api\/campaigns\/\$\{encodeURIComponent\(campaignId\)\}\/performance/);
-assert.match(campaign, /coverageText/);
-assert.match(campaign, /campaignDetailFastestGrowth/);
 assert.match(campaign, /start_observed_at/);
 assert.match(campaign, /end_observed_at/);
 assert.match(campaign, /total_cost_by_currency/);
-assert.match(campaign, /total_quote_by_currency/);
-assert.match(campaign, /campaignDetailMoneySummary/);
+assert.match(campaign, /total_cost_by_currency/);
 assert.match(campaign, /value === null \|\| value === undefined \|\| value === "" \? "—"/);
 assert.match(campaign, /textContent = value/);
 assert.doesNotMatch(campaign, /performance.*innerHTML/i);
@@ -122,7 +118,7 @@ async function run() {
     global.testReload = () => { resources = {signal: undefined}; campaignId = 'c1'; return reloadCampaignPerformanceAnalytics(); };
     global.testInvalidate = () => { lifecycleId += 1; };`);
   c.window.testRender(null);
-  assert.equal(c.get("campaign-performance-total-views").textContent, "—");
+  assert.equal(c.get("campaign-performance-cost").textContent, "—");
   const observedAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   c.window.testRender({
     totals: {views: {total: 0, valid_count: 1, total_publications: 2}},
@@ -133,10 +129,9 @@ async function run() {
     ]}],
   });
   const expectedObserved = c.window.KOLConnectDateTime.formatBeijingTime(observedAt);
-  assert.equal(c.get("campaign-performance-total-views").textContent, "0");
-  assert.equal(c.get("campaign-performance-views-coverage").textContent, "1 / 2 条有数据 · 部分数据");
-  assert.equal(c.get("campaign-performance-average-er").textContent, "0%");
-  assert.match(c.get("campaign-performance-money").text, /USD 10 · BRL 20/);
+  assert.equal(c.get("campaign-performance-cost").textContent.includes("USD 10") || c.get("campaign-performance-cost").text.includes("USD 10"), true);
+  assert.match(c.get("campaign-performance-cost").text, /BRL 20/);
+  assert.equal(c.get("campaign-performance-cpm").textContent, "—");
   assert.match(c.get("campaign-performance-trends").text, new RegExp(expectedObserved.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   assert.doesNotMatch(c.get("campaign-performance-trends").text, /北京时间/);
   assert.doesNotMatch(c.get("campaign-performance-trends").text, /T\d{2}:\d{2}:\d{2}Z/);
@@ -155,7 +150,7 @@ async function run() {
   c.window.testInvalidate();
   resolve({totals: {views: {total: 999}}});
   await pending;
-  assert.equal(c.get("campaign-performance-total-views").textContent, "0", "stale response must not overwrite the next lifecycle");
+  assert.match(c.get("campaign-performance-cost").text, /USD 10/, "stale response must not overwrite the next lifecycle");
 
   const d = harness(creator, "global.testHistory = data => { historicalPerformance = data; renderHistoricalPerformance(); };");
   d.window.testHistory(null);

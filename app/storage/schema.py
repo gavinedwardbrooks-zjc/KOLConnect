@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from storage.errors import SQLiteSchemaUnsupportedError
 
 
-CURRENT_SCHEMA_VERSION = 11
+CURRENT_SCHEMA_VERSION = 12
 
 
 SCHEMA_V1_SQL = r"""
@@ -742,6 +742,104 @@ def apply_schema_migrations(connection, *, migration_reference: str = "") -> int
             )
             connection.commit()
             current = 11
+        except Exception:
+            connection.rollback()
+            raise
+    if current == 11:
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS campaign_brief_blocks ("
+                "block_id TEXT PRIMARY KEY, "
+                "campaign_id TEXT NOT NULL REFERENCES campaigns(campaign_id) ON DELETE CASCADE, "
+                "title TEXT, body TEXT, position INTEGER NOT NULL, "
+                "created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
+            )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_campaign_brief_blocks_campaign "
+                "ON campaign_brief_blocks(campaign_id, position)"
+            )
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS campaign_brief_attachments ("
+                "attachment_id TEXT PRIMARY KEY, "
+                "campaign_id TEXT NOT NULL REFERENCES campaigns(campaign_id) ON DELETE CASCADE, "
+                "block_id TEXT REFERENCES campaign_brief_blocks(block_id) ON DELETE CASCADE, "
+                "kind TEXT NOT NULL CHECK(kind IN ('file','image','link')), "
+                "filename TEXT, mime_type TEXT, link_url TEXT, storage_key TEXT, "
+                "created_at TEXT NOT NULL)"
+            )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_campaign_brief_attachments_campaign "
+                "ON campaign_brief_attachments(campaign_id, block_id)"
+            )
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS content_submission_attachments ("
+                "attachment_id TEXT PRIMARY KEY, "
+                "submission_id TEXT NOT NULL REFERENCES content_submissions(submission_id) ON DELETE CASCADE, "
+                "kind TEXT NOT NULL CHECK(kind IN ('file','image','link')), "
+                "filename TEXT, mime_type TEXT, link_url TEXT, storage_key TEXT, "
+                "created_at TEXT NOT NULL)"
+            )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_content_submission_attachments_submission "
+                "ON content_submission_attachments(submission_id)"
+            )
+            # Copy non-empty legacy brief fields into custom blocks. Leave original columns unchanged.
+            now = utc_now()
+            field_titles = (
+                ("title", "Brief 标题"),
+                ("core_selling_points", "核心卖点"),
+                ("must_include", "必须包含"),
+                ("must_avoid", "禁止表达"),
+                ("brand_requirements", "品牌要求"),
+                ("content_requirements", "内容要求"),
+                ("publishing_requirements", "发布要求"),
+                ("reference_notes", "参考 / 备注"),
+            )
+            briefs = connection.execute("SELECT * FROM campaign_briefs").fetchall()
+            for brief in briefs:
+                existing = connection.execute(
+                    "SELECT 1 FROM campaign_brief_blocks WHERE campaign_id=?",
+                    (brief["campaign_id"],),
+                ).fetchone()
+                if existing:
+                    continue
+                position = 0
+                for field, title in field_titles:
+                    raw = brief[field] if field in brief.keys() else ""
+                    body = str(raw or "").strip()
+                    if not body:
+                        continue
+                    position += 1
+                    connection.execute(
+                        "INSERT INTO campaign_brief_blocks(block_id,campaign_id,title,body,position,created_at,updated_at) "
+                        "VALUES (?,?,?,?,?,?,?)",
+                        (f"brief_block_m12_{brief['campaign_id']}_{field}", brief["campaign_id"], title, body, position, now, now),
+                    )
+                guidance_raw = brief["platform_guidance"] if "platform_guidance" in brief.keys() else ""
+                guidance = str(guidance_raw or "").strip()
+                if guidance:
+                    is_link = guidance.startswith("http://") or guidance.startswith("https://")
+                    if is_link:
+                        connection.execute(
+                            "INSERT INTO campaign_brief_attachments(attachment_id,campaign_id,block_id,kind,filename,mime_type,link_url,storage_key,created_at) "
+                            "VALUES (?,?,?,?,?,?,?,?,?)",
+                            (f"brief_att_m12_{brief['campaign_id']}_guidance", brief["campaign_id"], None, "link", None, None, guidance, None, now),
+                        )
+                    else:
+                        position += 1
+                        connection.execute(
+                            "INSERT INTO campaign_brief_blocks(block_id,campaign_id,title,body,position,created_at,updated_at) "
+                            "VALUES (?,?,?,?,?,?,?)",
+                            (f"brief_block_m12_{brief['campaign_id']}_platform_guidance", brief["campaign_id"], "平台指引", guidance, position, now, now),
+                        )
+            connection.execute("UPDATE storage_metadata SET value='12' WHERE key='schema_version'")
+            connection.execute(
+                "INSERT OR REPLACE INTO storage_metadata(key,value) VALUES (?,?)",
+                ("application_compatibility", "campaign-brief-blocks-attachments-v1"),
+            )
+            connection.commit()
+            current = 12
         except Exception:
             connection.rollback()
             raise

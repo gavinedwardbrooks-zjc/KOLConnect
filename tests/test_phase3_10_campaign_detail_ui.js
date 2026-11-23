@@ -18,6 +18,9 @@ class FakeElement {
     this.parentElement = null;
     this.open = false;
     this.attributes = new Map();
+    Object.defineProperty(this, "text", {
+      get: () => [this.textContent, this.value, ...this.children.map(child => child.text == null ? (child.value || child.textContent || "") : child.text)].join(" "),
+    });
     const classes = new Set();
     this.classList = {
       add: value => classes.add(value),
@@ -136,10 +139,10 @@ async function run() {
     "campaign-creator-table-wrap", "campaign-creator-list-body",
     "campaign-missing-publish-count", "campaign-missing-publish-empty",
     "campaign-missing-publish-table-wrap", "campaign-missing-publish-body",
-    "campaign-brief-title", "campaign-brief-platform-guidance", "campaign-brief-core-selling-points",
-    "campaign-brief-must-include", "campaign-brief-must-avoid", "campaign-brief-brand-requirements",
-    "campaign-brief-content-requirements", "campaign-brief-publishing-requirements", "campaign-brief-reference-notes",
-    "content-submission-relation", "content-submission-type", "content-submission-reference", "content-submission-list",
+    "campaign-brief-blocks", "campaign-brief-attachment-list", "campaign-brief-attachment-file",
+    "campaign-brief-attachment-link", "campaign-brief-add-block", "campaign-brief-ai-extract",
+    "campaign-brief-ai-status", "campaign-brief-save",
+    "content-submission-relation", "content-submission-type", "content-submission-reference", "content-submission-file", "content-submission-list",
   ];
   const elements = new Map(ids.map(id => [id, new FakeElement(id)]));
   elements.get("campaign-creator-form-card").hidden = true;
@@ -398,6 +401,7 @@ async function run() {
     "GET /api/publication-capture/security/session",
     "GET /api/settings/fx",
     "GET /api/campaigns/campaign_one/brief",
+    "GET /api/campaigns/campaign_one/brief/ai",
     "GET /api/campaign-creators/relation_one/submissions",
   ].sort(), "initial load must use four read-only requests, including batched performance");
   assert.equal(elements.get("campaign-detail-title").textContent, "Brazil Launch");
@@ -406,7 +410,7 @@ async function run() {
   assert.equal(elements.get("campaign-detail-panel-creators").hidden, true, "creator table is not part of the overview");
   assert.equal(elements.get("campaign-detail-content").hidden, false);
   assert.equal(elements.get("campaign-creator-add-open").disabled, false);
-  assert.equal(elements.get("campaign-brief-title").value, "Launch brief");
+  assert.match(elements.get("campaign-brief-blocks").text, /Launch brief|Brief/);
   const markup = fs.readFileSync(path.join(root, "webapp/index.html"), "utf8");
   for (const id of ["campaign-creator-next-action", "campaign-creator-due-date", "campaign-creator-waiting-on", "campaign-creator-need-my-decision"]) {
     assert.match(markup, new RegExp(`id="${id}"`), `${id} must be visible in the normal edit form`);

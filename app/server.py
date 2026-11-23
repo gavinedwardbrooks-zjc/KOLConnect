@@ -78,6 +78,7 @@ from services.creator_merge_service import CreatorMergeService
 from services.creator_library_cache import CreatorLibraryCache
 from services.campaign_creator_service import CampaignCreatorService
 from services.campaign_execution_service import CampaignExecutionService
+from services.campaign_brief_ai_service import CampaignBriefAiService
 from services.fx_service import FxService
 from services.publication_tracking_service import PublicationTrackingService
 from services.publication_capture_service import PublicationCaptureService
@@ -2066,6 +2067,13 @@ def get_campaign_execution_service() -> CampaignExecutionService:
     return CampaignExecutionService(connection_factory)
 
 
+def get_campaign_brief_ai_service() -> CampaignBriefAiService:
+    return CampaignBriefAiService(
+        get_campaign_execution_service(),
+        get_ai_provider_configuration_service(),
+    )
+
+
 def get_fx_service() -> FxService:
     return FxService(lambda: STATE, lambda: save_state(STATE))
 
@@ -3170,6 +3178,7 @@ class Handler(BaseHTTPRequestHandler):
                 "feishu_chat": get_feishu_chat_transport(),
                 "campaign_creator": get_campaign_creator_service(),
                 "campaign_execution": get_campaign_execution_service(),
+                "campaign_brief_ai": get_campaign_brief_ai_service(),
                 "fx": get_fx_service(),
                 "publication_tracking": get_publication_tracking_service(),
                 "publication_capture": get_publication_capture_service(),

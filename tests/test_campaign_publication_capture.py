@@ -144,8 +144,8 @@ class CampaignPublicationCaptureTests(unittest.TestCase):
 
     def test_schema_v11_and_three_platform_request_identity(self):
         with self.store.factory.read_connection() as connection:
-            self.assertEqual(11, CURRENT_SCHEMA_VERSION)
-            self.assertEqual(11, schema_version(connection))
+            self.assertEqual(12, CURRENT_SCHEMA_VERSION)
+            self.assertEqual(CURRENT_SCHEMA_VERSION, schema_version(connection))
             self.assertIsNotNone(connection.execute(
                 "SELECT name FROM sqlite_master WHERE name='publication_capture_attempts'"
             ).fetchone())
@@ -166,7 +166,7 @@ class CampaignPublicationCaptureTests(unittest.TestCase):
             connection.execute("DROP TABLE publication_capture_attempts")
             connection.execute("UPDATE storage_metadata SET value='8' WHERE key='schema_version'")
         with self.store.factory.read_connection() as connection:
-            self.assertEqual(11, apply_schema_migrations(connection))
+            self.assertEqual(CURRENT_SCHEMA_VERSION, apply_schema_migrations(connection))
             self.assertEqual(3, connection.execute("SELECT COUNT(*) FROM campaign_creator_publish_links").fetchone()[0])
             self.assertIsNotNone(connection.execute(
                 "SELECT name FROM sqlite_master WHERE name='publication_capture_attempts'"

@@ -3799,3 +3799,34 @@ button {
 .campaign-observation-window-switcher .is-selected {
   font-weight: 600;
 }
+
+/* batch9 brief and pending-actions */
+.campaign-performance-cpm-card {
+  cursor: pointer;
+}
+.campaign-performance-cpm-card:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.campaign-brief-blocks,
+.campaign-brief-ai-draft,
+.campaign-brief-attachment-list {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0;
+}
+.campaign-brief-block,
+.campaign-brief-ai-draft article,
+.campaign-brief-attachment-item {
+  display: grid;
+  gap: 8px;
+}
+.campaign-brief-attachment-item img {
+  max-width: 160px;
+  max-height: 160px;
+}
+.dashboard-v2-action-controls {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}

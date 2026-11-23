@@ -708,7 +708,7 @@ async function run() {
   assert.match(html, /id="dashboard-v2-drawer"/);
   assert.match(html, /data-dashboard-v2-open="missing-email"/);
   assert.match(html, /data-dashboard-v2-module="mail_follow_up"/);
-  assert.match(html, /data-dashboard-v2-module="today" aria-label="下一步"/);
+  assert.match(html, /data-dashboard-v2-module="today" aria-label="待处理"/);
   assert.match(html, /data-dashboard-v2-module="creator_profile_overview" aria-label="达人画像概览"/);
   assert.doesNotMatch(html, /data-dashboard-v2-module="(?:creator_overview|geography)"/, "legacy profile widgets are not rendered beside the composite");
   assert.match(html, /data-i18n="dashboardPlatformDistribution">平台分布</);
@@ -719,7 +719,7 @@ async function run() {
   for (const action of ["creators", "accounts", "campaigns", "spend"]) {
     assert.match(html, new RegExp(`<button[^>]+class="dashboard-v2-summary-item"[^>]+data-dashboard-v2-open="${action}"`), `${action} summary is a semantic button`);
   }
-  assert.match(html, /data-i18n="dashboardModuleToday">下一步</);
+  assert.match(html, /data-i18n="dashboardModuleToday">待处理</);
   assert.match(html, /data-dashboard-v2-open="mail-follow-up"/);
   assert.doesNotMatch(html, /data-dashboard-v2-module="data_freshness"/, "data health is not presented on the current Dashboard");
   assert.doesNotMatch(html, /id="dashboard-v2-health-(?:score|healthy|warning|critical)"/);

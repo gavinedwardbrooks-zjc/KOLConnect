@@ -29,6 +29,12 @@
   let publicationBatch = null;
   let publicationBatchPollTimer = null;
   let campaignPerformance = null;
+  let selectedCpmWindow = "3d";
+  let briefBlocks = [];
+  let briefAttachments = [];
+  let briefAiDraft = null;
+  let briefAiCapability = null;
+  let pendingSubmissionFiles = [];
   let campaignPerformanceError = false;
   let selectedObservationWindow = "12h";
   let campaignBrief = null;
@@ -435,12 +441,209 @@
     });
   }
 
+  function legacyBriefTitles() {
+    return {
+      title: t("campaignDetailBriefTitle"),
+      core_selling_points: t("campaignDetailCoreSellingPoints"),
+      must_include: t("campaignDetailMustInclude"),
+      must_avoid: t("campaignDetailMustAvoid"),
+      brand_requirements: t("campaignDetailBrandRequirements"),
+      content_requirements: t("campaignDetailContentRequirements"),
+      publishing_requirements: t("campaignDetailPublishingRequirements"),
+      reference_notes: t("campaignDetailReferenceNotes"),
+      platform_guidance: t("campaignDetailPlatformGuidance"),
+    };
+  }
+
+  function isHttpUrl(value) {
+    try {
+      const url = new URL(String(value || ""));
+      return url.protocol === "http:" || url.protocol === "https:";
+    } catch (_error) {
+      return false;
+    }
+  }
+
+  function blocksFromBrief(brief) {
+    if (Array.isArray(brief?.blocks) && brief.blocks.length) {
+      return brief.blocks.map((block, index) => ({
+        block_id: block.block_id || "",
+        title: block.title || "",
+        body: block.body || block.content || "",
+        position: block.position || index + 1,
+        attachments: Array.isArray(block.attachments) ? block.attachments : [],
+      }));
+    }
+    const blocks = [];
+    Object.entries(legacyBriefTitles()).forEach(([field, title]) => {
+      const value = String(brief?.[field] || "").trim();
+      if (!value) return;
+      if (field === "platform_guidance" && isHttpUrl(value)) return;
+      blocks.push({ block_id: "", title, body: value, position: blocks.length + 1, attachments: [] });
+    });
+    return blocks;
+  }
+
+  function attachmentsFromBrief(brief) {
+    if (Array.isArray(brief?.attachments) && brief.attachments.length) return brief.attachments.slice();
+    const guidance = String(brief?.platform_guidance || "").trim();
+    return isHttpUrl(guidance) ? [{ kind: "link", link_url: guidance }] : [];
+  }
+
+  function renderAttachmentList(container, items, onRemove) {
+    if (!container) return;
+    container.replaceChildren();
+    (items || []).forEach((item, index) => {
+      const row = document.createElement("div");
+      row.className = "campaign-brief-attachment-item";
+      if (item.kind === "link" && item.link_url) {
+        const link = document.createElement("a");
+        link.href = item.link_url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = item.link_url;
+        row.appendChild(link);
+      } else if (item.kind === "image" && item.preview_url) {
+        const image = document.createElement("img");
+        image.src = item.preview_url;
+        image.alt = item.filename || "";
+        row.appendChild(image);
+      } else {
+        const label = document.createElement("span");
+        label.textContent = item.filename || item.link_url || t("campaignDetailUploadFile");
+        row.appendChild(label);
+      }
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "soft-btn compact-btn";
+      remove.textContent = t("campaignDetailRemoveAttachment");
+      remove.addEventListener("click", () => onRemove(index));
+      row.appendChild(remove);
+      container.appendChild(row);
+    });
+  }
+
   function renderBrief() {
     const brief = campaignBrief || {};
-    ["title", "platform_guidance", "core_selling_points", "must_include", "must_avoid", "brand_requirements", "content_requirements", "publishing_requirements", "reference_notes"].forEach(field => {
-      const target = element(`campaign-brief-${field.replaceAll("_", "-")}`);
-      if (target) target.value = brief[field] || "";
+    briefBlocks = blocksFromBrief(brief);
+    briefAttachments = attachmentsFromBrief(brief);
+    renderBriefEditor();
+  }
+
+  function renderBriefEditor() {
+    renderAttachmentList(element("campaign-brief-attachment-list"), briefAttachments, index => {
+      briefAttachments.splice(index, 1);
+      renderBriefEditor();
     });
+    const container = element("campaign-brief-blocks");
+    if (!container) return;
+    container.replaceChildren();
+    briefBlocks.forEach((block, index) => {
+      const card = document.createElement("article");
+      card.className = "campaign-brief-block";
+      const title = document.createElement("input");
+      title.type = "text";
+      title.value = block.title || "";
+      title.placeholder = t("campaignDetailBriefBlockTitle");
+      title.addEventListener("input", () => { briefBlocks[index].title = title.value; });
+      const body = document.createElement("textarea");
+      body.rows = 3;
+      body.value = block.body || "";
+      body.placeholder = t("campaignDetailBriefBlockBody");
+      body.addEventListener("input", () => { briefBlocks[index].body = body.value; });
+      const tools = document.createElement("div");
+      tools.className = "action-row";
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "soft-btn compact-btn";
+      remove.textContent = t("campaignDetailRemoveBlock");
+      remove.addEventListener("click", () => {
+        briefBlocks.splice(index, 1);
+        renderBriefEditor();
+      });
+      const fileInput = document.createElement("input");
+      fileInput.type = "file";
+      fileInput.multiple = true;
+      fileInput.accept = "image/*,.pdf,.txt,.md,.doc,.docx,.csv";
+      fileInput.addEventListener("change", () => {
+        readFilesIntoAttachments(fileInput.files, block.attachments || (block.attachments = [])).then(() => renderBriefEditor());
+      });
+      const linkInput = document.createElement("input");
+      linkInput.type = "url";
+      linkInput.placeholder = "https://";
+      const addLink = document.createElement("button");
+      addLink.type = "button";
+      addLink.className = "soft-btn compact-btn";
+      addLink.textContent = t("campaignDetailAddLink");
+      addLink.addEventListener("click", () => {
+        if (!isHttpUrl(linkInput.value)) {
+          getApp().showError(new Error(t("campaignDetailInvalidLink")));
+          return;
+        }
+        (block.attachments ||= []).push({ kind: "link", link_url: linkInput.value.trim() });
+        renderBriefEditor();
+      });
+      tools.append(fileInput, linkInput, addLink, remove);
+      const attachBox = document.createElement("div");
+      renderAttachmentList(attachBox, block.attachments || [], attachIndex => {
+        block.attachments.splice(attachIndex, 1);
+        renderBriefEditor();
+      });
+      card.append(title, body, attachBox, tools);
+      container.appendChild(card);
+    });
+    renderBriefDraft();
+  }
+
+  function renderBriefDraft() {
+    const box = element("campaign-brief-ai-draft");
+    if (!box) return;
+    if (!briefAiDraft?.length) {
+      box.hidden = true;
+      box.replaceChildren();
+      return;
+    }
+    box.hidden = false;
+    box.replaceChildren();
+    const intro = document.createElement("p");
+    intro.textContent = t("campaignDetailBriefAiDraftReady");
+    box.appendChild(intro);
+    briefAiDraft.forEach(block => {
+      const preview = document.createElement("article");
+      const title = document.createElement("strong");
+      title.textContent = block.title || "";
+      const body = document.createElement("p");
+      body.textContent = block.body || "";
+      preview.append(title, body);
+      box.appendChild(preview);
+    });
+    const append = document.createElement("button");
+    append.type = "button";
+    append.className = "primary-btn compact-btn";
+    append.textContent = t("campaignDetailBriefAiAppendDraft");
+    append.addEventListener("click", () => {
+      briefAiDraft.forEach(block => briefBlocks.push({ ...block, block_id: "", attachments: [] }));
+      briefAiDraft = null;
+      setBriefAiStatus(t("campaignDetailBriefAiDraftReady"), false);
+      renderBriefEditor();
+    });
+    const discard = document.createElement("button");
+    discard.type = "button";
+    discard.className = "soft-btn compact-btn";
+    discard.textContent = t("campaignDetailBriefAiDiscardDraft");
+    discard.addEventListener("click", () => {
+      briefAiDraft = null;
+      renderBriefEditor();
+    });
+    box.append(append, discard);
+  }
+
+  function setBriefAiStatus(message, isError = false) {
+    const status = element("campaign-brief-ai-status");
+    if (!status) return;
+    status.hidden = !message;
+    status.textContent = message || "";
+    status.className = `hint${isError ? " is-error" : ""}`;
   }
 
   function renderSubmissions() {
@@ -457,8 +660,32 @@
       card.className = "campaign-publication-performance-card";
       const title = document.createElement("strong");
       title.textContent = `${item.content_type} · ${item.review_status === "pending" ? t("campaignDetailPendingHumanReview") : item.review_status}`;
-      const reference = document.createElement("p");
-      reference.textContent = item.content_reference || "--";
+      const reference = document.createElement("div");
+      const refText = item.content_reference || "";
+      if (isHttpUrl(refText)) {
+        const link = document.createElement("a");
+        link.href = refText;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = refText;
+        reference.appendChild(link);
+      } else {
+        reference.textContent = refText || "--";
+      }
+      (item.attachments || []).forEach(attachment => {
+        const line = document.createElement("div");
+        if (attachment.kind === "link" && attachment.link_url) {
+          const link = document.createElement("a");
+          link.href = attachment.link_url;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.textContent = attachment.link_url;
+          line.appendChild(link);
+        } else {
+          line.textContent = attachment.filename || attachment.link_url || "";
+        }
+        if (line.textContent) reference.appendChild(line);
+      });
       const note = document.createElement("small");
       note.textContent = item.review_note || t("campaignDetailAiReviewUnavailable");
       const actions = document.createElement("div");
@@ -500,27 +727,138 @@
     contentSubmissions = batches.flatMap(data => Array.isArray(data.submissions) ? data.submissions : []);
     renderBrief();
     renderSubmissions();
+    loadBriefAiCapability().catch(() => applyBriefAiCapability(briefAiCapability));
+  }
+
+  async function readFilesIntoAttachments(fileList, bucket) {
+    const files = Array.from(fileList || []);
+    for (const file of files) {
+      const content_base64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = String(reader.result || "");
+          resolve(result.includes(",") ? result.split(",")[1] : result);
+        };
+        reader.onerror = () => reject(reader.error || new Error("read failed"));
+        reader.readAsDataURL(file);
+      });
+      const kind = String(file.type || "").startsWith("image/") ? "image" : "file";
+      bucket.push({
+        kind,
+        filename: file.name,
+        mime_type: file.type || "application/octet-stream",
+        content_base64,
+        preview_url: kind === "image" ? URL.createObjectURL(file) : "",
+      });
+    }
   }
 
   async function saveBrief() {
-    const payload = {};
-    ["title", "platform_guidance", "core_selling_points", "must_include", "must_avoid", "brand_requirements", "content_requirements", "publishing_requirements", "reference_notes"].forEach(field => {
-      payload[field] = element(`campaign-brief-${field.replaceAll("_", "-")}`)?.value.trim() || "";
-    });
+    const payload = {
+      blocks: briefBlocks.map((block, index) => ({
+        block_id: block.block_id || undefined,
+        title: String(block.title || "").trim(),
+        body: String(block.body || "").trim(),
+        position: index + 1,
+        attachments: (block.attachments || []).map(item => ({ ...item })),
+      })),
+      attachments: briefAttachments.map(item => ({ ...item })),
+    };
     const data = await global.KOLConnectAPI.request("PUT", `/api/campaigns/${encodeURIComponent(campaignId)}/brief`, { payload, signal: resources.signal });
     campaignBrief = data.brief || null;
+    renderBrief();
     getApp().showSaved(t("campaignDetailBriefSaved"));
+  }
+
+  function briefAiErrorMessage(error) {
+    const code = String(error?.responseData?.error?.code || error?.responseData?.error || "");
+    if (code === "BRIEF_SOURCE_MISSING") return t("campaignDetailBriefSourceMissing");
+    if (code === "AI_PROVIDER_DISABLED") return t("creatorAiProviderDisabled");
+    if (code === "AI_PROVIDER_UNAVAILABLE") return t("creatorAiDecisionPrompt");
+    if (code === "AI_PROVIDER_AUTHENTICATION_FAILED") return t("creatorAiProviderAuthFailed");
+    if (code === "AI_PROVIDER_RATE_LIMITED") return t("creatorAiProviderRateLimited");
+    if (code === "AI_PROVIDER_TIMEOUT") return t("creatorAiProviderTimeout");
+    if (code === "AI_PROVIDER_CONNECTION_FAILED") return t("creatorAiProviderConnectionFailed");
+    if (code === "AI_PROVIDER_INVALID_OUTPUT") return t("creatorAiProviderInvalidOutput");
+    return t("campaignDetailBriefAiFailed");
+  }
+
+  function applyBriefAiCapability(capability) {
+    briefAiCapability = capability && typeof capability === "object" ? capability : null;
+    if (!briefAiCapability) {
+      setBriefAiStatus(t("creatorAiProviderUnavailable"), true);
+      return;
+    }
+    if (briefAiCapability.error_code) setBriefAiStatus(t("creatorAiProviderUnavailable"), true);
+    else if (!briefAiCapability.key_configured) setBriefAiStatus(t("creatorAiDecisionPrompt"), true);
+    else if (!briefAiCapability.enabled) setBriefAiStatus(t("creatorAiProviderDisabled"), true);
+    else setBriefAiStatus(t("campaignDetailBriefAiReady"), false);
+  }
+
+  async function loadBriefAiCapability() {
+    if (!campaignId || !resources) return;
+    setBriefAiStatus(t("campaignDetailBriefAiChecking"), false);
+    try {
+      const data = await global.KOLConnectAPI.get(`/api/campaigns/${encodeURIComponent(campaignId)}/brief/ai`, { signal: resources.signal });
+      applyBriefAiCapability(data?.capability);
+    } catch (error) {
+      if (error?.name === "AbortError") {
+        if ((element("campaign-brief-ai-status")?.textContent || "") === t("campaignDetailBriefAiChecking")) {
+          setBriefAiStatus(t("campaignDetailBriefAiAborted"), true);
+        }
+        return;
+      }
+      applyBriefAiCapability(null);
+    }
+    const current = element("campaign-brief-ai-status")?.textContent || "";
+    if (current === t("campaignDetailBriefAiChecking")) applyBriefAiCapability(briefAiCapability);
+  }
+
+  async function extractBriefWithAi() {
+    if (!campaignId) return;
+    if (!(briefAttachments.length || briefBlocks.some(block => (block.attachments || []).length))) {
+      setBriefAiStatus(t("campaignDetailBriefSourceMissing"), true);
+      return;
+    }
+    if (!(briefAiCapability?.enabled && briefAiCapability?.key_configured)) {
+      applyBriefAiCapability(briefAiCapability);
+      if (!briefAiCapability) await loadBriefAiCapability();
+      if (!(briefAiCapability?.enabled && briefAiCapability?.key_configured)) return;
+    }
+    setBriefAiStatus(t("campaignDetailBriefAiGenerating"), false);
+    try {
+      const data = await global.KOLConnectAPI.post(`/api/campaigns/${encodeURIComponent(campaignId)}/brief/ai`, {}, { signal: resources.signal });
+      briefAiDraft = Array.isArray(data?.draft?.blocks) ? data.draft.blocks : [];
+      if (!briefAiDraft.length) {
+        setBriefAiStatus(t("campaignDetailBriefAiFailed"), true);
+        return;
+      }
+      setBriefAiStatus(t("campaignDetailBriefAiDraftReady"), false);
+      renderBriefDraft();
+    } catch (error) {
+      if (error?.name === "AbortError") {
+        setBriefAiStatus(t("campaignDetailBriefAiAborted"), true);
+        return;
+      }
+      setBriefAiStatus(briefAiErrorMessage(error), true);
+    }
   }
 
   async function createSubmission() {
     const relationId = element("content-submission-relation")?.value;
     if (!relationId) return;
+    const attachments = [];
+    const reference = element("content-submission-reference")?.value.trim() || "";
+    if (isHttpUrl(reference)) attachments.push({ kind: "link", link_url: reference });
+    await readFilesIntoAttachments(element("content-submission-file")?.files, attachments);
     await global.KOLConnectAPI.post(`/api/campaign-creators/${encodeURIComponent(relationId)}/submissions`, {
       content_type: element("content-submission-type")?.value,
-      content_reference: element("content-submission-reference")?.value.trim() || "",
+      content_reference: reference,
+      attachments,
       source: "manual",
     }, { signal: resources.signal });
-    element("content-submission-reference").value = "";
+    if (element("content-submission-reference")) element("content-submission-reference").value = "";
+    if (element("content-submission-file")) element("content-submission-file").value = "";
     await reloadBriefAndSubmissions();
   }
 
@@ -651,6 +989,39 @@
     }).join("  ·  ");
   }
 
+  function cycleCampaignCpmWindow() {
+    const order = ["12h", "24h", "3d"];
+    const current = order.includes(selectedCpmWindow) ? selectedCpmWindow : "3d";
+    selectedCpmWindow = order[(order.indexOf(current) + 1) % order.length];
+    renderCampaignCpmCell(campaignPerformance?.cpm_windows);
+  }
+
+  function renderCampaignCpmCell(windows) {
+    const label = element("campaign-performance-cpm-label");
+    const value = element("campaign-performance-cpm");
+    const windowId = ["12h", "24h", "3d"].includes(selectedCpmWindow) ? selectedCpmWindow : "3d";
+    const labels = { "12h": t("cpmWindow12h"), "24h": t("cpmWindow24h"), "3d": t("cpmWindow3d") };
+    if (label) label.textContent = labels[windowId] || windowId;
+    if (!value) return;
+    const row = windows?.[windowId] || {};
+    const byCurrency = row.by_currency || {};
+    const currencies = Object.keys(byCurrency);
+    if (!windows || !currencies.length) {
+      value.textContent = "—";
+      return;
+    }
+    if (currencies.length > 1 && row.cpm == null) {
+      const parts = currencies.map(currency => {
+        const item = byCurrency[currency] || {};
+        return item.cpm == null ? `${currency} —` : `${currency} ${formatNumber(item.cpm)}`;
+      });
+      value.textContent = parts.join(" · ");
+      return;
+    }
+    const only = byCurrency[currencies[0]] || {};
+    value.textContent = only.cpm == null ? "—" : `${currencies[0]} ${formatNumber(only.cpm)}`;
+  }
+
 
   function observationWindowLabel(windowDef, count) {
     const rawLabel = t(windowDef.labelKey, { count });
@@ -725,31 +1096,24 @@
 
   function renderCampaignPerformanceAnalytics() {
     const data = campaignPerformance;
-    const totals = data?.totals || {};
-    ["views", "likes", "comments"].forEach(metric => {
-      setText(`campaign-performance-total-${metric}`, metricText(totals[metric]?.total));
-      setText(`campaign-performance-${metric}-coverage`, coverageText(totals[metric]));
-    });
-    setText("campaign-performance-average-er", data?.average_er == null ? "—" : `${formatNumber(data.average_er)}%`);
-    setText("campaign-performance-er-coverage", coverageText({ valid_count: data?.valid_er_count || 0, total_publications: data?.total_publications || 0 }));
-
-    const highlights = element("campaign-performance-highlights");
-    if (highlights) highlights.replaceChildren();
-    appendPerformanceHighlight(t("campaignDetailTopCreator"), data?.top_creator?.creator_name, data?.top_creator ? t("campaignDetailTotalViews", { count: formatNumber(data.top_creator.views) }) : t("campaignDetailNoViews"));
-    appendPerformanceHighlight(t("campaignDetailTopVideo"), data?.top_video?.creator_name, data?.top_video ? `${data.top_video.platform || t("creatorUnknownPlatform")} · ${t("campaignDetailKnownViews", { count: formatNumber(data.top_video.views) })}` : t("campaignDetailNoViews"), data?.top_video?.publication_url);
-    appendPerformanceHighlight(t("campaignDetailHighestEngagement"), data?.highest_er?.creator_name, data?.highest_er ? `${data.highest_er.platform || t("creatorUnknownPlatform")} · ${formatNumber(data.highest_er.engagement_rate)}%` : t("campaignDetailNoEngagement"), data?.highest_er?.publication_url);
-    const fastest = data?.fastest_growing;
-    appendPerformanceHighlight(
-      t("campaignDetailFastestGrowth"),
-      fastest?.creator_name,
-      fastest ? t("campaignDetailGrowthPeriod", { rate: formatNumber(fastest.growth_rate), start: formatBeijingDisplayTime(fastest.start_observed_at, fastest.start_observed_at), end: formatBeijingDisplayTime(fastest.end_observed_at, fastest.end_observed_at) }) : t("campaignDetailNeedTwoObservations"),
-    );
-    setText(
-      "campaign-performance-money",
-      t("campaignDetailMoneySummary", { cost: currencyGroupsText(data?.total_cost_by_currency), quote: currencyGroupsText(data?.total_quote_by_currency), unknownCost: data?.unknown_currency_records?.cost || 0, unknownQuote: data?.unknown_currency_records?.quote || 0 }),
-    );
-    const cpmBox = element("campaign-performance-cpm");
-    if (cpmBox) cpmBox.textContent = formatCampaignCpmSummary(data?.cpm_windows);
+    const topVideo = data?.top_video;
+    setText("campaign-performance-top-video", topVideo?.creator_name || t("campaignDetailNoViews"));
+    setText("campaign-performance-top-video-detail", topVideo ? `${topVideo.platform || t("creatorUnknownPlatform")} · ${t("campaignDetailKnownViews", { count: formatNumber(topVideo.views) })}` : "");
+    const topLink = element("campaign-performance-top-video-link");
+    if (topLink) {
+      topLink.hidden = !topVideo?.publication_url;
+      topLink.href = topVideo?.publication_url || "";
+    }
+    const highest = data?.highest_er;
+    setText("campaign-performance-highest-er", highest ? `${formatNumber(highest.engagement_rate)}%` : t("campaignDetailNoEngagement"));
+    setText("campaign-performance-highest-er-detail", highest ? `${highest.creator_name || t("unnamedCreator")} · ${highest.platform || t("creatorUnknownPlatform")}` : "");
+    const erLink = element("campaign-performance-highest-er-link");
+    if (erLink) {
+      erLink.hidden = !highest?.publication_url;
+      erLink.href = highest?.publication_url || "";
+    }
+    setText("campaign-performance-cost", currencyGroupsText(data?.total_cost_by_currency));
+    renderCampaignCpmCell(data?.cpm_windows);
 
     const trends = element("campaign-performance-trends");
     if (!trends) return;
@@ -896,12 +1260,8 @@
       });
       const source = document.createElement("small");
       source.className = "hint";
-      const metricSources = [...new Set(Object.values(analytics?.latest_metrics || {}).map(item => item?.source).filter(Boolean))];
-      source.textContent = observation
-        ? (metricSources.length
-          ? t("campaignDetailMetricSources", { sources: metricSources.join(" · ") })
-          : t("campaignDetailObservationSource", { source: observation.source, confidence: observation.confidence }))
-        : t("campaignDetailTrackingUnavailable");
+      source.hidden = true;
+      source.textContent = "";
       const request = publicationCaptureRequests.get(publicationId) || analytics?.latest_capture_attempt;
       const capturePanel = document.createElement("div");
       capturePanel.className = "campaign-publication-capture-state";
@@ -928,12 +1288,6 @@
         check.textContent = t("campaignDetailCheckCaptureResult");
         capturePanel.append(instructions, code, copy, open, check);
       } else if (request) {
-        const summary = document.createElement("span");
-        summary.textContent = t("campaignDetailCaptureState", {
-          status: captureStatusLabel(request.capture_status), completeness: captureCompletenessLabel(request.completeness),
-          reason: captureFailureReason(request.safe_error_code),
-        });
-        capturePanel.append(summary);
         if (request.capture_status === "pending" && request.request_id) {
           const check = document.createElement("button");
           check.type = "button";
@@ -949,7 +1303,7 @@
           capturePanel.append(retry);
         }
       }
-      card.append(heading, metrics, source, capturePanel);
+      card.append(heading, metrics, capturePanel);
       list.appendChild(card);
     });
   }
@@ -2062,6 +2416,36 @@
       listen("campaign-publication-batch-items", "click", handlePublicationPerformanceClick);
       listen("campaign-creator-list-body", "click", handleListAction);
       listen("campaign-brief-save", "click", () => saveBrief().catch(handleError));
+      listen("campaign-brief-add-block", "click", () => {
+        briefBlocks.push({ block_id: "", title: "", body: "", position: briefBlocks.length + 1, attachments: [] });
+        renderBriefEditor();
+      });
+      listen("campaign-brief-attachment-add-link", "click", () => {
+        const input = element("campaign-brief-attachment-link");
+        if (!isHttpUrl(input?.value)) {
+          getApp().showError(new Error(t("campaignDetailInvalidLink")));
+          return;
+        }
+        briefAttachments.push({ kind: "link", link_url: input.value.trim() });
+        input.value = "";
+        renderBriefEditor();
+      });
+      listen("campaign-brief-attachment-file", "change", () => {
+        const input = element("campaign-brief-attachment-file");
+        readFilesIntoAttachments(input?.files, briefAttachments).then(() => {
+          if (input) input.value = "";
+          renderBriefEditor();
+        }).catch(handleError);
+      });
+      listen("campaign-brief-ai-extract", "click", () => extractBriefWithAi().catch(handleError));
+      listen("campaign-performance-cpm-card", "click", () => cycleCampaignCpmWindow());
+      element("campaign-performance-cpm-card")?.addEventListener("keydown", event => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          cycleCampaignCpmWindow();
+        }
+      });
+
       listen("content-submission-create", "click", () => createSubmission().catch(handleError));
       listen("content-submission-list", "click", event => reviewSubmission(event).catch(handleError));
       if (document?.addEventListener) resources.listen(document, "click", handleAccountPickerClickOutside);

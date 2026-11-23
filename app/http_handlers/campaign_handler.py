@@ -67,6 +67,7 @@ def handle(handler, request: dict, context: dict) -> bool:
     )
     campaign_performance_match = re.fullmatch(r"/api/campaigns/([^/]+)/performance", path)
     campaign_brief_match = re.fullmatch(r"/api/campaigns/([^/]+)/brief", path)
+    campaign_brief_ai_match = re.fullmatch(r"/api/campaigns/([^/]+)/brief/ai", path)
     execution_workspace_match = path == "/api/campaign-execution/workspace"
     # GET /api/campaigns/{campaign_id}/creators → {"ok": true, "campaign_creators": [...]}
     if method == "GET" and campaign_creators_match:
@@ -191,6 +192,29 @@ def handle(handler, request: dict, context: dict) -> bool:
         except (RuntimeError, ValueError) as exc:
             _campaign_repository_error(handler, exc)
         return True
+
+    if method == "GET" and campaign_brief_ai_match:
+        try:
+            repositories["campaign"]().getCampaign(campaign_brief_ai_match.group(1))
+            handler._json({"ok": True, "capability": context["services"]["campaign_brief_ai"].get_capability()})
+        except (RuntimeError, ValueError) as exc:
+            _campaign_repository_error(handler, exc)
+        return True
+
+    if method == "POST" and campaign_brief_ai_match:
+        try:
+            repositories["campaign"]().getCampaign(campaign_brief_ai_match.group(1))
+            handler._json({"ok": True, "draft": context["services"]["campaign_brief_ai"].extract(campaign_brief_ai_match.group(1))})
+        except Exception as exc:
+            code = getattr(exc, "code", "")
+            status = int(getattr(exc, "status", 0) or 0)
+            if code:
+                handler._json({"ok": False, "error": {"code": str(code), "message": str(exc)}}, status=status or 400)
+                return True
+            if isinstance(exc, (RuntimeError, ValueError)):
+                _campaign_repository_error(handler, exc)
+                return True
+            raise
 
     # PATCH /api/products/{product_id} → {"ok": true, "product": {...}}
     if method == "PATCH" and product_match:

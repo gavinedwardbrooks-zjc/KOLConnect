@@ -6,6 +6,15 @@ from datetime import date, datetime, timezone
 import uuid
 from typing import Any, Callable
 
+from services.campaign_asset_store import (
+    CampaignAssetError,
+    decode_asset_payload,
+    delete_asset_file,
+    is_http_url,
+    new_attachment_id,
+    normalize_link,
+    write_asset_file,
+)
 from storage.sqlite_workbook_store import SQLiteWorkbookStore
 
 
@@ -13,6 +22,28 @@ TERMINAL_STAGES = frozenset({"completed", "cancelled", "rejected"})
 WAITING_ON = frozenset({"creator", "internal", "client", "self", "none"})
 REVIEW_STATUSES = frozenset({"pending", "approved", "changes_requested", "rejected"})
 CONTENT_TYPES = frozenset({"script", "copy", "video_draft", "other"})
+LEGACY_BRIEF_FIELDS = (
+    "title",
+    "core_selling_points",
+    "must_include",
+    "must_avoid",
+    "brand_requirements",
+    "content_requirements",
+    "publishing_requirements",
+    "reference_notes",
+    "platform_guidance",
+)
+LEGACY_BRIEF_TITLES = {
+    "title": "Brief 标题",
+    "core_selling_points": "核心卖点",
+    "must_include": "必须包含",
+    "must_avoid": "禁止表达",
+    "brand_requirements": "品牌要求",
+    "content_requirements": "内容要求",
+    "publishing_requirements": "发布要求",
+    "reference_notes": "参考 / 备注",
+    "platform_guidance": "平台指引",
+}
 
 
 def _now() -> str:
@@ -171,28 +202,214 @@ class CampaignExecutionService:
     def get_brief(self, campaign_id: str) -> dict[str, Any] | None:
         with self._connection_factory().read_connection() as connection:
             row = connection.execute("SELECT * FROM campaign_briefs WHERE campaign_id=?", (campaign_id,)).fetchone()
-        return dict(row) if row else None
+            if row is None:
+                return None
+            brief = dict(row)
+            brief["blocks"] = self._load_brief_blocks(connection, campaign_id)
+            brief["attachments"] = self._load_brief_attachments(connection, campaign_id, None)
+            if not brief["blocks"]:
+                brief["blocks"] = self._legacy_blocks(brief)
+            guidance = str(brief.get("platform_guidance") or "").strip()
+            if guidance and not brief["attachments"] and is_http_url(guidance):
+                brief["attachments"] = [{
+                    "attachment_id": None,
+                    "campaign_id": campaign_id,
+                    "block_id": None,
+                    "kind": "link",
+                    "filename": None,
+                    "mime_type": None,
+                    "link_url": guidance,
+                    "storage_key": None,
+                    "legacy": True,
+                }]
+        return brief
 
     def save_brief(self, campaign_id: str, payload: dict[str, Any]) -> dict[str, Any]:
-        fields = ("title", "core_selling_points", "must_include", "must_avoid", "brand_requirements", "content_requirements", "publishing_requirements", "reference_notes", "platform_guidance")
-        if not isinstance(payload, dict) or not set(payload).issubset(fields):
+        if not isinstance(payload, dict):
+            raise ValueError("Brief 字段无效。")
+        allowed = set(LEGACY_BRIEF_FIELDS) | {"blocks", "attachments"}
+        if not set(payload).issubset(allowed):
             raise ValueError("Brief 字段无效。")
         now = _now()
+        blocks_payload = payload.get("blocks")
+        attachments_payload = payload.get("attachments")
         with self._connection_factory().write_transaction() as connection:
             if connection.execute("SELECT 1 FROM campaigns WHERE campaign_id=?", (campaign_id,)).fetchone() is None:
                 raise ValueError("Campaign 不存在。")
             existing = connection.execute("SELECT * FROM campaign_briefs WHERE campaign_id=?", (campaign_id,)).fetchone()
-            values = {field: str(payload.get(field, existing[field] if existing else "") or "").strip() or None for field in fields}
+            values = {}
+            for field in LEGACY_BRIEF_FIELDS:
+                if field in payload:
+                    values[field] = str(payload.get(field) or "").strip() or None
+                elif existing:
+                    values[field] = existing[field]
+                else:
+                    values[field] = None
             if existing:
-                connection.execute(f"UPDATE campaign_briefs SET {','.join(f'{field}=?' for field in fields)}, updated_at=? WHERE campaign_id=?", tuple(values[field] for field in fields) + (now, campaign_id))
+                connection.execute(
+                    f"UPDATE campaign_briefs SET {','.join(f'{field}=?' for field in LEGACY_BRIEF_FIELDS)}, updated_at=? WHERE campaign_id=?",
+                    tuple(values[field] for field in LEGACY_BRIEF_FIELDS) + (now, campaign_id),
+                )
             else:
-                connection.execute(f"INSERT INTO campaign_briefs(campaign_id,{','.join(fields)},created_at,updated_at) VALUES ({','.join('?' for _ in range(len(fields)+3))})", (campaign_id,) + tuple(values[field] for field in fields) + (now, now))
+                connection.execute(
+                    f"INSERT INTO campaign_briefs(campaign_id,{','.join(LEGACY_BRIEF_FIELDS)},created_at,updated_at) VALUES ({','.join('?' for _ in range(len(LEGACY_BRIEF_FIELDS)+3))})",
+                    (campaign_id,) + tuple(values[field] for field in LEGACY_BRIEF_FIELDS) + (now, now),
+                )
+            if isinstance(blocks_payload, list) or isinstance(attachments_payload, list):
+                self._replace_brief_blocks(connection, campaign_id, blocks_payload if isinstance(blocks_payload, list) else None, attachments_payload if isinstance(attachments_payload, list) else None, now)
+            elif any(field in payload for field in LEGACY_BRIEF_FIELDS):
+                self._sync_legacy_brief_blocks(connection, campaign_id, values, now)
         return self.get_brief(campaign_id) or {}
+
+    def _load_brief_blocks(self, connection, campaign_id: str) -> list[dict[str, Any]]:
+        if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='campaign_brief_blocks'").fetchone() is None:
+            return []
+        rows = connection.execute(
+            "SELECT * FROM campaign_brief_blocks WHERE campaign_id=? ORDER BY position, created_at",
+            (campaign_id,),
+        ).fetchall()
+        blocks = []
+        for row in rows:
+            item = dict(row)
+            item["attachments"] = self._load_brief_attachments(connection, campaign_id, item["block_id"])
+            blocks.append(item)
+        return blocks
+
+    def _load_brief_attachments(self, connection, campaign_id: str, block_id: str | None) -> list[dict[str, Any]]:
+        if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='campaign_brief_attachments'").fetchone() is None:
+            return []
+        if block_id is None:
+            rows = connection.execute(
+                "SELECT * FROM campaign_brief_attachments WHERE campaign_id=? AND block_id IS NULL ORDER BY created_at",
+                (campaign_id,),
+            ).fetchall()
+        else:
+            rows = connection.execute(
+                "SELECT * FROM campaign_brief_attachments WHERE campaign_id=? AND block_id=? ORDER BY created_at",
+                (campaign_id, block_id),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def _sync_legacy_brief_blocks(self, connection, campaign_id: str, values: dict[str, Any], now: str) -> None:
+        if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='campaign_brief_blocks'").fetchone() is None:
+            return
+        existing_blocks = self._load_brief_blocks(connection, campaign_id)
+        if existing_blocks:
+            return
+        blocks = []
+        attachments = []
+        position = 0
+        for field, title in LEGACY_BRIEF_TITLES.items():
+            text = str(values.get(field) or "").strip()
+            if not text:
+                continue
+            if field == "platform_guidance" and is_http_url(text):
+                attachments.append({"kind": "link", "link_url": text})
+                continue
+            position += 1
+            blocks.append({"title": title, "body": text, "position": position, "attachments": [], "legacy_field": field})
+        if blocks or attachments:
+            self._replace_brief_blocks(connection, campaign_id, blocks, attachments, now)
+
+    def _replace_brief_blocks(self, connection, campaign_id: str, blocks: list[dict[str, Any]] | None, attachments: list[dict[str, Any]] | None, now: str) -> None:
+        if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='campaign_brief_blocks'").fetchone() is None:
+            return
+        old_keys = [
+            str(row["storage_key"])
+            for row in connection.execute(
+                "SELECT storage_key FROM campaign_brief_attachments WHERE campaign_id=? AND COALESCE(storage_key,'')!=''",
+                (campaign_id,),
+            )
+        ]
+        connection.execute("DELETE FROM campaign_brief_attachments WHERE campaign_id=?", (campaign_id,))
+        connection.execute("DELETE FROM campaign_brief_blocks WHERE campaign_id=?", (campaign_id,))
+        kept_keys: list[str] = []
+        if isinstance(blocks, list):
+            for index, raw in enumerate(blocks):
+                if not isinstance(raw, dict):
+                    raise ValueError("Brief 字段无效。")
+                title = str(raw.get("title") or "").strip()
+                body = str(raw.get("body") or raw.get("content") or "").strip()
+                if not title and not body and not raw.get("attachments"):
+                    continue
+                block_id = str(raw.get("block_id") or "").strip() or f"brief_block_{uuid.uuid4().hex}"
+                position = int(raw.get("position") or index + 1)
+                connection.execute(
+                    "INSERT INTO campaign_brief_blocks(block_id,campaign_id,title,body,position,created_at,updated_at) VALUES (?,?,?,?,?,?,?)",
+                    (block_id, campaign_id, title or None, body or None, position, now, now),
+                )
+                for attachment in raw.get("attachments") or []:
+                    kept_keys.extend(self._insert_brief_attachment(connection, campaign_id, block_id, attachment, now))
+        if isinstance(attachments, list):
+            for attachment in attachments:
+                kept_keys.extend(self._insert_brief_attachment(connection, campaign_id, None, attachment, now))
+        for key in old_keys:
+            if key not in kept_keys:
+                delete_asset_file(key)
+
+    def _insert_brief_attachment(self, connection, campaign_id: str, block_id: str | None, raw: dict[str, Any], now: str) -> list[str]:
+        if not isinstance(raw, dict):
+            raise ValueError("Brief 附件无效。")
+        if raw.get("attachment_id") and raw.get("storage_key") and not raw.get("content_base64") and str(raw.get("kind") or "") != "link":
+            attachment_id = str(raw["attachment_id"])
+            kind = str(raw.get("kind") or "file")
+            if kind not in {"file", "image", "link"}:
+                raise CampaignAssetError("INVALID_ATTACHMENT", "附件类型无效。")
+            connection.execute(
+                "INSERT INTO campaign_brief_attachments(attachment_id,campaign_id,block_id,kind,filename,mime_type,link_url,storage_key,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                (
+                    attachment_id, campaign_id, block_id, kind,
+                    str(raw.get("filename") or "").strip() or None,
+                    str(raw.get("mime_type") or "").strip() or None,
+                    str(raw.get("link_url") or "").strip() or None,
+                    str(raw.get("storage_key") or "").strip() or None,
+                    now,
+                ),
+            )
+            return [str(raw.get("storage_key") or "")] if raw.get("storage_key") else []
+        decoded = decode_asset_payload(raw)
+        attachment_id = str(raw.get("attachment_id") or "").strip() or new_attachment_id()
+        storage_key = decoded["storage_key"]
+        if decoded["content"] is not None:
+            storage_key = write_asset_file(campaign_id, attachment_id, decoded["filename"], decoded["content"])
+        connection.execute(
+            "INSERT INTO campaign_brief_attachments(attachment_id,campaign_id,block_id,kind,filename,mime_type,link_url,storage_key,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+            (
+                attachment_id, campaign_id, block_id, decoded["kind"], decoded["filename"],
+                decoded["mime_type"], decoded["link_url"], storage_key, now,
+            ),
+        )
+        return [storage_key] if storage_key else []
+
+    @staticmethod
+    def _legacy_blocks(row: dict[str, Any]) -> list[dict[str, Any]]:
+        blocks = []
+        position = 0
+        for field, title in LEGACY_BRIEF_TITLES.items():
+            text = str(row.get(field) or "").strip()
+            if not text:
+                continue
+            if field == "platform_guidance" and is_http_url(text):
+                continue
+            position += 1
+            blocks.append({
+                "block_id": f"legacy_{field}",
+                "campaign_id": row.get("campaign_id"),
+                "title": title,
+                "body": text,
+                "position": position,
+                "attachments": [],
+                "legacy_field": field,
+            })
+        return blocks
 
     def list_submissions(self, relation_id: str) -> list[dict[str, Any]]:
         with self._connection_factory().read_connection() as connection:
             rows = connection.execute("SELECT * FROM content_submissions WHERE campaign_creator_id=? ORDER BY created_at DESC", (relation_id,)).fetchall()
-        return [dict(row) for row in rows]
+            items = [dict(row) for row in rows]
+            for item in items:
+                item["attachments"] = self._load_submission_attachments(connection, item["submission_id"])
+        return items
 
     def create_submission(self, relation_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         content_type = str(payload.get("content_type") or "").strip()
@@ -204,7 +421,11 @@ class CampaignExecutionService:
             if connection.execute("SELECT 1 FROM campaign_creators WHERE id=?", (relation_id,)).fetchone() is None:
                 raise ValueError("Campaign 达人记录不存在。")
             connection.execute(f"INSERT INTO content_submissions({','.join(record)}) VALUES ({','.join('?' for _ in record)})", tuple(record.values()))
+            for attachment in payload.get("attachments") or []:
+                self._insert_submission_attachment(connection, record["submission_id"], attachment, now)
             SQLiteWorkbookStore.increment_business_revision(connection)
+        with self._connection_factory().read_connection() as connection:
+            record["attachments"] = self._load_submission_attachments(connection, record["submission_id"])
         return record
 
     def review_submission(self, submission_id: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -228,14 +449,21 @@ class CampaignExecutionService:
                 raise ValueError("内容提交不存在。")
             campaign_id = connection.execute("SELECT campaign_id FROM campaign_creators WHERE id=?", (submission["campaign_creator_id"],)).fetchone()
             brief = connection.execute("SELECT * FROM campaign_briefs WHERE campaign_id=?", (campaign_id[0],)).fetchone() if campaign_id else None
-        if not brief:
+            blocks = self._load_brief_blocks(connection, campaign_id[0]) if campaign_id else []
+            attachments = self._load_submission_attachments(connection, submission["submission_id"])
+        if not brief and not blocks:
             return {"status": "unavailable", "reason": "brief_not_configured", "findings": []}
-        text = str(submission["content_reference"] or "")
+        must_include = self._brief_requirement_text(brief, blocks, "must_include", "必须包含")
+        must_avoid = self._brief_requirement_text(brief, blocks, "must_avoid", "禁止表达")
+        text = "\n".join(
+            [str(submission["content_reference"] or "")]
+            + [str(item.get("link_url") or item.get("filename") or "") for item in attachments]
+        )
         findings = []
-        for requirement in self._brief_lines(brief["must_include"]):
+        for requirement in self._brief_lines(must_include):
             if requirement.lower() not in text.lower():
                 findings.append(self._finding("required_missing", requirement, "高", f"未发现必须包含项：{requirement}", "补充并由人工确认。"))
-        for expression in self._brief_lines(brief["must_avoid"]):
+        for expression in self._brief_lines(must_avoid):
             if expression.lower() in text.lower():
                 findings.append(self._finding("forbidden_expression", expression, "高", f"发现禁止表达：{expression}", "删除或改写后由人工确认。"))
         now = _now()
@@ -256,6 +484,42 @@ class CampaignExecutionService:
                     ),
                 )
         return {"status": "success", "findings": findings, "human_review_status": submission["review_status"]}
+
+
+    def _load_submission_attachments(self, connection, submission_id: str) -> list[dict[str, Any]]:
+        if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='content_submission_attachments'").fetchone() is None:
+            return []
+        rows = connection.execute(
+            "SELECT * FROM content_submission_attachments WHERE submission_id=? ORDER BY created_at",
+            (submission_id,),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    def _insert_submission_attachment(self, connection, submission_id: str, raw: dict[str, Any], now: str) -> None:
+        if not isinstance(raw, dict):
+            raise ValueError("内容附件无效。")
+        decoded = decode_asset_payload(raw)
+        attachment_id = new_attachment_id()
+        storage_key = None
+        if decoded["content"] is not None:
+            storage_key = write_asset_file(submission_id, attachment_id, decoded["filename"], decoded["content"])
+        connection.execute(
+            "INSERT INTO content_submission_attachments(attachment_id,submission_id,kind,filename,mime_type,link_url,storage_key,created_at) VALUES (?,?,?,?,?,?,?,?)",
+            (
+                attachment_id, submission_id, decoded["kind"], decoded["filename"],
+                decoded["mime_type"], decoded["link_url"], storage_key, now,
+            ),
+        )
+
+    @staticmethod
+    def _brief_requirement_text(brief, blocks: list[dict[str, Any]], field: str, title: str) -> str:
+        named = []
+        for block in blocks or []:
+            if str(block.get("legacy_field") or "") == field or str(block.get("title") or "").strip() == title:
+                named.append(str(block.get("body") or ""))
+        if named:
+            return "\n".join(named)
+        return str((brief or {}).get(field) or "")
 
     @staticmethod
     def _brief_lines(value: object) -> list[str]:

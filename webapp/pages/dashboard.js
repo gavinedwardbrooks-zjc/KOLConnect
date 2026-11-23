@@ -393,11 +393,37 @@
     target.appendChild(empty);
   }
 
+  const PENDING_DISMISSALS_KEY = "kolconnect.dashboardPendingDismissals.v1";
+
+  function pendingItemKey(record) {
+    return [record?.type || "", record?.campaign_creator_id || "", record?.submission_id || "", record?.due_date || "", record?.next_action || ""].join("|");
+  }
+
+  function loadPendingDismissals() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(PENDING_DISMISSALS_KEY) || "{}");
+      return raw && typeof raw === "object" ? raw : {};
+    } catch (_error) {
+      return {};
+    }
+  }
+
+  function savePendingDismissal(record, status) {
+    const stored = loadPendingDismissals();
+    stored[pendingItemKey(record)] = { status, at: new Date().toISOString() };
+    localStorage.setItem(PENDING_DISMISSALS_KEY, JSON.stringify(stored));
+  }
+
+  function isPendingDismissed(record, stored = loadPendingDismissals()) {
+    return Boolean(stored[pendingItemKey(record)]);
+  }
+
   function renderV2Today(actionCenter) {
     const target = element("dashboard-v2-today-list");
     if (!target) return;
     target.replaceChildren();
-    const items = Array.isArray(actionCenter?.items) ? actionCenter.items.slice(0, 6) : [];
+    const stored = loadPendingDismissals();
+    const items = (Array.isArray(actionCenter?.items) ? actionCenter.items : []).filter(record => !isPendingDismissed(record, stored)).slice(0, 6);
     if (!items.length) {
       appendEmpty(target, t("dashboardNoNextActions"));
       return;
@@ -435,7 +461,30 @@
         return;
       }
       detail.textContent = context.join(" · ");
-      item.append(label, title, detail);
+      const actions = document.createElement("span");
+      actions.className = "dashboard-v2-action-controls";
+      const done = document.createElement("button");
+      done.type = "button";
+      done.className = "soft-btn compact-btn";
+      done.textContent = t("dashboardActionMarkDone");
+      done.addEventListener("click", event => {
+        event.preventDefault();
+        event.stopPropagation();
+        savePendingDismissal(record, "done");
+        renderV2Today(actionCenter);
+      });
+      const ignored = document.createElement("button");
+      ignored.type = "button";
+      ignored.className = "soft-btn compact-btn";
+      ignored.textContent = t("dashboardActionMarkIgnored");
+      ignored.addEventListener("click", event => {
+        event.preventDefault();
+        event.stopPropagation();
+        savePendingDismissal(record, "ignored");
+        renderV2Today(actionCenter);
+      });
+      actions.append(done, ignored);
+      item.append(label, title, detail, actions);
       target.appendChild(item);
     });
   }

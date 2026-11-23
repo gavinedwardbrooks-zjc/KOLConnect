@@ -20,7 +20,7 @@
         <button class="nav-btn nav-primary active" data-page="dashboard" data-primary="dashboard" data-i18n="navDashboard">工作台</button>
         <button class="nav-btn nav-primary" data-page="scrape" data-primary="scrape" data-i18n="navDiscoverCreators">发现达人</button>
         <button class="nav-btn nav-primary" data-page="creator-library" data-primary="creator-library" data-i18n="navCreatorLibrary">达人库</button>
-        <button class="nav-btn nav-primary" data-page="mail" data-primary="mail" data-i18n="navPartnerships">合作管理</button>
+        <button class="nav-btn nav-primary" data-page="campaigns" data-primary="mail" data-i18n="navPartnerships">合作管理</button>
         <button class="nav-btn nav-primary" data-page="settings" data-primary="settings" data-i18n="navSettings">设置</button>
       </nav>
       <nav class="sub-nav" aria-label="功能入口" hidden>
@@ -69,8 +69,8 @@
           </div>
 
           <div id="dashboard-v2-modules" class="dashboard-v2-grid">
-            <section class="section-card dashboard-v2-module" data-dashboard-v2-module="today" aria-label="下一步" data-i18n-aria-label="dashboardModuleToday">
-              <div class="dashboard-v2-module-heading"><div><p class="eyebrow" data-i18n="dashboardTodayEyebrow">NEXT ACTIONS</p><h2 data-i18n="dashboardModuleToday">下一步</h2></div><span class="dashboard-v2-note" data-i18n="dashboardOpenItems">来自现有合作记录</span></div>
+            <section class="section-card dashboard-v2-module" data-dashboard-v2-module="today" aria-label="待处理" data-i18n-aria-label="dashboardModuleToday">
+              <div class="dashboard-v2-module-heading"><div><p class="eyebrow" data-i18n="dashboardTodayEyebrow">PENDING</p><h2 data-i18n="dashboardModuleToday">待处理</h2></div><span class="dashboard-v2-note" data-i18n="dashboardOpenItems">来自现有合作记录</span></div>
               <div class="dashboard-v2-action-list" id="dashboard-v2-today-list"></div>
             </section>
 
@@ -1673,17 +1673,29 @@
               <button class="soft-btn compact-btn" id="campaign-performance-tab-details" type="button" role="tab" aria-selected="false" data-i18n="campaignPerformanceContentDetails">内容明细</button>
             </div>
             <div id="campaign-performance-overview" role="tabpanel">
-              <p class="hint" data-i18n="campaignDetailPerformanceHint">显示每条实际发布内容最近一次可靠观察；缺失指标不会显示为 0。</p>
               <div class="campaign-performance-summary" id="campaign-performance-summary">
-              <article><small data-i18n="campaignDetailTotalViewsLabel">总播放</small><strong id="campaign-performance-total-views">—</strong><span id="campaign-performance-views-coverage" data-i18n="campaignDetailNoStatisticalPublications">暂无可统计视频</span></article>
-              <article><small data-i18n="campaignDetailTotalLikesLabel">总点赞</small><strong id="campaign-performance-total-likes">—</strong><span id="campaign-performance-likes-coverage" data-i18n="campaignDetailNoStatisticalPublications">暂无可统计视频</span></article>
-              <article><small data-i18n="campaignDetailTotalCommentsLabel">总评论</small><strong id="campaign-performance-total-comments">—</strong><span id="campaign-performance-comments-coverage" data-i18n="campaignDetailNoStatisticalPublications">暂无可统计视频</span></article>
-              <article><small data-i18n="campaignDetailAverageEngagement">平均互动率</small><strong id="campaign-performance-average-er">—</strong><span id="campaign-performance-er-coverage" data-i18n="campaignDetailNoStatisticalPublications">暂无可统计视频</span></article>
+              <article>
+                <small data-i18n="campaignDetailTopVideo">最佳视频</small>
+                <strong id="campaign-performance-top-video">—</strong>
+                <span id="campaign-performance-top-video-detail"></span>
+                <a id="campaign-performance-top-video-link" hidden target="_blank" rel="noopener noreferrer" data-i18n="campaignDetailViewVideo">查看视频</a>
+              </article>
+              <article>
+                <small data-i18n="campaignDetailHighestEngagement">最高互动率</small>
+                <strong id="campaign-performance-highest-er">—</strong>
+                <span id="campaign-performance-highest-er-detail"></span>
+                <a id="campaign-performance-highest-er-link" hidden target="_blank" rel="noopener noreferrer" data-i18n="campaignDetailViewVideo">查看视频</a>
+              </article>
+              <article>
+                <small data-i18n="campaignDetailConfirmedCost">成本</small>
+                <strong id="campaign-performance-cost">—</strong>
+              </article>
+              <article class="campaign-performance-cpm-card" id="campaign-performance-cpm-card" role="button" tabindex="0">
+                <small id="campaign-performance-cpm-label">近 3 天 CPM</small>
+                <strong id="campaign-performance-cpm">—</strong>
+              </article>
               </div>
-              <div class="campaign-performance-highlights" id="campaign-performance-highlights"></div>
-              <p class="campaign-performance-money" id="campaign-performance-money" data-i18n="campaignDetailInitialMoneySummary">确认成本：— · 历史报价：—（历史报价不计入成本）</p>
-              <p class="campaign-performance-cpm" id="campaign-performance-cpm">CPM 近 12 小时：—  ·  近 24 小时：—  ·  近 3 天：—</p>
-              <div class="campaign-performance-trends" id="campaign-performance-trends"></div>
+                            <div class="campaign-performance-trends" id="campaign-performance-trends"></div>
               <div class="campaign-publication-batch" id="campaign-publication-batch" hidden>
                 <div class="campaign-publication-batch-summary" id="campaign-publication-batch-summary"></div>
                 <div class="action-row">
@@ -1821,7 +1833,7 @@
                       </select>
                     </label>
                   </div>
-                  <p class="hint" data-i18n="campaignDetailDueActionHint">设置截止日期后，到期时会显示在首页“下一步”。</p>
+                  <p class="hint" data-i18n="campaignDetailDueActionHint">设置截止日期后，到期时会显示在首页“待处理”。</p>
                   <label class="campaign-decision-control">
                     <input id="campaign-creator-need-my-decision" type="checkbox">
                     <span data-i18n="campaignDetailDecisionFlagLabel">需要我决定</span>
@@ -1886,18 +1898,23 @@
 
           <section class="section-card campaign-detail-section" id="campaign-detail-panel-brief" data-campaign-section="brief" data-campaign-tab-panel="brief">
             <div class="campaign-detail-section-heading"><div><p class="eyebrow" data-i18n="campaignDetailBriefEyebrow">CAMPAIGN BRIEF</p><h2 data-i18n="campaignDetailBrief">Campaign Brief</h2></div></div>
-            <div class="form-grid two">
-              <label class="field"><span data-i18n="campaignDetailBriefTitle">Brief 标题</span><input id="campaign-brief-title" type="text"></label>
-              <label class="field"><span data-i18n="campaignDetailPlatformGuidance">平台指引</span><input id="campaign-brief-platform-guidance" type="text"></label>
-              <label class="field"><span data-i18n="campaignDetailCoreSellingPoints">核心卖点</span><textarea id="campaign-brief-core-selling-points" rows="3"></textarea></label>
-              <label class="field"><span data-i18n="campaignDetailMustInclude">必须包含</span><textarea id="campaign-brief-must-include" rows="3"></textarea></label>
-              <label class="field"><span data-i18n="campaignDetailMustAvoid">禁止表达</span><textarea id="campaign-brief-must-avoid" rows="3"></textarea></label>
-              <label class="field"><span data-i18n="campaignDetailBrandRequirements">品牌要求</span><textarea id="campaign-brief-brand-requirements" rows="3"></textarea></label>
-              <label class="field"><span data-i18n="campaignDetailContentRequirements">内容要求</span><textarea id="campaign-brief-content-requirements" rows="3"></textarea></label>
-              <label class="field"><span data-i18n="campaignDetailPublishingRequirements">发布要求</span><textarea id="campaign-brief-publishing-requirements" rows="3"></textarea></label>
-              <label class="field"><span data-i18n="campaignDetailReferenceNotes">参考 / 备注</span><textarea id="campaign-brief-reference-notes" rows="3"></textarea></label>
+                        <div class="campaign-brief-attachments" id="campaign-brief-attachments-panel">
+              <h3 data-i18n="campaignDetailBriefAttachments">Brief 附件</h3>
+              <div id="campaign-brief-attachment-list" class="campaign-brief-attachment-list"></div>
+              <div class="action-row campaign-brief-attachment-controls">
+                <label class="field"><span data-i18n="campaignDetailUploadFile">上传文件或图片</span><input id="campaign-brief-attachment-file" type="file" multiple accept="image/*,.pdf,.txt,.md,.doc,.docx,.csv"></label>
+                <label class="field"><span data-i18n="campaignDetailPasteLink">粘贴链接</span><input id="campaign-brief-attachment-link" type="url" placeholder="https://"></label>
+                <button class="soft-btn" id="campaign-brief-attachment-add-link" type="button" data-i18n="campaignDetailAddLink">添加链接</button>
+              </div>
             </div>
-            <div class="action-row"><button class="primary-btn" id="campaign-brief-save" type="button" data-i18n="campaignDetailSaveBrief">保存 Brief</button></div>
+            <div id="campaign-brief-blocks" class="campaign-brief-blocks"></div>
+            <div class="action-row">
+              <button class="soft-btn" id="campaign-brief-add-block" type="button" data-i18n="campaignDetailAddBriefBlock">添加一项</button>
+              <button class="soft-btn" id="campaign-brief-ai-extract" type="button" data-i18n="campaignDetailExtractBrief">用 AI 抽取 Brief</button>
+              <button class="primary-btn" id="campaign-brief-save" type="button" data-i18n="campaignDetailSaveBrief">保存 Brief</button>
+            </div>
+            <p class="hint" id="campaign-brief-ai-status" hidden></p>
+            <div id="campaign-brief-ai-draft" class="campaign-brief-ai-draft" hidden></div>
           </section>
 
           <section class="section-card campaign-detail-section" id="campaign-detail-panel-brief-review" data-campaign-section="content-review" data-campaign-tab-panel="brief">
@@ -1906,9 +1923,12 @@
             <div class="form-grid three">
               <label class="field"><span data-i18n="campaignDetailPartnerCreator">合作达人</span><select id="content-submission-relation"></select></label>
               <label class="field"><span data-i18n="campaignDetailContentType">内容类型</span><select id="content-submission-type"><option value="script" data-i18n="campaignDetailContentScript">脚本</option><option value="copy" data-i18n="campaignDetailContentCopy">文案</option><option value="video_draft" data-i18n="campaignDetailContentVideoDraft">视频审核稿</option><option value="other" data-i18n="campaignDetailContentOther">其他</option></select></label>
-              <label class="field"><span data-i18n="campaignDetailContentReference">内容 / 文件引用</span><input id="content-submission-reference" type="text"></label>
+              <label class="field"><span data-i18n="campaignDetailContentReference">内容 / 文件引用</span><input id="content-submission-reference" type="text" placeholder="https://"></label>
             </div>
-            <div class="action-row"><button class="secondary-btn" id="content-submission-create" type="button" data-i18n="campaignDetailSubmitForReview">提交审核内容</button></div>
+            <div class="action-row campaign-brief-attachment-controls">
+              <label class="field"><span data-i18n="campaignDetailUploadFile">上传文件或图片</span><input id="content-submission-file" type="file" multiple accept="image/*,.pdf,.txt,.md,.doc,.docx,.csv"></label>
+              <button class="secondary-btn" id="content-submission-create" type="button" data-i18n="campaignDetailSubmitForReview">提交审核内容</button>
+            </div>
             <div id="content-submission-list" class="campaign-publication-performance-list"></div>
           </section>
         </div>
