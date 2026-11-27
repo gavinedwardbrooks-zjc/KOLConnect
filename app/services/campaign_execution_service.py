@@ -459,6 +459,8 @@ class CampaignExecutionService:
             return {"status": "unavailable", "reason": "brief_not_configured", "findings": []}
         must_include = self._brief_requirement_text(brief, blocks, "must_include", "必须包含")
         must_avoid = self._brief_requirement_text(brief, blocks, "must_avoid", "禁止表达")
+        if not self._brief_lines(must_include) and not self._brief_lines(must_avoid):
+            return {"status": "unavailable", "reason": "brief_rules_not_configured", "findings": []}
         text = "\n".join(
             [str(submission["content_reference"] or "")]
             + [str(item.get("link_url") or item.get("filename") or "") for item in attachments]
@@ -576,6 +578,17 @@ class CampaignExecutionService:
 
 
     @staticmethod
+    def _brief_mapping(brief) -> dict[str, Any]:
+        if brief is None:
+            return {}
+        if isinstance(brief, dict):
+            return brief
+        try:
+            return dict(brief)
+        except (TypeError, ValueError):
+            return {}
+
+    @staticmethod
     def _brief_requirement_text(brief, blocks: list[dict[str, Any]], field: str, title: str) -> str:
         named = []
         for block in blocks or []:
@@ -583,7 +596,7 @@ class CampaignExecutionService:
                 named.append(str(block.get("body") or ""))
         if named:
             return "\n".join(named)
-        return str((brief or {}).get(field) or "")
+        return str(CampaignExecutionService._brief_mapping(brief).get(field) or "")
 
     @staticmethod
     def _brief_lines(value: object) -> list[str]:

@@ -1916,16 +1916,23 @@
 
           <section class="section-card campaign-detail-section" id="campaign-detail-panel-brief-review" data-campaign-section="content-review" data-campaign-tab-panel="brief">
             <div class="campaign-detail-section-heading"><div><p class="eyebrow" data-i18n="campaignDetailContentReviewEyebrow">CONTENT REVIEW</p><h2 data-i18n="campaignDetailContentReview">内容提交与人工审核</h2></div></div>
-            <p class="hint" data-i18n="campaignDetailHumanReviewHint">AI 一审为未来可选辅助，人工审核始终是最终状态。</p>
+            <p class="hint" data-i18n="campaignDetailHumanReviewHint">「规则一审」是对照 Campaign Brief「必须包含」和「禁止表达」的确定规则初审，不是大模型审稿，也不会改人工审核状态。人工审核始终是最终状态。</p>
             <div class="form-grid three">
               <label class="field"><span data-i18n="campaignDetailPartnerCreator">合作达人</span><select id="content-submission-relation"></select></label>
               <label class="field"><span data-i18n="campaignDetailContentType">内容类型</span><select id="content-submission-type"><option value="script" data-i18n="campaignDetailContentScript">脚本</option><option value="copy" data-i18n="campaignDetailContentCopy">文案</option><option value="video_draft" data-i18n="campaignDetailContentVideoDraft">视频审核稿</option><option value="other" data-i18n="campaignDetailContentOther">其他</option></select></label>
-              <label class="field"><span data-i18n="campaignDetailContentReference">内容 / 文件引用</span><input id="content-submission-reference" type="text" placeholder="https://"></label>
+              <label class="field"><span data-i18n="campaignDetailContentReference">内容 / 文件引用</span><input id="content-submission-reference" type="text" placeholder="https://"><small class="hint" id="content-submission-reference-hint" data-i18n="campaignDetailContentReferenceHint">可粘贴完整 http(s) 链接；只写 https:// 不是有效链接。视频请用链接提交，不要上传视频文件。</small></label>
             </div>
+            <p class="hint" data-i18n="campaignDetailSubmissionUploadHint">可上传图片、PDF、文本和 Word/CSV，单个不超过 8MB；选好后先出现在待提交列表，再点「提交审核内容」才会保存。</p>
             <div class="action-row campaign-brief-attachment-controls">
               <input id="content-submission-file" type="file" multiple accept="image/*,.pdf,.txt,.md,.doc,.docx,.csv" hidden>
               <button class="soft-btn" id="content-submission-add-file" type="button" data-i18n="campaignDetailUploadFile">上传文件或图片</button>
+              <label class="field"><span data-i18n="campaignDetailPasteLink">粘贴链接</span><input id="content-submission-link" type="url" placeholder="https://"></label>
+              <button class="soft-btn" id="content-submission-add-link" type="button" data-i18n="campaignDetailAddLink">添加链接</button>
               <button class="secondary-btn" id="content-submission-create" type="button" data-i18n="campaignDetailSubmitForReview">提交审核内容</button>
+            </div>
+            <div id="content-submission-pending" class="campaign-brief-attachments" hidden>
+              <h3 data-i18n="campaignDetailPendingSubmissionItems">待提交文件或链接</h3>
+              <div id="content-submission-pending-list" class="campaign-brief-attachment-list"></div>
             </div>
             <div id="content-submission-list" class="campaign-publication-performance-list"></div>
           </section>

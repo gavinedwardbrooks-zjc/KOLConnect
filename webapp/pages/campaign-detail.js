@@ -35,7 +35,7 @@
   let briefAttachments = [];
   let briefAiDraft = null;
   let briefAiCapability = null;
-  let pendingSubmissionFiles = [];
+  let pendingSubmissionAttachments = [];
   let campaignPerformanceError = false;
   let selectedObservationWindow = "12h";
   let campaignBrief = null;
@@ -682,6 +682,86 @@
     status.className = `hint${isError ? " is-error" : ""}`;
   }
 
+
+  function reviewStatusLabel(status) {
+    const labels = {
+      pending: t("campaignDetailPendingHumanReview"),
+      approved: t("campaignDetailReviewApproved"),
+      changes_requested: t("campaignDetailReviewChangesRequested"),
+      rejected: t("campaignDetailReviewRejected"),
+    };
+    return labels[status] || status || t("campaignDetailPendingHumanReview");
+  }
+
+  function unwrapAiReview(result) {
+    if (result && typeof result === "object" && result.ai_review && typeof result.ai_review === "object") {
+      return result.ai_review;
+    }
+    return result && typeof result === "object" ? result : {};
+  }
+
+  function firstPassResultCopy(review) {
+    const findings = Array.isArray(review?.findings) ? review.findings : [];
+    const status = String(review?.status || "");
+    const reason = String(review?.reason || "");
+    if (reason === "brief_rules_not_configured") return t("campaignDetailFirstPassNoRules");
+    if (status === "unavailable" || reason === "brief_not_configured") return t("campaignDetailFirstPassBriefMissing");
+    if (findings.length) return t("campaignDetailFirstPassFindings", { count: findings.length });
+    return t("campaignDetailFirstPassClear");
+  }
+
+  function isRejectedVideoFile(file) {
+    const type = String(file?.type || "").toLowerCase();
+    const name = String(file?.name || "").toLowerCase();
+    if (type.startsWith("video/")) return true;
+    return /\.(mp4|mov|m4v|avi|mkv|webm|wmv|flv|mpeg|mpg|3gp)$/.test(name);
+  }
+
+  function updateSubmissionReferenceHint() {
+    const hint = element("content-submission-reference-hint");
+    if (!hint) return;
+    hint.textContent = element("content-submission-type")?.value === "video_draft"
+      ? t("campaignDetailVideoDraftHint")
+      : t("campaignDetailContentReferenceHint");
+  }
+
+  function renderPendingSubmissionAttachments() {
+    const list = element("content-submission-pending-list");
+    const wrap = element("content-submission-pending");
+    renderAttachmentList(list, pendingSubmissionAttachments, index => {
+      pendingSubmissionAttachments.splice(index, 1);
+      renderPendingSubmissionAttachments();
+    });
+    if (wrap) wrap.hidden = pendingSubmissionAttachments.length === 0;
+  }
+
+  async function addPendingSubmissionFiles(fileList) {
+    const files = Array.from(fileList || []);
+    for (const file of files) {
+      if (isRejectedVideoFile(file)) {
+        getApp().showError(new Error(t("campaignDetailVideoFileNotAllowed")));
+        continue;
+      }
+      if (Number(file.size || 0) > 8 * 1024 * 1024) {
+        getApp().showError(new Error(t("campaignDetailAttachmentTooLarge")));
+        continue;
+      }
+      await readFilesIntoAttachments([file], pendingSubmissionAttachments);
+    }
+    renderPendingSubmissionAttachments();
+  }
+
+  function addPendingSubmissionLink() {
+    const input = element("content-submission-link");
+    if (!isHttpUrl(input?.value)) {
+      getApp().showError(new Error(t("campaignDetailInvalidLink")));
+      return;
+    }
+    pendingSubmissionAttachments.push({ kind: "link", link_url: input.value.trim() });
+    input.value = "";
+    renderPendingSubmissionAttachments();
+  }
+
   function renderSubmissions() {
     const select = element("content-submission-relation");
     const list = element("content-submission-list");
@@ -695,9 +775,10 @@
       const card = document.createElement("article");
       card.className = "campaign-publication-performance-card";
       const title = document.createElement("strong");
-      title.textContent = `${item.content_type} · ${item.review_status === "pending" ? t("campaignDetailPendingHumanReview") : item.review_status}`;
+      title.textContent = `${item.content_type} · ${reviewStatusLabel(item.review_status)}`;
       const reference = document.createElement("div");
-      const refText = item.content_reference || "";
+      const refText = String(item.content_reference || "").trim();
+      const attachments = item.attachments || [];
       if (isHttpUrl(refText)) {
         const link = document.createElement("a");
         link.href = refText;
@@ -705,10 +786,12 @@
         link.rel = "noopener noreferrer";
         link.textContent = refText;
         reference.appendChild(link);
-      } else {
-        reference.textContent = refText || "--";
+      } else if (refText) {
+        reference.textContent = refText;
+      } else if (!attachments.length) {
+        reference.textContent = t("campaignDetailMissingContentReference");
       }
-      (item.attachments || []).forEach(attachment => {
+      attachments.forEach(attachment => {
         const line = document.createElement("div");
         if (attachment.kind === "link" && attachment.link_url) {
           const link = document.createElement("a");
@@ -738,6 +821,7 @@
       firstPass.type = "button";
       firstPass.dataset.submissionAiReview = item.submission_id;
       firstPass.textContent = t("campaignDetailRulesFirstPass");
+      firstPass.title = t("campaignDetailRulesFirstPassHint");
       actions.appendChild(firstPass);
       ["approved", "changes_requested", "rejected"].forEach(status => {
         const button = document.createElement("button");
@@ -748,19 +832,18 @@
         button.textContent = t({ approved: "campaignDetailReviewApproved", changes_requested: "campaignDetailReviewChangesRequested", rejected: "campaignDetailReviewRejected" }[status]);
         actions.appendChild(button);
       });
-      const findings = submissionReviewFindings.get(item.submission_id);
-      if (findings) {
+      const firstPassResult = submissionReviewFindings.get(item.submission_id);
+      if (firstPassResult) {
         const result = document.createElement("small");
         result.className = "hint";
-        result.textContent = findings.length
-          ? t("campaignDetailFirstPassFindings", { count: findings.length })
-          : t("campaignDetailFirstPassClear");
+        result.textContent = firstPassResultCopy(firstPassResult);
         card.append(title, reference, note, result, actions);
       } else {
         card.append(title, reference, note, actions);
       }
       list.appendChild(card);
     });
+    updateSubmissionReferenceHint();
   }
 
   async function reloadBriefAndSubmissions() {
@@ -891,18 +974,23 @@
   async function createSubmission() {
     const relationId = element("content-submission-relation")?.value;
     if (!relationId) return;
-    const attachments = [];
+    await addPendingSubmissionFiles(element("content-submission-file")?.files);
+    const attachments = pendingSubmissionAttachments.map(item => ({ ...item }));
     const reference = element("content-submission-reference")?.value.trim() || "";
-    if (isHttpUrl(reference)) attachments.push({ kind: "link", link_url: reference });
-    await readFilesIntoAttachments(element("content-submission-file")?.files, attachments);
+    if (isHttpUrl(reference) && !attachments.some(item => item.kind === "link" && item.link_url === reference)) {
+      attachments.push({ kind: "link", link_url: reference });
+    }
     await global.KOLConnectAPI.post(`/api/campaign-creators/${encodeURIComponent(relationId)}/submissions`, {
       content_type: element("content-submission-type")?.value,
       content_reference: reference,
       attachments,
       source: "manual",
     }, { signal: resources.signal });
+    pendingSubmissionAttachments = [];
     if (element("content-submission-reference")) element("content-submission-reference").value = "";
     if (element("content-submission-file")) element("content-submission-file").value = "";
+    if (element("content-submission-link")) element("content-submission-link").value = "";
+    renderPendingSubmissionAttachments();
     await reloadBriefAndSubmissions();
   }
 
@@ -913,7 +1001,12 @@
         `/api/content-submissions/${encodeURIComponent(firstPass.dataset.submissionAiReview)}/ai-review`,
         {}, { signal: resources.signal },
       );
-      submissionReviewFindings.set(firstPass.dataset.submissionAiReview, Array.isArray(result.findings) ? result.findings : []);
+      const review = unwrapAiReview(result);
+      submissionReviewFindings.set(firstPass.dataset.submissionAiReview, {
+        status: String(review.status || ""),
+        reason: String(review.reason || ""),
+        findings: Array.isArray(review.findings) ? review.findings : [],
+      });
       renderSubmissions();
       return;
     }
@@ -2555,6 +2648,7 @@
       campaignPerformanceError = false;
       campaignBrief = null;
       contentSubmissions = [];
+      pendingSubmissionAttachments = [];
       fxRates = new Map();
       activeDetailTab = "overview";
       activePerformanceView = "overview";
@@ -2626,6 +2720,20 @@
       listen("content-submission-add-file", "click", () => {
         element("content-submission-file")?.click();
       });
+      listen("content-submission-file", "change", () => {
+        const input = element("content-submission-file");
+        addPendingSubmissionFiles(input?.files).then(() => {
+          if (input) input.value = "";
+        }).catch(handleError);
+      });
+      listen("content-submission-add-link", "click", () => {
+        try {
+          addPendingSubmissionLink();
+        } catch (error) {
+          handleError(error);
+        }
+      });
+      listen("content-submission-type", "change", updateSubmissionReferenceHint);
       listen("campaign-brief-attachment-add-link", "click", () => {
         const input = element("campaign-brief-attachment-link");
         if (!isHttpUrl(input?.value)) {
