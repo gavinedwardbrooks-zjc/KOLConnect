@@ -175,6 +175,22 @@
     return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(number);
   }
 
+  function formatCompactCount(value, empty) {
+    const blank = empty === undefined ? "--" : empty;
+    if (global.KOLConnectCompactNumber?.formatCompactCount) {
+      return global.KOLConnectCompactNumber.formatCompactCount(value, blank);
+    }
+    return value == null || value === "" ? blank : formatNumber(value);
+  }
+
+  function formatExactCount(value, empty) {
+    const blank = empty === undefined ? "--" : empty;
+    if (global.KOLConnectCompactNumber?.formatExactCount) {
+      return global.KOLConnectCompactNumber.formatExactCount(value, blank);
+    }
+    return value == null || value === "" ? blank : formatNumber(value);
+  }
+
   function formatBeijingDisplayTime(value, fallback) {
     const empty = fallback != null ? fallback : "";
     if (global.KOLConnectDateTime?.formatBeijingTime) {
@@ -205,7 +221,7 @@
     if (!change || !change.metric) return t("dashboardNoTrend");
     const metric = change.metric === "median_views" ? t("dashboardMedianViews") : t("dashboardFollowers");
     const direction = change.direction === "growth" ? t("dashboardGrowth") : t("dashboardDecline");
-    return `${metric}${direction} ${formatNumber(Math.abs(Number(change.delta) || 0))}`;
+    return `${metric}${direction} ${formatCompactCount(Math.abs(Number(change.delta)))}`;
   }
 
   function setText(id, value) {
@@ -354,7 +370,7 @@
       cooperation.cost_totals_by_currency,
       cooperation.cost_unknown_currency_total,
     ));
-    setText("dashboard-total-views", formatNumber(cooperation.total_views));
+    setText("dashboard-total-views", formatCompactCount(cooperation.total_views));
     setText("dashboard-cooperation-cpm", formatCpmValue(consoleCpmWindows, "24h"));
     renderHealthSummary(data?.health_summary);
     renderV2Dashboard(data);
@@ -703,13 +719,13 @@
     Object.entries(labels).forEach(([platform, label]) => {
       const row = byPlatform.get(platform) || {};
       setText(`platform-${platform}-creators`, formatNumber(row.creator_count || 0));
-      setText(`platform-${platform}-followers-median`, row.followers_median == null ? "--" : formatNumber(row.followers_median));
-      setText(`platform-${platform}-followers-average`, row.followers_average == null ? "--" : formatNumber(row.followers_average));
+      setText(`platform-${platform}-followers-median`, row.followers_median == null ? "--" : formatCompactCount(row.followers_median));
+      setText(`platform-${platform}-followers-average`, row.followers_average == null ? "--" : formatCompactCount(row.followers_average));
       setText(`platform-${platform}-relations`, formatNumber(row.campaign_creator_count || 0));
       setText(`platform-${platform}-publish-rate`, formatPercent(row.publish_rate));
-      setText(`platform-${platform}-views`, formatNumber(row.views_total || 0));
-      setText(`platform-${platform}-likes`, formatNumber(row.likes_total || 0));
-      setText(`platform-${platform}-comments`, formatNumber(row.comments_total || 0));
+      setText(`platform-${platform}-views`, row.views_total == null ? "--" : formatCompactCount(row.views_total));
+      setText(`platform-${platform}-likes`, row.likes_total == null ? "--" : formatExactCount(row.likes_total));
+      setText(`platform-${platform}-comments`, row.comments_total == null ? "--" : formatExactCount(row.comments_total));
       setText(`platform-${platform}-engagement`, formatPercent(row.visible_engagement_rate));
       setText(`platform-${platform}-cost`, formatMoneyTotal(
         row.cost_total,

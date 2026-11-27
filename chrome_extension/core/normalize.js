@@ -45,7 +45,7 @@ export function parseHumanCount(value) {
   // Counts commonly include labels after the multiplier, for example
   // "2.3万次观看" or "23K views".
   const multiplierMatch = raw.match(
-    /[\d.,]\s*(?:(mio|mil|mi|m|k|b)(?![a-z])|(万|萬|億|亿))/i
+    /[\d.,]\s*(?:(mio|mil|mi|m|k|b)(?![a-z])|(万|萬|億|亿|千|仟))/i
   );
   const unit = (multiplierMatch?.[1] || multiplierMatch?.[2] || "").toLowerCase();
   raw = raw.replace(/[^\d.,-]/g, "");
@@ -76,6 +76,8 @@ export function parseHumanCount(value) {
   const multipliers = {
     k: 1_000,
     mil: 1_000,
+    千: 1_000,
+    仟: 1_000,
     m: 1_000_000,
     mi: 1_000_000,
     mio: 1_000_000,

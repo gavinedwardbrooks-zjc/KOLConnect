@@ -569,6 +569,12 @@
   const formatNumber = (value) => value == null
     ? "—"
     : new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 0 }).format(value);
+  const formatCompactCount = (value) => (
+    globalThis.KOLConnectCompactNumber?.formatCompactCount(value, "—") ?? formatNumber(value)
+  );
+  const formatExactCount = (value) => (
+    globalThis.KOLConnectCompactNumber?.formatExactCount(value, "—") ?? formatNumber(value)
+  );
   const formatPercent = (value) => value == null ? "—" : `${Number(value).toFixed(2)}%`;
   const contentTypeLabel = (value) => ({
     video: "视频",
@@ -853,7 +859,7 @@
     fieldElements.username.textContent = username || "—";
     fieldElements.creator_name.textContent = displayName;
     fieldElements.followers.textContent = profile?.followers
-      ? formatNumber(Number(profile.followers))
+      ? formatCompactCount(Number(profile.followers))
       : "—";
     fieldElements.bio.textContent = profile?.bio || "暂无公开简介";
     fieldElements.capture_status.textContent = profile?.capture_status || "idle";
@@ -955,7 +961,7 @@
     if (!analysis) {
       for (const element of Object.values(contentSummaryFields)) element.textContent = "—";
       for (const element of Object.values(coreMetricFields)) element.textContent = "—";
-      coreMetricFields.followers.textContent = formatNumber(state.profile?.followers ?? null);
+      coreMetricFields.followers.textContent = formatCompactCount(state.profile?.followers ?? null);
       contentStatus.textContent = state.contentLoading ? "正在分析…" : "尚未分析。";
       contentDetails.hidden = true;
       updateContentDiagnostic();
@@ -974,9 +980,9 @@
     contentSummaryFields.valid_views_count.textContent = `${view.metrics.validViews}/${total}`;
     contentSummaryFields.valid_publish_time_count.textContent = `${view.items.filter((item) => AssistantData.publishedTime(item) !== null).length}/${total}`;
     contentSummaryFields.valid_engagement_count.textContent = `${view.items.filter((item) => item.engagement_rate?.value != null).length}/${total}`;
-    contentSummaryFields.average_views.textContent = formatNumber(view.metrics.averageViews);
-    contentSummaryFields.median_views.textContent = formatNumber(view.metrics.medianViews);
-    contentSummaryFields.average_likes.textContent = formatNumber(view.metrics.averageLikes);
+    contentSummaryFields.average_views.textContent = formatCompactCount(view.metrics.averageViews);
+    contentSummaryFields.median_views.textContent = formatCompactCount(view.metrics.medianViews);
+    contentSummaryFields.average_likes.textContent = formatExactCount(view.metrics.averageLikes);
     contentSummaryFields.coverage.textContent = `播放 ${view.metrics.validViews}/${total} · 点赞 ${view.metrics.validLikes}/${total}`;
     contentSummaryFields.weighted_engagement_rate.textContent = formatPercent(view.metrics.weightedEngagementRate);
     const coverage = analysis.range_coverage || {};
@@ -998,9 +1004,9 @@
       contentSummaryFields.time_coverage.textContent = `按条数采集 · 发现 ${discoveredCount} 条 · 返回 ${returnedCount} 条 · ${itemNote}`;
     }
     contentSummaryFields.capture_status.textContent = analysis.capture_status || "—";
-    coreMetricFields.followers.textContent = formatNumber(state.profile?.followers ?? null);
-    coreMetricFields.average_views.textContent = formatNumber(view.metrics.averageViews);
-    coreMetricFields.average_likes.textContent = formatNumber(view.metrics.averageLikes);
+    coreMetricFields.followers.textContent = formatCompactCount(state.profile?.followers ?? null);
+    coreMetricFields.average_views.textContent = formatCompactCount(view.metrics.averageViews);
+    coreMetricFields.average_likes.textContent = formatExactCount(view.metrics.averageLikes);
     coreMetricFields.sample_count.textContent = String(total);
     const passiveLabels = {
       CAPTURE_L1_ACTIVE: "L1 被动网络采集（高置信度）。",
@@ -1054,7 +1060,7 @@
       const metrics = create(
         "div",
         "kol-content-item-metrics",
-        `播放 ${formatNumber(item.views?.value)} · 点赞 ${formatNumber(item.likes?.value)} · 评论 ${formatNumber(item.comments?.value)} · ${
+        `播放 ${formatCompactCount(item.views?.value)} · 点赞 ${formatExactCount(item.likes?.value)} · 评论 ${formatExactCount(item.comments?.value)} · ${
           item.published_at?.value
             ? `发布时间 ${new Date(item.published_at.value).toLocaleDateString()}`
             : "发布时间未知"

@@ -2988,11 +2988,13 @@ class Handler(BaseHTTPRequestHandler):
             detail = str(error.get("code") or "") if isinstance(error, dict) else str(error or "")
             log_event("API", f"{self.command} {urlparse(self.path).path} | {outcome} | status={status}{f' | {detail}' if detail else ''}")
 
-    def _binary(self, data: bytes, content_type: str, filename: str) -> None:
+    def _binary(self, data: bytes, content_type: str, filename: str, *, inline: bool = False) -> None:
         try:
             self.send_response(200)
+            safe_name = str(filename or "attachment").replace('"', "").replace("\r", "").replace("\n", "")
+            disposition = "inline" if inline else "attachment"
             self.send_header("Content-Type", content_type)
-            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self.send_header("Content-Disposition", f'{disposition}; filename="{safe_name}"')
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Trace-ID", self._request_trace_id())
             self.send_header("Content-Length", str(len(data)))

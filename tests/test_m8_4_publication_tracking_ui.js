@@ -17,7 +17,7 @@ assert.match(page, /publications\/\$\{encodeURIComponent\(publicationId\)\}\/ref
 assert.match(page, /campaigns\/\$\{encodeURIComponent\(campaignId\)\}\/publication-capture-batches/);
 assert.match(page, /X-KOLConnect-Publication-Capture-CSRF/);
 assert.match(page, /schedulePublicationBatchPoll/);
-assert.match(page, /value === null \|\| value === undefined \|\| value === "" \? "—"/);
+assert.match(page, /value === null \|\| value === undefined \|\| value === ""\) return "—"/);
 assert.match(page, /result\.status === "SUCCESS"/);
 assert.match(html, /用 Chrome 插件批量采集/);
 assert.doesNotMatch(html, /一键更新全部视频/);

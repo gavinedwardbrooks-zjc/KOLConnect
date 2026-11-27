@@ -3830,3 +3830,30 @@ button {
   gap: 8px;
   flex-wrap: wrap;
 }
+
+.campaign-publication-views-value {
+  cursor: pointer;
+  text-decoration: underline dotted;
+}
+.campaign-publication-views-edit {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.campaign-publication-views-edit input {
+  width: 8rem;
+}
+.campaign-brief-attachment-open {
+  justify-self: start;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+  text-decoration: underline;
+}
+.campaign-brief-attachment-item img.campaign-brief-attachment-open {
+  cursor: pointer;
+}

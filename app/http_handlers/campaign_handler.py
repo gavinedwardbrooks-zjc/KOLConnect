@@ -2,6 +2,8 @@
 
 import re
 
+from services.campaign_asset_store import CampaignAssetError
+
 
 CAMPAIGN_NOT_FOUND = "CAMPAIGN_NOT_FOUND"
 
@@ -269,9 +271,14 @@ def handle(handler, request: dict, context: dict) -> bool:
     campaign_creator_publication_history_match = re.fullmatch(
         r"/api/campaign-creators/([^/]+)/publications/([^/]+)/performance/history", path
     )
+    campaign_creator_publication_views_match = re.fullmatch(
+        r"/api/campaign-creators/([^/]+)/publications/([^/]+)/performance/views", path
+    )
     campaign_creator_publication_performance_match = re.fullmatch(
         r"/api/campaign-creators/([^/]+)/publications/([^/]+)/performance", path
     )
+    campaign_asset_open_match = re.fullmatch(r"/api/campaign-assets/([^/]+)/open", path)
+    campaign_asset_match = re.fullmatch(r"/api/campaign-assets/([^/]+)", path)
     campaign_creator_match = re.fullmatch(r"/api/campaign-creators/([^/]+)", path)
     campaign_creator_execution_match = re.fullmatch(r"/api/campaign-creators/([^/]+)/execution", path)
     campaign_creator_submissions_match = re.fullmatch(r"/api/campaign-creators/([^/]+)/submissions", path)
@@ -346,6 +353,48 @@ def handle(handler, request: dict, context: dict) -> bool:
                 campaign_creator_publications_match.group(1), payload
             )
             handler._json({"ok": True, "campaign_creator": record}, status=201)
+        except (RuntimeError, ValueError) as exc:
+            handler._repository_error(exc)
+        return True
+
+    if method == "GET" and campaign_asset_match:
+        try:
+            asset = context["services"]["campaign_execution"].get_stored_asset(campaign_asset_match.group(1))
+            inline = str((query.get("inline") or [""])[0]).strip().lower() in {"1", "true", "yes"}
+            handler._binary(asset["content"], asset["mime_type"], asset["filename"], inline=inline)
+        except CampaignAssetError as exc:
+            status = 404 if exc.code == "ATTACHMENT_NOT_FOUND" else 400
+            handler._json({"ok": False, "error": {"code": exc.code, "message": str(exc)}}, status=status)
+        except (RuntimeError, ValueError) as exc:
+            handler._repository_error(exc)
+        return True
+
+    if method == "POST" and campaign_asset_open_match:
+        try:
+            result = context["services"]["campaign_execution"].open_stored_asset(campaign_asset_open_match.group(1))
+            handler._json({"ok": True, **result})
+        except CampaignAssetError as exc:
+            status = 404 if exc.code == "ATTACHMENT_NOT_FOUND" else 400
+            handler._json({"ok": False, "error": {"code": exc.code, "message": str(exc)}}, status=status)
+        except OSError:
+            handler._json({"ok": False, "error": {"code": "OPEN_FAILED", "message": "无法用系统应用打开该附件。"}}, status=500)
+        except (RuntimeError, ValueError) as exc:
+            handler._repository_error(exc)
+        return True
+
+    if method == "POST" and campaign_creator_publication_views_match:
+        payload = request["get_payload"]()
+        raw_views = payload.get("views") if isinstance(payload, dict) and "views" in payload else (
+            payload.get("value") if isinstance(payload, dict) else payload
+        )
+        try:
+            result = context["services"]["publication_tracking"].record_manual_views(
+                campaign_creator_publication_views_match.group(1),
+                campaign_creator_publication_views_match.group(2),
+                raw_views,
+                refresh_operation_id=(payload.get("refresh_operation_id") if isinstance(payload, dict) else "") or "",
+            )
+            handler._json({"ok": True, **result})
         except (RuntimeError, ValueError) as exc:
             handler._repository_error(exc)
         return True

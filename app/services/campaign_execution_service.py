@@ -8,11 +8,15 @@ from typing import Any, Callable
 
 from services.campaign_asset_store import (
     CampaignAssetError,
+    attachment_access_urls,
+    campaign_assets_dir,
     decode_asset_payload,
     delete_asset_file,
     is_http_url,
     new_attachment_id,
     normalize_link,
+    open_local_asset,
+    resolve_asset_path,
     write_asset_file,
 )
 from storage.sqlite_workbook_store import SQLiteWorkbookStore
@@ -288,7 +292,7 @@ class CampaignExecutionService:
                 "SELECT * FROM campaign_brief_attachments WHERE campaign_id=? AND block_id=? ORDER BY created_at",
                 (campaign_id, block_id),
             ).fetchall()
-        return [dict(row) for row in rows]
+        return [self._serialize_attachment(dict(row)) for row in rows]
 
     def _sync_legacy_brief_blocks(self, connection, campaign_id: str, values: dict[str, Any], now: str) -> None:
         if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='campaign_brief_blocks'").fetchone() is None:
@@ -493,7 +497,7 @@ class CampaignExecutionService:
             "SELECT * FROM content_submission_attachments WHERE submission_id=? ORDER BY created_at",
             (submission_id,),
         ).fetchall()
-        return [dict(row) for row in rows]
+        return [self._serialize_attachment(dict(row)) for row in rows]
 
     def _insert_submission_attachment(self, connection, submission_id: str, raw: dict[str, Any], now: str) -> None:
         if not isinstance(raw, dict):
@@ -510,6 +514,66 @@ class CampaignExecutionService:
                 decoded["mime_type"], decoded["link_url"], storage_key, now,
             ),
         )
+
+    @staticmethod
+    def _serialize_attachment(row: dict[str, Any]) -> dict[str, Any]:
+        item = dict(row)
+        if str(item.get("kind") or "") != "link" and item.get("attachment_id") and item.get("storage_key"):
+            item.update(attachment_access_urls(
+                str(item["attachment_id"]),
+                str(item.get("kind") or ""),
+                str(item.get("mime_type") or ""),
+            ))
+        return item
+
+    def get_stored_asset(self, attachment_id: str) -> dict[str, Any]:
+        normalized = str(attachment_id or "").strip()
+        if not normalized:
+            raise CampaignAssetError("ATTACHMENT_NOT_FOUND", "附件不存在。")
+        with self._connection_factory().read_connection() as connection:
+            row = None
+            if connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='campaign_brief_attachments'"
+            ).fetchone():
+                row = connection.execute(
+                    "SELECT attachment_id, kind, filename, mime_type, storage_key "
+                    "FROM campaign_brief_attachments WHERE attachment_id=?",
+                    (normalized,),
+                ).fetchone()
+            if row is None and connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='content_submission_attachments'"
+            ).fetchone():
+                row = connection.execute(
+                    "SELECT attachment_id, kind, filename, mime_type, storage_key "
+                    "FROM content_submission_attachments WHERE attachment_id=?",
+                    (normalized,),
+                ).fetchone()
+        if row is None:
+            raise CampaignAssetError("ATTACHMENT_NOT_FOUND", "附件不存在。")
+        record = dict(row)
+        if str(record.get("kind") or "") == "link" or not record.get("storage_key"):
+            raise CampaignAssetError("ATTACHMENT_NOT_FOUND", "该附件没有可打开的本地文件。")
+        path = resolve_asset_path(str(record["storage_key"]))
+        if path is None:
+            raise CampaignAssetError("ATTACHMENT_NOT_FOUND", "附件文件不存在或路径无效。")
+        return {
+            "attachment_id": str(record["attachment_id"]),
+            "filename": str(record.get("filename") or path.name),
+            "mime_type": str(record.get("mime_type") or "application/octet-stream"),
+            "kind": str(record.get("kind") or "file"),
+            "path": path,
+            "content": path.read_bytes(),
+        }
+
+    def open_stored_asset(self, attachment_id: str, opener=None) -> dict[str, Any]:
+        asset = self.get_stored_asset(attachment_id)
+        resolved = asset["path"].resolve()
+        root = campaign_assets_dir().resolve()
+        if root not in resolved.parents and resolved.parent != root:
+            raise CampaignAssetError("ATTACHMENT_NOT_FOUND", "附件文件不存在或路径无效。")
+        open_local_asset(resolved, opener=opener)
+        return {"filename": asset["filename"]}
+
 
     @staticmethod
     def _brief_requirement_text(brief, blocks: list[dict[str, Any]], field: str, title: str) -> str:

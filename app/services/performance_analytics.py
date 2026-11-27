@@ -151,6 +151,9 @@ def _trusted_views(observation: dict[str, Any]) -> float | None:
         return None
     provenance = observation.get("field_provenance") if isinstance(observation.get("field_provenance"), dict) else {}
     field = provenance.get("views") if isinstance(provenance.get("views"), dict) else {}
+    source = str(field.get("source") or observation.get("source") or "").strip().lower()
+    if source in {"operator_manual", "manual"}:
+        return value
     confidence = str(field.get("confidence") or observation.get("confidence") or "").strip().lower()
     if confidence == "low":
         return None

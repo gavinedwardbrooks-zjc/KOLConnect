@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import base64
 import binascii
+import os
 import re
+import subprocess
+import sys
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -22,6 +26,34 @@ class CampaignAssetError(ValueError):
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)
         self.code = code
+
+
+def attachment_access_urls(attachment_id: str, kind: str = "", mime_type: str = "") -> dict[str, str]:
+    """Return local API paths for a stored campaign asset, never a filesystem path."""
+    normalized = str(attachment_id or "").strip()
+    if not normalized:
+        return {}
+    download_url = f"/api/campaign-assets/{normalized}"
+    urls = {"download_url": download_url, "open_url": f"{download_url}/open"}
+    lowered_kind = str(kind or "").strip().lower()
+    mime = str(mime_type or "").strip().lower()
+    if lowered_kind == "image" or mime.startswith("image/"):
+        urls["preview_url"] = f"{download_url}?inline=1"
+    return urls
+
+
+def open_local_asset(path: Path, opener: Callable[[Path], object] | None = None) -> None:
+    """Open a previously resolved campaign asset with the OS default application."""
+    target = Path(path)
+    if opener is not None:
+        opener(target)
+        return
+    if sys.platform.startswith("win"):
+        os.startfile(target)  # type: ignore[attr-defined]
+    elif sys.platform == "darwin":
+        subprocess.run(["open", str(target)], check=False)
+    else:
+        subprocess.run(["xdg-open", str(target)], check=False)
 
 
 def campaign_assets_dir(app_data_dir: Path | None = None) -> Path:

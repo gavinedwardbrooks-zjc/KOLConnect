@@ -49,6 +49,22 @@
     if (error?.name !== "AbortError") pageContext?.ui.showError(error);
   }
 
+  function formatCompactCount(value, empty) {
+    const blank = empty === undefined ? "--" : empty;
+    if (global.KOLConnectCompactNumber?.formatCompactCount) {
+      return global.KOLConnectCompactNumber.formatCompactCount(value, blank);
+    }
+    return value == null || value === "" ? blank : formatMetric(value);
+  }
+
+  function formatExactCount(value, empty) {
+    const blank = empty === undefined ? "--" : empty;
+    if (global.KOLConnectCompactNumber?.formatExactCount) {
+      return global.KOLConnectCompactNumber.formatExactCount(value, blank);
+    }
+    return formatMetric(value);
+  }
+
   function formatMetric(value) {
     if (value === null || value === undefined || value === "") return "--";
     const number = Number(value);
@@ -165,7 +181,7 @@
       const identity = document.createElement("strong");
       identity.textContent = accountIdentity(account);
       const followers = document.createElement("small");
-      followers.textContent = t("creatorFollowers", { count: formatMetric(account?.followers) });
+      followers.textContent = t("creatorFollowers", { count: formatCompactCount(account?.followers) });
       button.append(platform, identity, followers);
       return button;
     }));
@@ -260,7 +276,7 @@
     empty.hidden = hasHistory;
     appendHistoryStat(summary, t("creatorHistoryCooperations"), formatMetric(data?.cooperation_count), t("creatorHistoryCooperationsHint"));
     appendHistoryStat(summary, t("creatorHistoryCampaigns"), formatMetric(data?.historical_campaign_count), t("creatorHistoryCampaignsHint"));
-    appendHistoryStat(summary, t("creatorHistoryAverageViews"), formatMetric(data?.average_latest_views), t("creatorHistoryCoverage", { valid: data?.valid_publication_views_count || 0, total: data?.total_historical_publications || 0 }));
+    appendHistoryStat(summary, t("creatorHistoryAverageViews"), formatCompactCount(data?.average_latest_views), t("creatorHistoryCoverage", { valid: data?.valid_publication_views_count || 0, total: data?.total_historical_publications || 0 }));
     appendHistoryStat(summary, t("creatorHistoryAverageEngagement"), data?.average_latest_er == null ? "--" : `${formatMetric(data.average_latest_er)}%`, t("creatorHistoryCoverage", { valid: data?.valid_publication_er_count || 0, total: data?.total_historical_publications || 0 }));
 
     const moneyTitle = document.createElement("h3");
@@ -308,7 +324,7 @@
     if (!measurement || !hasRecordedValue(measurement.value)) return unrecordedLabel();
     const source = measurement.source === "creator_snapshot" ? t("creatorSummarySourceSnapshot") : t("creatorSummarySourceInsights");
     const measuredAt = measurement.measured_at ? ` · ${formatTime(measurement.measured_at)}` : ` · ${t("creatorSummaryTimeUnknown")}`;
-    return `${formatMetric(measurement.value)} · ${source}${measuredAt}`;
+    return `${(measurement.compact ? formatCompactCount : formatMetric)(measurement.value)} · ${source}${measuredAt}`;
   }
 
   function summaryFreshnessLabel(status) {
@@ -533,7 +549,7 @@
     const basicEntries = [
       [t("creatorFieldName"), profile.name],
       [t("creatorFieldPlatform"), profile.platform],
-      [t("creatorFieldFollowers"), hasRecordedValue(profile.followers) ? formatMetric(profile.followers) : ""],
+      [t("creatorFieldFollowers"), hasRecordedValue(profile.followers) ? formatCompactCount(profile.followers) : ""],
       [t("creatorFieldLanguage"), profile.language],
       [t("creatorFieldContentType"), profile.content_category],
       [t("creatorFieldCountry"), profile.country],
@@ -542,8 +558,8 @@
       [t("creatorFieldQuote"), formatRecordedQuote(profile.quote)],
     ];
     const performanceEntries = [
-      [t("creatorFieldAverageViews"), performance.average_views],
-      [t("creatorFieldMedianViews"), performance.median_views],
+      [t("creatorFieldAverageViews"), performance.average_views ? { ...performance.average_views, compact: true } : performance.average_views],
+      [t("creatorFieldMedianViews"), performance.median_views ? { ...performance.median_views, compact: true } : performance.median_views],
       [t("creatorFieldVideoCount"), performance.video_count],
     ];
     renderDefinitionList(
@@ -646,9 +662,9 @@
       const row = document.createElement("tr");
       [
         formatTime(snapshot.captured_at),
-        snapshot.followers || "--",
-        formatMetric(snapshot.average_views),
-        formatMetric(snapshot.median_views),
+        formatCompactCount(snapshot.followers),
+        formatCompactCount(snapshot.average_views),
+        formatCompactCount(snapshot.median_views),
         formatMetric(snapshot.creator_score),
         snapshot.insight_level || "--",
       ].forEach(value => {
@@ -672,7 +688,7 @@
       link.rel = "noreferrer";
       link.textContent = video.video_url || video.video_key || t("creatorVideo");
       const metric = document.createElement("span");
-      metric.textContent = t("creatorVideoMetrics", { views: video.views || "--", likes: video.likes || "--", comments: video.comments || "--" });
+      metric.textContent = t("creatorVideoMetrics", { views: formatCompactCount(video.views), likes: formatExactCount(video.likes), comments: formatExactCount(video.comments) });
       item.append(link, metric);
       return item;
     }));
@@ -769,7 +785,7 @@
       [t("creatorAccount"), account ? accountIdentity(account) : ""],
       [t("creatorFieldProfileUrl"), displayedProfileUrl],
       [t("creatorFieldEmail"), account?.account_email || record.account_email || ""],
-      [t("creatorFieldFollowers"), accountFollowers],
+      [t("creatorFieldFollowers"), formatCompactCount(accountFollowers)],
       [t("creatorFieldCountry"), record.country],
       [t("creatorFieldLanguage"), record.language],
       [t("creatorFieldContentType"), record.content_category || analysis.content_category],
@@ -777,10 +793,10 @@
     ]);
     renderDefinitionList(element("creator-library-video-metrics"), [
       [t("creatorFieldSampleSize"), formatMetric(videoAnalysis.sample_size)],
-      [t("creatorFieldAverageViews"), formatMetric(accountAverageViews)],
-      [t("creatorFieldMedianViews"), formatMetric(accountMedianViews)],
-      [t("creatorFieldMaxViews"), formatMetric(videoAnalysis.max_views)],
-      [t("creatorFieldMinViews"), formatMetric(videoAnalysis.min_views)],
+      [t("creatorFieldAverageViews"), formatCompactCount(accountAverageViews)],
+      [t("creatorFieldMedianViews"), formatCompactCount(accountMedianViews)],
+      [t("creatorFieldMaxViews"), formatCompactCount(videoAnalysis.max_views)],
+      [t("creatorFieldMinViews"), formatCompactCount(videoAnalysis.min_views)],
       [t("creatorFieldViewStability"), formatMetric(videoAnalysis.view_stability)],
       [t("creatorFieldViewCoverage"), `${Math.round(Number(videoAnalysis.view_coverage || 0) * 100)}%`],
     ]);
@@ -1134,7 +1150,7 @@
       const history = candidate.historical_performance_evidence;
       if (history) {
         const evidence = document.createElement("small");
-        evidence.textContent = t("creatorHistoricalEvidence", { cooperations: history.cooperation_count, publications: history.publication_count, views: formatMetric(history.average_latest_views), er: history.average_latest_er == null ? "--" : `${formatMetric(history.average_latest_er)}%` });
+        evidence.textContent = t("creatorHistoricalEvidence", { cooperations: history.cooperation_count, publications: history.publication_count, views: formatCompactCount(history.average_latest_views), er: history.average_latest_er == null ? "--" : `${formatMetric(history.average_latest_er)}%` });
         identity.appendChild(evidence);
       }
       const labels = { tag: t("creatorDimensionTag"), content: t("creatorDimensionContent"), followers: t("creatorDimensionFollowers"), price: t("creatorDimensionPrice"),

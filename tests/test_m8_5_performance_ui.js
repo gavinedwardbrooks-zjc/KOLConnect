@@ -31,7 +31,7 @@ assert.match(campaign, /start_observed_at/);
 assert.match(campaign, /end_observed_at/);
 assert.match(campaign, /total_cost_by_currency/);
 assert.match(campaign, /total_cost_by_currency/);
-assert.match(campaign, /value === null \|\| value === undefined \|\| value === "" \? "—"/);
+assert.match(campaign, /value === null \|\| value === undefined \|\| value === ""\) return "—"/);
 assert.match(campaign, /textContent = value/);
 assert.doesNotMatch(campaign, /performance.*innerHTML/i);
 assert.doesNotMatch(html, /0 \/ 0 条有数据/);

@@ -7,9 +7,13 @@ from math import isfinite
 from typing import Any, Callable
 from uuid import uuid4
 
+from domain.normalization import is_views_per_hour_text, parse_human_count
 
-OBSERVATION_SOURCES = {"platform_api", "browser_capture", "page_structured_data", "manual"}
+
+OBSERVATION_SOURCES = {"platform_api", "browser_capture", "page_structured_data", "manual", "operator_manual"}
 OBSERVATION_CONFIDENCE = {"low", "medium", "high"}
+MANUAL_VIEW_SOURCE = "operator_manual"
+MANUAL_VIEW_CONFIDENCE = "high"
 
 
 def _utc_now() -> str:
@@ -142,6 +146,58 @@ class PublicationTrackingService:
         return {
             "publication_id": str(publication_id), "platform": platform, "status": "SUCCESS",
             "reason": "", "observation": observation, "created": created,
+        }
+
+    def record_manual_views(
+        self,
+        campaign_creator_id: object,
+        publication_id: object,
+        raw_views: object,
+        *,
+        refresh_operation_id: object = "",
+    ) -> dict[str, object]:
+        """Append an operator-entered views observation without deleting history."""
+        _relation, publication = self._resolve(campaign_creator_id, publication_id)
+        if is_views_per_hour_text(raw_views):
+            raise ValueError("不能把 VPH 当作播放量录入。")
+        if raw_views is None or str(raw_views).strip() == "":
+            raise ValueError("请填写播放量。")
+        views = parse_human_count(raw_views)
+        if views is None:
+            raise ValueError("播放量无效。")
+        history = self._observations().history(str(publication.get("publication_id") or publication_id))
+
+        def latest_metric(name: str) -> int | None:
+            for item in reversed(history):
+                value = self._metric(item.get(name), name)
+                if value is not None:
+                    return value
+            return None
+
+        likes = latest_metric("likes")
+        comments = latest_metric("comments")
+        operation_id = str(refresh_operation_id or "").strip() or f"manual_{uuid4().hex}"
+        observation_id = f"observation_{uuid4().hex}"
+        observation, created = self._observations().append({
+            "observation_id": observation_id,
+            "publication_id": str(publication_id),
+            "refresh_operation_id": operation_id,
+            "observed_at": self._clock(),
+            "views": views,
+            "likes": None,
+            "comments": None,
+            "shares": None,
+            "engagement_rate": self._engagement(None, views, likes, comments),
+            "source": MANUAL_VIEW_SOURCE,
+            "confidence": MANUAL_VIEW_CONFIDENCE,
+        })
+        return {
+            "publication_id": str(publication_id),
+            "platform": str(publication.get("platform") or ""),
+            "status": "SUCCESS",
+            "reason": "",
+            "observation": observation,
+            "created": created,
         }
 
     def latest(self, campaign_creator_id: object, publication_id: object) -> dict[str, object] | None:

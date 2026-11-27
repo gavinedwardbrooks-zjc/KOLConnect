@@ -493,6 +493,24 @@
     return Number.isFinite(number) ? number.toLocaleString() : String(value);
   }
 
+  function formatCompactCount(value, empty) {
+    const blank = empty === undefined ? "--" : empty;
+    if (global.KOLConnectCompactNumber?.formatCompactCount) {
+      return global.KOLConnectCompactNumber.formatCompactCount(value, blank);
+    }
+    return value == null || value === "" ? blank : String(value);
+  }
+
+  function formatExactCount(value, empty) {
+    const blank = empty === undefined ? "--" : empty;
+    if (global.KOLConnectCompactNumber?.formatExactCount) {
+      return global.KOLConnectCompactNumber.formatExactCount(value, blank);
+    }
+    if (value == null || value === "") return blank;
+    const number = Number(value);
+    return Number.isFinite(number) ? number.toLocaleString() : String(value);
+  }
+
   function formatBeijingDisplayTime(value, fallback) {
     const empty = fallback != null ? fallback : "";
     if (global.KOLConnectDateTime?.formatBeijingTime) {
@@ -522,7 +540,7 @@
   function formatTrend(change) {
     if (!change || change.status === "no_history") return t("creatorImportNoHistory");
     if (change.status !== "available" || change.delta === null || change.delta === undefined) return "--";
-    const amount = formatMetric(Math.abs(Number(change.delta)));
+    const amount = formatCompactCount(Math.abs(Number(change.delta)));
     if (change.direction === "growth") return t("creatorTrendGrowth", { amount });
     if (change.direction === "decline") return t("creatorTrendDecline", { amount });
     return t("creatorTrendNoChange");
@@ -739,8 +757,8 @@
       const metrics = document.createElement("div");
       metrics.className = "creator-card-metrics";
       [
-        [t("creatorLibraryFollowers"), record.followers || "--"],
-        [t("creatorLibraryAverageViews"), formatMetric(record.average_views)],
+        [t("creatorLibraryFollowers"), formatCompactCount(record.followers)],
+        [t("creatorLibraryAverageViews"), formatCompactCount(record.average_views)],
       ].forEach(([label, value]) => {
         const metric = document.createElement("div");
         const metricLabel = document.createElement("span");
@@ -799,12 +817,12 @@
         record.platform || "--",
         "link",
         record.account_email || "--",
-        record.followers || "--",
+        formatCompactCount(record.followers),
         record.content_category || "--",
         record.agency_name || "--",
         record.insight_level || "insufficient",
-        formatMetric(record.average_views),
-        formatMetric(record.median_views),
+        formatCompactCount(record.average_views),
+        formatCompactCount(record.median_views),
         formatTrend(record.trend?.changes?.followers),
         formatTrend(record.trend?.changes?.median_views),
         formatTrend(record.trend?.changes?.creator_score),

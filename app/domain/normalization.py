@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 
 
@@ -106,15 +107,122 @@ def normalize_followers(value: object) -> int | None:
     return int(amount) if amount.is_integer() else None
 
 
-def format_compact_number(value: object) -> str:
-    number = normalize_number(value)
-    if number is None:
-        return "--"
-    amount = float(number)
-    for suffix, divisor in (("B", 1_000_000_000), ("M", 1_000_000), ("K", 1_000)):
-        if amount >= divisor:
-            rendered = f"{amount / divisor:.2f}".rstrip("0").rstrip(".")
-            return f"{rendered}{suffix}"
+def parse_human_count(value: object) -> int | None:
+    """Parse a non-negative count, including compact units used in public metrics.
+
+    Accepts plain integers and compact units: K, M, B, 千, 万, mil, mi, and mio.
+    The mil / mi / mio suffixes are general multilingual count units, not
+    locale-specific currency shorthand. Returns None for blank or unparsable input.
+    """
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        number = float(value)
+        if not math.isfinite(number) or number < 0:
+            return None
+        return int(round(number))
+
+    raw = str(value).strip()
+    if not raw or raw.casefold() in _MISSING_VALUES or raw in {"—", "-"}:
+        return None
+    raw = re.sub(
+        r"\b(followers?|subscribers?|seguidores?|inscritos?|suscriptores?|abonn[ée]s?|views?|visualiza(?:ção|ções)|vistas?)\b",
+        "",
+        raw,
+        flags=re.IGNORECASE,
+    )
+    raw = re.sub(r"(?:粉丝|粉絲|次观看|次觀看|播放(?:量|次数|次數)?)", "", raw)
+    raw = re.sub(r"\s+", " ", raw).strip().casefold()
+    if not raw:
+        return None
+
+    multiplier_match = re.search(
+        r"[\d.,]\s*(?:(mio|mil|mi|m|k|b)(?![a-z])|(万|萬|億|亿|千|仟))",
+        raw,
+        flags=re.IGNORECASE,
+    )
+    unit = ""
+    if multiplier_match:
+        unit = (multiplier_match.group(1) or multiplier_match.group(2) or "").casefold()
+    numeric_text = re.sub(r"[^\d.,-]", "", raw)
+    if not numeric_text or numeric_text == "-":
+        return None
+
+    if unit:
+        if "," in numeric_text and "." in numeric_text:
+            last_comma = numeric_text.rfind(",")
+            last_dot = numeric_text.rfind(".")
+            decimal_separator = "," if last_comma > last_dot else "."
+            thousands = "." if decimal_separator == "," else ","
+            numeric_text = numeric_text.replace(thousands, "").replace(decimal_separator, ".")
+        elif "," in numeric_text:
+            numeric_text = numeric_text.replace(",", ".")
+    elif re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", numeric_text):
+        numeric_text = re.sub(r"[.,]", "", numeric_text)
+    elif "," in numeric_text and "." not in numeric_text:
+        numeric_text = numeric_text.replace(",", ".")
+    else:
+        numeric_text = numeric_text.replace(",", "")
+
+    try:
+        number = float(numeric_text)
+    except ValueError:
+        return None
+    if not math.isfinite(number) or number < 0:
+        return None
+    multipliers = {
+        "k": 1_000,
+        "mil": 1_000,
+        "千": 1_000,
+        "仟": 1_000,
+        "m": 1_000_000,
+        "mi": 1_000_000,
+        "mio": 1_000_000,
+        "b": 1_000_000_000,
+        "万": 10_000,
+        "萬": 10_000,
+        "億": 100_000_000,
+        "亿": 100_000_000,
+    }
+    return int(round(number * multipliers.get(unit, 1)))
+
+
+def is_views_per_hour_text(value: object) -> bool:
+    return bool(re.search(r"(?:\bVPH\b|views?\s*(?:per|/|an)\s*hour)", str(value or ""), flags=re.IGNORECASE))
+
+
+def format_compact_number(value: object, empty: str = "--") -> str:
+    """Format a follower or view count with K/M/B shorthand in every locale."""
+    if value is None or value == "":
+        return empty
+    if isinstance(value, bool):
+        return empty
+    if isinstance(value, (int, float)):
+        if not math.isfinite(float(value)) or float(value) < 0:
+            return empty
+        amount = float(value)
+    else:
+        number = normalize_number(value)
+        if number is None:
+            parsed = parse_human_count(value)
+            if parsed is None:
+                return empty
+            amount = float(parsed)
+        else:
+            amount = float(number)
+    if amount < 1_000:
+        return str(int(amount)) if amount.is_integer() else str(amount)
+    units = (("B", 1_000_000_000), ("M", 1_000_000), ("K", 1_000))
+    for index, (suffix, divisor) in enumerate(units):
+        if amount < divisor:
+            continue
+        quantized = (Decimal(str(amount)) / Decimal(divisor)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if quantized >= 1000 and index > 0:
+            higher_suffix, higher_divisor = units[index - 1]
+            quantized = (Decimal(str(amount)) / Decimal(higher_divisor)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            suffix = higher_suffix
+        rendered = format(quantized, "f").rstrip("0").rstrip(".")
+        return f"{rendered}{suffix}"
     return str(int(amount)) if amount.is_integer() else str(amount)
 
 

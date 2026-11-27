@@ -23,6 +23,7 @@
   let missingPublishLinks = [];
   let missingPublishError = "";
   let publicationObservations = new Map();
+  let editingPublicationViews = null;
   let publicationCaptureRequests = new Map();
   let publicationAnalytics = new Map();
   let publicationCaptureCsrf = "";
@@ -119,6 +120,26 @@
     if (!Number.isFinite(number)) return String(value);
     const locale = global.KOLConnectI18n?.getLocale?.() === "en" ? "en-US" : "zh-CN";
     return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(number);
+  }
+
+  function formatCompactCount(value, empty) {
+    const blank = empty === undefined ? "--" : empty;
+    if (global.KOLConnectCompactNumber?.formatCompactCount) {
+      return global.KOLConnectCompactNumber.formatCompactCount(value, blank);
+    }
+    return value == null || value === "" ? blank : formatNumber(value);
+  }
+
+  function formatExactCount(value, empty) {
+    const blank = empty === undefined ? "--" : empty;
+    if (global.KOLConnectCompactNumber?.formatExactCount) {
+      return global.KOLConnectCompactNumber.formatExactCount(value, blank);
+    }
+    if (value == null || value === "") return blank;
+    const number = Number(value);
+    if (!Number.isFinite(number)) return String(value);
+    const locale = global.KOLConnectI18n?.getLocale?.() === "en" ? "en-US" : "zh-CN";
+    return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(number);
   }
 
   function t(key, params) {
@@ -375,7 +396,7 @@
       row.appendChild(createCell(formatMoney(relation.creator_quote, relation.quote_currency)));
       row.appendChild(createCell(formatMoney(relation.cost, relation.cost_currency)));
       appendLinksCell(row, relation.publish_links);
-      row.appendChild(createCell(formatNumber(relation.views)));
+      row.appendChild(createCell(formatCompactCount(relation.views)));
 
       const actionCell = document.createElement("td");
       const actionRow = document.createElement("div");
@@ -503,15 +524,30 @@
         link.rel = "noopener noreferrer";
         link.textContent = item.link_url;
         row.appendChild(link);
-      } else if (item.kind === "image" && item.preview_url) {
-        const image = document.createElement("img");
-        image.src = item.preview_url;
-        image.alt = item.filename || "";
-        row.appendChild(image);
       } else {
-        const label = document.createElement("span");
-        label.textContent = item.filename || item.link_url || t("campaignDetailUploadFile");
-        row.appendChild(label);
+        if (item.kind === "image" && item.preview_url) {
+          const image = document.createElement("img");
+          image.src = item.preview_url;
+          image.alt = item.filename || "";
+          image.className = item.attachment_id ? "campaign-brief-attachment-open" : "";
+          if (item.attachment_id) {
+            image.addEventListener("click", () => openCampaignAttachment(item).catch(handleError));
+          }
+          row.appendChild(image);
+        }
+        if (item.attachment_id) {
+          const open = document.createElement("button");
+          open.type = "button";
+          open.className = "campaign-brief-attachment-open";
+          open.textContent = item.filename || t("campaignDetailOpenAttachment");
+          open.title = t("campaignDetailOpenAttachment");
+          open.addEventListener("click", () => openCampaignAttachment(item).catch(handleError));
+          row.appendChild(open);
+        } else {
+          const label = document.createElement("span");
+          label.textContent = item.filename || item.link_url || t("campaignDetailUploadFile");
+          row.appendChild(label);
+        }
       }
       const remove = document.createElement("button");
       remove.type = "button";
@@ -681,6 +717,14 @@
           link.rel = "noopener noreferrer";
           link.textContent = attachment.link_url;
           line.appendChild(link);
+        } else if (attachment.attachment_id) {
+          const open = document.createElement("button");
+          open.type = "button";
+          open.className = "campaign-brief-attachment-open";
+          open.textContent = attachment.filename || t("campaignDetailOpenAttachment");
+          open.title = t("campaignDetailOpenAttachment");
+          open.addEventListener("click", () => openCampaignAttachment(attachment).catch(handleError));
+          line.appendChild(open);
         } else {
           line.textContent = attachment.filename || attachment.link_url || "";
         }
@@ -924,8 +968,128 @@
     });
   }
 
-  function metricText(value) {
-    return value === null || value === undefined || value === "" ? "—" : formatNumber(value);
+  function metricText(value, metric) {
+    if (value === null || value === undefined || value === "") return "—";
+    if (metric === "views") return formatCompactCount(value, "—");
+    if (metric === "likes" || metric === "comments" || metric === "shares") return formatExactCount(value, "—");
+    return formatNumber(value);
+  }
+
+  function startEditPublicationViews(publicationId, campaignCreatorId, currentValue) {
+    editingPublicationViews = {
+      publicationId: String(publicationId || ""),
+      campaignCreatorId: String(campaignCreatorId || ""),
+      draft: currentValue == null || currentValue === "" ? "" : String(currentValue),
+    };
+    renderPublicationPerformance();
+    const input = element("campaign-publication-views-input");
+    if (input) {
+      input.focus();
+      input.select();
+    }
+  }
+
+  async function saveManualPublicationViews() {
+    if (!editingPublicationViews || !resources) return;
+    const publicationId = editingPublicationViews.publicationId;
+    const campaignCreatorId = editingPublicationViews.campaignCreatorId;
+    const raw = String(editingPublicationViews.draft ?? "");
+    try {
+      const result = await global.KOLConnectAPI.post(
+        `/api/campaign-creators/${encodeURIComponent(campaignCreatorId)}/publications/${encodeURIComponent(publicationId)}/performance/views`,
+        { views: raw },
+        { signal: resources.signal },
+      );
+      if (result?.observation) {
+        const current = publicationObservations.get(publicationId) || {};
+        publicationObservations.set(publicationId, {
+          ...current,
+          views: result.observation.views,
+          engagement_rate: result.observation.engagement_rate,
+        });
+      }
+      editingPublicationViews = null;
+      await reloadCampaignPerformanceAnalytics();
+      setPublicationStatus(t("campaignDetailViewsSaved"));
+    } catch (error) {
+      if (error?.name !== "AbortError") {
+        setPublicationStatus(error.message || t("campaignDetailInvalidViews"), true);
+      }
+    } finally {
+      renderPublicationPerformance();
+    }
+  }
+
+  function renderViewsValue(valueNode, context) {
+    const publicationId = String(context.publicationId || "");
+    if (editingPublicationViews?.publicationId === publicationId) {
+      valueNode.className = "campaign-publication-views-edit";
+      const input = document.createElement("input");
+      input.type = "text";
+      input.id = "campaign-publication-views-input";
+      input.value = editingPublicationViews.draft || "";
+      input.setAttribute("aria-label", t("campaignDetailViews"));
+      input.addEventListener("input", () => {
+        if (editingPublicationViews?.publicationId === publicationId) {
+          editingPublicationViews.draft = input.value;
+        }
+      });
+      input.addEventListener("keydown", event => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          saveManualPublicationViews().catch(handleError);
+        }
+        if (event.key === "Escape") {
+          event.preventDefault();
+          editingPublicationViews = null;
+          renderPublicationPerformance();
+        }
+      });
+      const save = document.createElement("button");
+      save.type = "button";
+      save.className = "primary-btn compact-btn";
+      save.textContent = t("campaignDetailSaveViews");
+      save.addEventListener("click", () => saveManualPublicationViews().catch(handleError));
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "soft-btn compact-btn";
+      cancel.textContent = t("commonCancel");
+      cancel.addEventListener("click", () => {
+        editingPublicationViews = null;
+        renderPublicationPerformance();
+      });
+      valueNode.append(input, save, cancel);
+      return;
+    }
+    valueNode.className = "campaign-publication-views-value";
+    valueNode.tabIndex = 0;
+    valueNode.setAttribute("role", "button");
+    valueNode.title = t("campaignDetailEditViewsHint");
+    valueNode.textContent = metricText(context.value, "views");
+    const begin = () => startEditPublicationViews(publicationId, context.campaignCreatorId, context.value);
+    valueNode.addEventListener("click", begin);
+    valueNode.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        begin();
+      }
+    });
+  }
+
+  async function openCampaignAttachment(item) {
+    const attachmentId = String(item?.attachment_id || "").trim();
+    if (!attachmentId) return;
+    try {
+      await global.KOLConnectAPI.post(
+        `/api/campaign-assets/${encodeURIComponent(attachmentId)}/open`,
+        {},
+        { signal: resources?.signal },
+      );
+    } catch (error) {
+      if (error?.name !== "AbortError") {
+        throw new Error(error.message || t("campaignDetailOpenAttachmentFailed"));
+      }
+    }
   }
 
   function coverageText(coverage) {
@@ -1066,7 +1230,10 @@
         row.className = "campaign-observation-collapsed";
       }
       [formatBeijingDisplayTime(point.observed_at, point.observed_at), point.views, point.likes, point.comments, point.engagement_rate == null ? null : `${point.engagement_rate}%`]
-        .forEach((value, index) => row.appendChild(createCell(index === 0 ? (value || "—") : metricText(value))));
+        .forEach((value, index) => {
+          const metric = [null, "views", "likes", "comments", "engagement_rate"][index];
+          row.appendChild(createCell(index === 0 ? (value || "—") : metricText(value, metric)));
+        });
       body.appendChild(row);
       return row;
     };
@@ -1098,12 +1265,12 @@
     const data = campaignPerformance;
     const totals = data?.totals || {};
     ["views", "likes", "comments"].forEach(metric => {
-      setText(`campaign-performance-total-${metric}`, metricText(totals[metric]?.total));
+      setText(`campaign-performance-total-${metric}`, metricText(totals[metric]?.total, metric));
     });
     setText("campaign-performance-average-er", data?.average_er == null ? "—" : `${formatNumber(data.average_er)}%`);
     const topVideo = data?.top_video;
     setText("campaign-performance-top-video", topVideo?.creator_name || t("campaignDetailNoViews"));
-    setText("campaign-performance-top-video-detail", topVideo ? `${topVideo.platform || t("creatorUnknownPlatform")} · ${t("campaignDetailKnownViews", { count: formatNumber(topVideo.views) })}` : "");
+    setText("campaign-performance-top-video-detail", topVideo ? `${topVideo.platform || t("creatorUnknownPlatform")} · ${t("campaignDetailKnownViews", { count: metricText(topVideo.views, "views") })}` : "");
     const topLink = element("campaign-performance-top-video-link");
     if (topLink) {
       topLink.hidden = !topVideo?.publication_url;
@@ -1156,7 +1323,7 @@
           const delta = publication.growth?.[metric];
           if (!delta) return t("campaignDetailGrowthUnavailable", { label: t(label) });
           const percentage = delta.percentage == null ? t("campaignDetailPercentageUnavailable") : `${formatNumber(delta.percentage)}%`;
-          return t("campaignDetailGrowthValue", { label: t(label), value: formatNumber(delta.absolute), percentage, start: formatBeijingDisplayTime(delta.start_observed_at, delta.start_observed_at), end: formatBeijingDisplayTime(delta.end_observed_at, delta.end_observed_at), decrease: delta.status === "decrease" ? t("campaignDetailObservationDecreased") : "" });
+          return t("campaignDetailGrowthValue", { label: t(label), value: metricText(delta.absolute, metric), percentage, start: formatBeijingDisplayTime(delta.start_observed_at, delta.start_observed_at), end: formatBeijingDisplayTime(delta.end_observed_at, delta.end_observed_at), decrease: delta.status === "decrease" ? t("campaignDetailObservationDecreased") : "" });
         }).join("；");
       section.appendChild(growth);
       trends.appendChild(section);
@@ -1271,12 +1438,20 @@
         const item = document.createElement("span");
         const labelNode = document.createElement("small");
         labelNode.textContent = label;
-        const valueNode = document.createElement("b");
-        valueNode.textContent = metricText(value);
-        item.append(labelNode, valueNode);
         const metricName = ["views", "likes", "comments", "shares", "engagement_rate"][index];
+        const valueNode = document.createElement("b");
+        if (metricName === "views") {
+          renderViewsValue(valueNode, {
+            publicationId,
+            campaignCreatorId: String(relation.id || ""),
+            value: observation?.views,
+          });
+        } else {
+          valueNode.textContent = metricText(value, metricName);
+        }
+        item.append(labelNode, valueNode);
         const metricObservedAt = analytics?.latest_metrics?.[metricName]?.observed_at;
-        if (metricObservedAt) {
+        if (metricObservedAt && !(metricName === "views" && editingPublicationViews?.publicationId === publicationId)) {
           const measured = document.createElement("small");
           measured.textContent = t("campaignDetailMetricObservedAt", { observedAt: formatBeijingDisplayTime(metricObservedAt, metricObservedAt) });
           item.appendChild(measured);

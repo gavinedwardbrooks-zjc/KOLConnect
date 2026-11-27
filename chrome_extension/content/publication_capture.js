@@ -85,10 +85,16 @@
   shadow.querySelector("[data-platform]").textContent = identity.platform;
   shadow.querySelector("[data-video-id]").textContent = identity.video_id;
 
-  const metricText = (value) => Number.isSafeInteger(value) && value >= 0 ? value.toLocaleString() : "—";
+  const metricText = (value, name) => {
+    if (!(Number.isSafeInteger(value) && value >= 0)) return "—";
+    if (name === "views") {
+      return globalThis.KOLConnectCompactNumber?.formatCompactCount(value, "—") || String(value);
+    }
+    return globalThis.KOLConnectCompactNumber?.formatExactCount(value, "—") || value.toLocaleString();
+  };
   const renderCapture = (capture) => {
     for (const name of ["views", "likes", "comments", "shares"]) {
-      shadow.querySelector(`[data-metric="${name}"]`).textContent = metricText(capture?.metrics?.[name]?.value);
+      shadow.querySelector(`[data-metric="${name}"]`).textContent = metricText(capture?.metrics?.[name]?.value, name);
     }
     const available = ["views", "likes", "comments"].filter((name) => capture?.metrics?.[name]?.value != null).length;
     status.textContent = available
