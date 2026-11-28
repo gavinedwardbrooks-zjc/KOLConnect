@@ -339,6 +339,86 @@ def _latest_valid(publication: dict[str, Any], metric: str) -> float | None:
     return None
 
 
+def latest_trusted_metric(publication: dict[str, Any], metric: str) -> float | None:
+    """Latest trusted or manual metric. Low-confidence automatic values do not win."""
+    observations = sorted(publication.get("observations") or [], key=_observation_key)
+    for observation in reversed(observations):
+        if metric == "views":
+            value = _trusted_views(observation)
+            if value is not None:
+                return value
+            continue
+        value = _number(observation.get(metric))
+        if value is None:
+            continue
+        provenance = observation.get("field_provenance") if isinstance(observation.get("field_provenance"), dict) else {}
+        field = provenance.get(metric) if isinstance(provenance.get(metric), dict) else {}
+        source = str(field.get("source") or observation.get("source") or "").strip().lower()
+        if source in {"operator_manual", "manual"}:
+            return value
+        confidence = str(field.get("confidence") or observation.get("confidence") or "").strip().lower()
+        if confidence != "low":
+            return value
+    return None
+
+
+def collaboration_publication_metrics(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Aggregate latest trusted/manual collaboration publication metrics without write-back."""
+    publications = [item for item in _group_publications(rows).values() if item.get("publication_id")]
+    if not publications:
+        return {
+            "publication_count": 0,
+            "average_views": None,
+            "engagement_rate": None,
+            "measured_at": None,
+            "valid_views_count": 0,
+        }
+    view_values: list[float] = []
+    view_sum = like_sum = comment_sum = 0.0
+    has_likes = has_comments = False
+    engagement_blocked = False
+    measured_times: list[datetime] = []
+    for publication in publications:
+        views = latest_trusted_metric(publication, "views")
+        likes = latest_trusted_metric(publication, "likes")
+        comments = latest_trusted_metric(publication, "comments")
+        if views is not None:
+            view_values.append(views)
+            view_sum += views
+            for observation in reversed(sorted(publication.get("observations") or [], key=_observation_key)):
+                if _trusted_views(observation) is not None:
+                    observed = _parse_time(observation.get("observed_at"))
+                    if observed is not None:
+                        measured_times.append(observed)
+                    break
+            if likes is None or comments is None:
+                engagement_blocked = True
+            else:
+                like_sum += likes
+                comment_sum += comments
+                has_likes = True
+                has_comments = True
+        elif likes is not None or comments is not None:
+            engagement_blocked = True
+            if likes is not None:
+                like_sum += likes
+                has_likes = True
+            if comments is not None:
+                comment_sum += comments
+                has_comments = True
+    engagement = None
+    if view_values and has_likes and has_comments and not engagement_blocked and view_sum > 0:
+        engagement = _rounded((like_sum + comment_sum) / view_sum * 100)
+    measured_at = max(measured_times).isoformat().replace("+00:00", "Z") if measured_times else None
+    return {
+        "publication_count": len(publications),
+        "average_views": _rounded(sum(view_values) / len(view_values)) if view_values else None,
+        "engagement_rate": engagement,
+        "measured_at": measured_at,
+        "valid_views_count": len(view_values),
+    }
+
+
 def _coverage(values: list[float | None]) -> dict[str, int | float | None]:
     valid = [value for value in values if value is not None]
     return {

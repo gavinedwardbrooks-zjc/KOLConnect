@@ -246,20 +246,51 @@
       : "--";
   }
 
-  function formatCreatorCpmSummary(windows) {
+  function formatCurrencyLines(groups) {
+    const entries = Object.entries(groups || {});
+    return entries.length
+      ? entries.map(([currency, amount]) => `${currency} ${formatMetric(amount)}`)
+      : ["--"];
+  }
+
+  function appendMoneyGroup(container, label, lines) {
+    const block = document.createElement("div");
+    block.className = "creator-history-money-block";
+    const title = document.createElement("strong");
+    title.textContent = label;
+    block.appendChild(title);
+    lines.forEach(line => {
+      const value = document.createElement("div");
+      value.textContent = line;
+      block.appendChild(value);
+    });
+    container.appendChild(block);
+  }
+
+  function appendMoneyRow(container, label, value) {
+    const row = document.createElement("div");
+    row.className = "creator-history-money-row";
+    const title = document.createElement("strong");
+    title.textContent = label;
+    const metric = document.createElement("span");
+    metric.textContent = value;
+    row.append(title, metric);
+    container.appendChild(row);
+  }
+
+  function formatCreatorCpmRows(windows) {
     const order = ["12h", "24h", "3d"];
     const labels = { "12h": t("cpmWindow12h"), "24h": t("cpmWindow24h"), "3d": t("cpmWindow3d") };
-    if (!windows) return t("cpmUnavailable");
     return order.map(id => {
-      const row = windows[id] || {};
-      if (row.cpm != null) return `${labels[id]}：${formatMetric(row.cpm)}`;
+      const row = (windows || {})[id] || {};
+      if (row.cpm != null) return { label: labels[id], value: formatMetric(row.cpm) };
       const parts = Object.entries(row.by_currency || {}).map(([currency, item]) => (
         item?.cpm == null ? `${currency} —` : `${currency} ${formatMetric(item.cpm)}`
       ));
-      if (parts.length > 1) return `${labels[id]}：${parts.join(" · ")}（${t("cpmMixedCurrency")}）`;
-      if (parts.length === 1) return `${labels[id]}：${parts[0]}`;
-      return `${labels[id]}：—`;
-    }).join("  ·  ");
+      if (parts.length > 1) return { label: labels[id], value: `${parts.join(" · ")}（${t("cpmMixedCurrency")}）` };
+      if (parts.length === 1) return { label: labels[id], value: parts[0] };
+      return { label: labels[id], value: "—" };
+    });
   }
 
   function renderHistoricalPerformance() {
@@ -281,17 +312,21 @@
 
     const moneyTitle = document.createElement("h3");
     moneyTitle.textContent = t("creatorHistoryMoneyEfficiency");
-    const moneyText = document.createElement("p");
-    moneyText.textContent = t("creatorHistoryMoneySummary", { cost: formatCurrencyGroups(data?.total_cost_by_currency), quote: formatCurrencyGroups(data?.total_quote_by_currency), unknownCost: data?.unknown_currency_records?.cost || 0, unknownQuote: data?.unknown_currency_records?.quote || 0 });
-    money.append(moneyTitle, moneyText);
-    Object.entries(data?.efficiency_by_currency || {}).forEach(([currency, values]) => {
-      const line = document.createElement("p");
-      line.textContent = t("creatorHistoryEfficiency", { currency, cpv: formatMetric(values?.cpv), cpe: formatMetric(values?.cpe) });
-      money.appendChild(line);
+    money.appendChild(moneyTitle);
+    appendMoneyGroup(money, t("creatorHistoryConfirmedCost"), formatCurrencyLines(data?.total_cost_by_currency));
+    appendMoneyGroup(money, t("creatorHistoryHistoricalQuotes"), formatCurrencyLines(data?.total_quote_by_currency));
+    const unknownCost = Number(data?.unknown_currency_records?.cost || 0);
+    const unknownQuote = Number(data?.unknown_currency_records?.quote || 0);
+    const unknownTotal = unknownCost + unknownQuote;
+    if (unknownTotal > 0) {
+      const unknown = document.createElement("p");
+      unknown.className = "hint";
+      unknown.textContent = t("creatorHistoryUnknownCurrencyExcluded", { count: unknownTotal });
+      money.appendChild(unknown);
+    }
+    formatCreatorCpmRows(data?.cpm_windows).forEach(item => {
+      appendMoneyRow(money, item.label, item.value);
     });
-    const cpm = document.createElement("p");
-    cpm.textContent = formatCreatorCpmSummary(data?.cpm_windows);
-    money.appendChild(cpm);
 
     const campaignTitle = document.createElement("h3");
     campaignTitle.textContent = t("creatorHistoryCampaigns");
@@ -320,11 +355,31 @@
     return t("creatorUnrecorded");
   }
 
+  function summarySourceLabel(source) {
+    if (source === "creator_snapshot") return t("creatorSummarySourceSnapshot");
+    if (source === "insights") return t("creatorSummarySourceInsights");
+    if (source === "collaboration_publications") return t("creatorSummarySourceCollaboration");
+    return t("creatorSummarySourceInsights");
+  }
+
   function summaryMetric(measurement) {
     if (!measurement || !hasRecordedValue(measurement.value)) return unrecordedLabel();
-    const source = measurement.source === "creator_snapshot" ? t("creatorSummarySourceSnapshot") : t("creatorSummarySourceInsights");
+    const source = summarySourceLabel(measurement.source);
     const measuredAt = measurement.measured_at ? ` · ${formatTime(measurement.measured_at)}` : ` · ${t("creatorSummaryTimeUnknown")}`;
-    return `${(measurement.compact ? formatCompactCount : formatMetric)(measurement.value)} · ${source}${measuredAt}`;
+    const formatted = measurement.percent
+      ? `${formatMetric(measurement.value)}%`
+      : (measurement.compact ? formatCompactCount : formatMetric)(measurement.value);
+    return `${formatted} · ${source}${measuredAt}`;
+  }
+
+  function formatCollaborationQuotes(quotes) {
+    const rows = Array.isArray(quotes) ? quotes.filter(item => hasRecordedValue(item?.amount)) : [];
+    if (!rows.length) return "";
+    const amounts = rows.map(item => {
+      const amount = formatMetric(item.amount);
+      return item.currency ? `${item.currency} ${amount}` : amount;
+    }).join(" · ");
+    return `${amounts} · ${t("creatorSummarySourceCollaborationQuote")}`;
   }
 
   function summaryFreshnessLabel(status) {
@@ -546,6 +601,10 @@
     const freshnessStatus = data?.freshness?.status || "unknown";
     const content = element("creator-ai-summary-content");
     if (content) content.hidden = false;
+    const collaborationQuotes = Array.isArray(data?.collaboration?.quotes) ? data.collaboration.quotes : [];
+    const profileQuote = formatRecordedQuote(profile.quote);
+    const collaborationQuoteText = formatCollaborationQuotes(collaborationQuotes);
+    const displayQuote = profileQuote || collaborationQuoteText;
     const basicEntries = [
       [t("creatorFieldName"), profile.name],
       [t("creatorFieldPlatform"), profile.platform],
@@ -555,12 +614,13 @@
       [t("creatorFieldCountry"), profile.country],
       [t("creatorFieldProfileUrl"), profile.profile_url],
       [t("creatorFieldEmail"), isUsableEmail(profile.email) ? String(profile.email).trim() : ""],
-      [t("creatorFieldQuote"), formatRecordedQuote(profile.quote)],
+      [t("creatorFieldQuote"), displayQuote],
     ];
     const performanceEntries = [
       [t("creatorFieldAverageViews"), performance.average_views ? { ...performance.average_views, compact: true } : performance.average_views],
       [t("creatorFieldMedianViews"), performance.median_views ? { ...performance.median_views, compact: true } : performance.median_views],
       [t("creatorFieldVideoCount"), performance.video_count],
+      [t("creatorFieldEngagementRate"), performance.engagement_rate ? { ...performance.engagement_rate, percent: true } : performance.engagement_rate],
     ];
     renderDefinitionList(
       element("creator-ai-summary-profile"),
@@ -577,7 +637,7 @@
       [t("creatorFieldCountry"), profile.country],
       [t("creatorFieldEmail"), isUsableEmail(profile.email) ? String(profile.email).trim() : ""],
       [t("creatorFieldProfileUrl"), profile.profile_url],
-      [t("creatorFieldQuote"), formatRecordedQuote(profile.quote)],
+      [t("creatorFieldQuote"), displayQuote],
     ];
     const pendingMessages = [];
     for (const [label, value] of pendingFields) {
@@ -665,8 +725,6 @@
         formatCompactCount(snapshot.followers),
         formatCompactCount(snapshot.average_views),
         formatCompactCount(snapshot.median_views),
-        formatMetric(snapshot.creator_score),
-        snapshot.insight_level || "--",
       ].forEach(value => {
         const cell = document.createElement("td");
         cell.textContent = value;
@@ -679,7 +737,15 @@
   function renderVideos(analysis) {
     const videos = element("creator-library-videos");
     if (!videos) return;
-    videos.replaceChildren(...(Array.isArray(analysis.videos) ? analysis.videos : []).map(video => {
+    const items = Array.isArray(analysis.videos) ? analysis.videos : [];
+    if (!items.length) {
+      const empty = document.createElement("p");
+      empty.className = "hint";
+      empty.textContent = t("creatorNoImportedVideos");
+      videos.replaceChildren(empty);
+      return;
+    }
+    videos.replaceChildren(...items.map(video => {
       const item = document.createElement("div");
       item.className = "creator-analysis-video";
       const link = document.createElement("a");
@@ -733,7 +799,6 @@
     const analysis = data.analysis || {};
     const creator = analysis.creator || {};
     const videoAnalysis = analysis.video_analysis || {};
-    const insight = analysis.creator_insight || {};
     const trend = data.trend || {};
     const archived = Boolean(record.archived_at);
     const account = selectedAccount(data);
@@ -770,7 +835,6 @@
       "creator-library-detail-summary",
       `${displayName} · ${displayedPlatform || "--"} · ${displayedProfileUrl || "--"}`,
     );
-    setText("creator-library-detail-level", record.insight_level || "insufficient");
     setText(
       "creator-library-data-meta",
       t("creatorDataMeta", { updatedAt: formatTime(accountUpdatedAt), source: accountSource, analyzedAt: formatTime(displayedAnalyzedAt) }),
@@ -797,12 +861,7 @@
       [t("creatorFieldMedianViews"), formatCompactCount(accountMedianViews)],
       [t("creatorFieldMaxViews"), formatCompactCount(videoAnalysis.max_views)],
       [t("creatorFieldMinViews"), formatCompactCount(videoAnalysis.min_views)],
-      [t("creatorFieldViewStability"), formatMetric(videoAnalysis.view_stability)],
-      [t("creatorFieldViewCoverage"), `${Math.round(Number(videoAnalysis.view_coverage || 0) * 100)}%`],
     ]);
-    setText("creator-library-recommendation", insight.recommendation || t("creatorManualReview"));
-    renderList("creator-library-strengths", insight.strengths, t("creatorNoStrengths"));
-    renderList("creator-library-risks", insight.risks, t("creatorNoRisks"));
     renderSnapshots(data);
     renderVideos(analysis);
     renderHistoricalPerformance();
@@ -817,14 +876,11 @@
 
   function clearRenderedDetail(message = t("creatorDataLoading")) {
     setText("creator-library-detail-summary", message);
-    setText("creator-library-detail-level", "--");
     setText("creator-library-data-meta", "--");
     setText("creator-library-freshness", "--");
     [
       "creator-library-basic",
       "creator-library-video-metrics",
-      "creator-library-strengths",
-      "creator-library-risks",
       "creator-library-snapshots",
       "creator-library-videos",
     ].forEach(id => element(id)?.replaceChildren());

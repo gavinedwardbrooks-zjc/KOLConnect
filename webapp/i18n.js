@@ -359,8 +359,8 @@
   });
 
   Object.assign(dictionaries.zh, {
-    creatorHistoryCooperations: "合作次数", creatorHistoryCooperationsHint: "按 CampaignCreator 去重", creatorHistoryCampaigns: "历史 Campaign",
-    creatorHistoryCampaignsHint: "按 campaign_id 去重", creatorHistoryAverageViews: "平均播放", creatorHistoryAverageEngagement: "平均互动率",
+    creatorHistoryCooperations: "合作次数", creatorHistoryCooperationsHint: "已建立合作记录的次数", creatorHistoryCampaigns: "历史 Campaign",
+    creatorHistoryCampaignsHint: "参与过的项目数", creatorHistoryAverageViews: "平均播放", creatorHistoryAverageEngagement: "平均互动率",
     creatorHistoryCoverage: "{valid} / {total} 条有数据", creatorHistoryMoneyEfficiency: "金额与效率",
     creatorHistoryMoneySummary: "确认成本：{cost} · 历史报价：{quote} · 未知币种成本/报价记录 {unknownCost}/{unknownQuote}（不纳入币种汇总）",
     creatorHistoryEfficiency: "{currency} · CPV {cpv} · CPE {cpe}", creatorHistoryRoiUnavailable: "ROI：--（缺少权威回报数据）",
@@ -379,7 +379,7 @@
     creatorCampaignView: "查看 Campaign", creatorDataMeta: "数据更新时间：{updatedAt} · 来源：{source} · 最近分析时间：{analyzedAt}",
     creatorManualReview: "请结合主页内容进行人工判断。", creatorNoStrengths: "暂无优势结论。", creatorNoRisks: "暂无风险结论。",
     creatorRestore: "恢复达人", creatorArchive: "归档达人", creatorReviewTaskMissing: "未找到关联的审核任务。", creatorReviewTaskOpened: "已打开关联的审核任务。",
-    creatorArchivedCampaignBlocked: "已归档达人需恢复后才能加入 Campaign。", creatorNoAgency: "未关联 Agency", creatorUnnamedAgency: "未命名 Agency", creatorSummarySourceSnapshot: "快照", creatorSummarySourceInsights: "洞察",
+    creatorArchivedCampaignBlocked: "已归档达人需恢复后才能加入 Campaign。", creatorNoAgency: "未关联 Agency", creatorUnnamedAgency: "未命名 Agency", creatorSummarySourceSnapshot: "快照", creatorSummarySourceInsights: "洞察", creatorSummarySourceCollaboration: "来自合作发布", creatorSummarySourceCollaborationQuote: "合作报价", creatorFieldEngagementRate: "互动率", creatorNoImportedVideos: "还没有从插件导入到最近视频", creatorHistoryConfirmedCost: "确认成本", creatorHistoryHistoricalQuotes: "历史报价", creatorHistoryUnknownCurrencyExcluded: "有 {count} 条未标明币种的记录未计入汇总",
     creatorNoAccounts: "暂无已关联的平台账号。", creatorProfileUrlUnavailable: "主页链接不可用", creatorUnlinkAccount: "移除关联",
     creatorAgencyLoadFailed: "Agency 列表加载失败。", creatorProfileSaved: "达人资料已保存。", creatorProfileSaveFailed: "达人资料保存失败。",
     creatorRestoreConfirm: "恢复该达人到默认达人库？", creatorArchiveConfirm: "归档后，达人将从默认列表隐藏，Campaign、Snapshot 和 Insight 数据会保留。",
@@ -414,8 +414,8 @@
     creatorCampaignModalTitle: "加入 Campaign", creatorBatchCampaignCount: "已选择 0 位达人", creatorCampaignSelectPlaceholder: "请选择 Campaign", creatorExecutionAccount: "执行账号", creatorExecutionAccountPlaceholder: "请选择执行账号", creatorExecutionAccountHint: "选择本次合作使用的社交账号。", creatorConfirmAdd: "确认加入", creatorPermanentDelete: "永久删除达人", creatorDeleteChecking: "正在检查永久删除影响...", creatorRecheckImpact: "重新检查影响", creatorConfirmPermanentDelete: "确认永久删除", creatorMergeTitle: "合并达人", creatorMergePrimary: "主达人 · 保留", creatorMergeSecondary: "待合并达人 · 合并后删除", creatorMergeNotSelected: "尚未选择", creatorMergeSearch: "搜索待合并达人", creatorMergeSearchPlaceholder: "名称、用户名、平台或主页链接", creatorMergeResultAccounts: "合并后账号", creatorMergeMigratedAccounts: "迁移账号", creatorMergeVideos: "视频", creatorMergeSnapshots: "Snapshots", creatorMergeCampaignRelations: "Campaign 关系", creatorPreviewMergeImpact: "预览合并影响", creatorConfirmMerge: "确认合并达人",
   });
   Object.assign(dictionaries.en, {
-    creatorHistoryCooperations: "Partnerships", creatorHistoryCooperationsHint: "Deduplicated by CampaignCreator", creatorHistoryCampaigns: "Historical Campaigns",
-    creatorHistoryCampaignsHint: "Deduplicated by campaign_id", creatorHistoryAverageViews: "Average views", creatorHistoryAverageEngagement: "Average engagement rate",
+    creatorHistoryCooperations: "Partnerships", creatorHistoryCooperationsHint: "Number of recorded collaborations", creatorHistoryCampaigns: "Historical Campaigns",
+    creatorHistoryCampaignsHint: "Number of campaigns joined", creatorHistoryAverageViews: "Average views", creatorHistoryAverageEngagement: "Average engagement rate",
     creatorHistoryCoverage: "{valid} / {total} with data", creatorHistoryMoneyEfficiency: "Cost and efficiency",
     creatorHistoryMoneySummary: "Confirmed cost: {cost} · Historical quote: {quote} · Unknown-currency cost/quote records {unknownCost}/{unknownQuote} (excluded from currency totals)",
     creatorHistoryEfficiency: "{currency} · CPV {cpv} · CPE {cpe}", creatorHistoryRoiUnavailable: "ROI: -- (no authoritative return data)",
@@ -435,7 +435,7 @@
     creatorCampaignView: "View Campaign", creatorDataMeta: "Data updated: {updatedAt} · Source: {source} · Last analysis: {analyzedAt}",
     creatorManualReview: "Review the profile content manually.", creatorNoStrengths: "No strengths available.", creatorNoRisks: "No risks available.",
     creatorRestore: "Restore creator", creatorArchive: "Archive creator", creatorReviewTaskMissing: "The linked review task was not found.", creatorReviewTaskOpened: "The linked review task is open.",
-    creatorArchivedCampaignBlocked: "Restore the archived creator before adding it to a Campaign.", creatorNoAgency: "No Agency", creatorUnnamedAgency: "Unnamed Agency", creatorSummarySourceSnapshot: "Snapshot", creatorSummarySourceInsights: "Insights",
+    creatorArchivedCampaignBlocked: "Restore the archived creator before adding it to a Campaign.", creatorNoAgency: "No Agency", creatorUnnamedAgency: "Unnamed Agency", creatorSummarySourceSnapshot: "Snapshot", creatorSummarySourceInsights: "Insights", creatorSummarySourceCollaboration: "From collaborations", creatorSummarySourceCollaborationQuote: "Collaboration quotes", creatorFieldEngagementRate: "Engagement rate", creatorNoImportedVideos: "No recent videos have been imported from the plugin yet", creatorHistoryConfirmedCost: "Confirmed cost", creatorHistoryHistoricalQuotes: "Historical quotes", creatorHistoryUnknownCurrencyExcluded: "{count} records without a currency were excluded from the totals",
     creatorNoAccounts: "No linked platform accounts.", creatorProfileUrlUnavailable: "Profile URL unavailable", creatorUnlinkAccount: "Remove link",
     creatorAgencyLoadFailed: "Agency list could not be loaded.", creatorProfileSaved: "Creator profile saved.", creatorProfileSaveFailed: "Creator profile could not be saved.",
     creatorRestoreConfirm: "Restore this creator to the default Creator Library?", creatorArchiveConfirm: "Archiving hides the creator from the default list. Campaign, snapshot, and insight data are retained.",

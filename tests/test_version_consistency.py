@@ -15,7 +15,7 @@ EXTENSION_VERSION = "2.0.1"
 
 class VersionConsistencyTests(unittest.TestCase):
     def test_current_version_is_consistent_across_runtime_and_packaging(self):
-        from app.version import APP_VERSION as runtime_version
+        from app.version import APP_DISPLAY_NAME, APP_VERSION as runtime_version
 
         self.assertEqual(runtime_version, APP_VERSION)
 
@@ -67,6 +67,13 @@ class VersionConsistencyTests(unittest.TestCase):
             self.assertIn(f'"CFBundleVersion": "{APP_VERSION}"', spec)
         self.assertIn(f'EXTENSION_VERSION = "v{EXTENSION_VERSION}"', extension_schema)
         self.assertIn(f"KOLConnect v{EXTENSION_VERSION}", extension_ui)
+        self.assertEqual("KOL Connect", APP_DISPLAY_NAME)
+        launcher = (ROOT / "app" / "launcher.py").read_text(encoding="utf-8")
+        self.assertIn("APP_DISPLAY_NAME", launcher)
+        self.assertIn("webview.create_window(", launcher)
+        self.assertNotIn("webview.create_window(\n        APP_DISPLAY_VERSION", launcher.replace("\r\n", "\n"))
+        # Native window title uses the display name, never the version string.
+        self.assertRegex(launcher, r"webview\.create_window\(\s*APP_DISPLAY_NAME,")
         self.assertIn(">KOL Connect<", web_index)
         self.assertIn(f'<span class="app-version" id="settings-app-version">v{APP_VERSION}</span>', web_index)
         self.assertNotIn(f"KOLConnect v{APP_VERSION}", web_index)

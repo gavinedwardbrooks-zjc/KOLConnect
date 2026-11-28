@@ -1533,10 +1533,19 @@ class CreatorRepository:
             raise ValueError("未找到达人分析记录。")
         insight = self._creator_row(workbook["Insights"], creator_id)
         snapshots = self._snapshots_from_workbook(workbook, creator_id)
-        campaign_creator_count = sum(
-            str(row.get("creator_id") or "") == creator_id
-            for row in self._rows(workbook["CampaignCreators"])
-        )
+        campaign_creator_rows = [
+            row for row in self._rows(workbook["CampaignCreators"])
+            if str(row.get("creator_id") or "") == creator_id
+        ]
+        campaign_creator_count = sum(1 for row in campaign_creator_rows)
+        collaboration_quotes = [
+            {
+                "creator_quote": row.get("creator_quote"),
+                "quote_currency": row.get("quote_currency"),
+            }
+            for row in campaign_creator_rows
+            if not str(row.get("archived_at") or "").strip()
+        ]
         return {
             "creator": {
                 field: creator.get(field)
@@ -1561,6 +1570,7 @@ class CreatorRepository:
                 for snapshot in snapshots
             ],
             "campaign_creator_count": campaign_creator_count,
+            "collaboration_quotes": collaboration_quotes,
         }
 
     @_synchronized

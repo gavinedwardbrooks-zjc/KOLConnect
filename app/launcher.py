@@ -25,7 +25,7 @@ from runtime_paths import (
     load_json_with_backup,
 )
 from local_storage_lock import SharedStorageLockTimeout, shared_storage_lock
-from version import APP_DISPLAY_VERSION
+from version import APP_DISPLAY_NAME
 
 
 HOST = "127.0.0.1"
@@ -330,7 +330,7 @@ def run_desktop() -> None:
         backend_alive=runtime.server_thread.is_alive,
     )
     window = webview.create_window(
-        APP_DISPLAY_VERSION,
+        APP_DISPLAY_NAME,
         APP_URL,
         width=width,
         height=height,

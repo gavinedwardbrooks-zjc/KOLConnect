@@ -1334,6 +1334,24 @@ button:disabled {
   margin-top: 14px;
 }
 
+.creator-history-money-block {
+  margin: 10px 0;
+}
+
+.creator-history-money-block strong,
+.creator-history-money-row strong {
+  display: block;
+  margin-bottom: 2px;
+}
+
+.creator-history-money-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 16px;
+  margin: 4px 0;
+}
+
 .campaign-publication-performance-card {
   display: grid;
   gap: 12px;

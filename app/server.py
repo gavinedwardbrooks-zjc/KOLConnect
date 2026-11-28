@@ -2169,7 +2169,12 @@ def get_email_url_capture_service() -> EmailURLCaptureService:
 
 def get_creator_summary_service() -> CreatorIntelligenceSummaryFacade:
     return CreatorIntelligenceSummaryFacade(
-        CreatorSummaryService(get_creator_repository),
+        CreatorSummaryService(
+            get_creator_repository,
+            performance_rows_provider=lambda creator_id: get_analytics_service()._performance_rows(
+                creator_id=creator_id
+            ),
+        ),
         CreatorIntelligenceService(get_creator_repository),
     )
 

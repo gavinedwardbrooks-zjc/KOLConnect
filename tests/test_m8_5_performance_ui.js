@@ -39,9 +39,9 @@ assert.doesNotMatch(html, /0 \/ 0 条有数据/);
 assert.match(creator, /\/historical-performance/);
 assert.match(creator, /total_cost_by_currency/);
 assert.match(creator, /total_quote_by_currency/);
-assert.match(creator, /efficiency_by_currency/);
-assert.match(creator, /formatCreatorCpmSummary/);
-assert.match(creator, /creatorHistoryEfficiency/);
+assert.doesNotMatch(creator, /efficiency_by_currency/);
+assert.match(creator, /formatCreatorCpmRows/);
+assert.doesNotMatch(creator, /creatorHistoryEfficiency/);
 assert.doesNotMatch(creator, /历史.*innerHTML/i);
 
 // Existing M8.4 refresh and M5.2 risk/navigation surfaces remain present.
@@ -89,15 +89,16 @@ function harness(source, hook) {
           unnamedCreator: "未命名达人",
           creatorUnknownPlatform: "未知平台",
           creatorHistoryCooperations: "合作次数",
-          creatorHistoryCooperationsHint: "按 CampaignCreator 去重",
+          creatorHistoryCooperationsHint: "已建立合作记录的次数",
           creatorHistoryCampaigns: "历史 Campaign",
-          creatorHistoryCampaignsHint: "按 campaign_id 去重",
+          creatorHistoryCampaignsHint: "参与过的项目数",
           creatorHistoryAverageViews: "平均播放",
           creatorHistoryAverageEngagement: "平均互动率",
           creatorHistoryCoverage: `${values.valid} / ${values.total} 条有数据`,
           creatorHistoryMoneyEfficiency: "金额与效率",
-          creatorHistoryMoneySummary: `确认成本：${values.cost} · 历史报价：${values.quote}`,
-          creatorHistoryEfficiency: `${values.currency} · CPV ${values.cpv} · CPE ${values.cpe}`,
+          creatorHistoryConfirmedCost: "确认成本",
+          creatorHistoryHistoricalQuotes: "历史报价",
+          creatorHistoryUnknownCurrencyExcluded: `有 ${values.count} 条未标明币种的记录未计入汇总`,
           cpmWindow12h: "近 12 小时 CPM", cpmWindow24h: "近 24 小时 CPM", cpmWindow3d: "近 3 天 CPM", cpmUnavailable: "CPM 暂不可用", cpmMixedCurrency: "多币种未换算",
           campaignDetailAccountUnrecorded: "账号未记录",
           campaignBatchSummary: `总任务 ${values.total} · 已处理 ${values.processed} · 成功 ${values.success} · 部分成功 ${values.partial} · 数据不足 ${values.insufficient} · 失败 ${values.failed} · 跳过 ${values.skipped} · 待处理 ${values.pending} · 中断 ${values.interrupted}`,
@@ -169,9 +170,15 @@ async function run() {
     historical_campaigns: [{campaign_id: "c1", campaign_name: "<script>not executed</script>"}],
   });
   assert.match(d.get("creator-history-performance-summary").text, /平均播放 0/);
-  assert.match(d.get("creator-history-performance-money").text, /USD 10 · BRL 20/);
-  assert.match(d.get("creator-history-performance-money").text, /CPV -- · CPE 0/);
-  assert.match(d.get("creator-history-performance-money").text, /CPM 暂不可用|近 12 小时 CPM/);
+  assert.match(d.get("creator-history-performance-money").text, /确认成本/);
+  assert.match(d.get("creator-history-performance-money").text, /历史报价/);
+  assert.match(d.get("creator-history-performance-money").text, /USD 10/);
+  assert.match(d.get("creator-history-performance-money").text, /BRL 20/);
+  assert.doesNotMatch(d.get("creator-history-performance-money").text, /CPV|CPE/);
+  assert.doesNotMatch(d.get("creator-history-performance-money").text, /未知币种/);
+  assert.match(d.get("creator-history-performance-money").text, /近 12 小时 CPM/);
+  assert.match(d.get("creator-history-performance-money").text, /近 24 小时 CPM/);
+  assert.match(d.get("creator-history-performance-money").text, /近 3 天 CPM/);
   assert.match(d.get("creator-history-campaigns").text, /<script>not executed<\/script>/);
   console.log("M8.5 performance analytics UI tests passed");
 }

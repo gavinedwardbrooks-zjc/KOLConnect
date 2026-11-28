@@ -31,9 +31,11 @@ class CreatorSummaryService:
         repository_provider: RepositoryProvider,
         *,
         now_provider: Callable[[], datetime] | None = None,
+        performance_rows_provider: Callable[[str], list[dict[str, Any]]] | None = None,
     ) -> None:
         self._repository_provider = repository_provider
         self._now_provider = now_provider or (lambda: datetime.now(timezone.utc))
+        self._performance_rows_provider = performance_rows_provider
 
     def get_creator_summary(self, creator_id: str) -> dict[str, Any]:
         source_data = self._repository_provider().getCreatorSummarySourceData(
@@ -58,6 +60,16 @@ class CreatorSummaryService:
             if performance[field] is None:
                 performance[field] = self._insight_measurement(insight, field)
         performance["stability"] = self._insight_measurement(insight, "stability", allow_zero=True)
+        plugin_core_empty = all(
+            performance[field] is None for field in ("average_views", "median_views", "video_count")
+        )
+        collaboration_performance_used = False
+        if plugin_core_empty:
+            fallback = self._collaboration_performance_measurements(str(creator_id or "").strip())
+            for field, measurement in fallback.items():
+                if performance.get(field) is None and measurement is not None:
+                    performance[field] = measurement
+                    collaboration_performance_used = True
 
         insight_level = self._insight_level(snapshots, creator)
         profile = {
@@ -75,6 +87,7 @@ class CreatorSummaryService:
             "insight_level": insight_level,
         }
         campaign_creator_count = max(0, int(source_data.get("campaign_creator_count") or 0))
+        collaboration_quotes = self._collaboration_quotes(source_data)
         limitations = self._limitations(profile, performance, campaign_creator_count)
         observations = self._observations(profile, performance, campaign_creator_count)
         profile_facts = any(
@@ -98,8 +111,10 @@ class CreatorSummaryService:
             used_sources.append("creator_snapshots")
         if any(item and item["source"] == "insights" for item in performance.values()):
             used_sources.append("insights")
-        if campaign_creator_count:
+        if campaign_creator_count or collaboration_quotes:
             used_sources.append("campaign_creators")
+        if collaboration_performance_used:
+            used_sources.append("publication_performance_observations")
 
         return {
             "mode": "mock",
@@ -111,12 +126,68 @@ class CreatorSummaryService:
             "data_status": data_status,
             "profile": profile,
             "performance": performance,
-            "collaboration": {"recorded_count": campaign_creator_count},
+            "collaboration": {"recorded_count": campaign_creator_count, "quotes": collaboration_quotes},
             "observations": observations,
             "limitations": limitations,
             "data_sources": used_sources,
             "freshness": freshness,
         }
+
+    def _collaboration_quotes(self, source_data: dict[str, Any]) -> list[dict[str, Any]]:
+        grouped: dict[str, float] = {}
+        for row in source_data.get("collaboration_quotes") or []:
+            if not isinstance(row, dict):
+                continue
+            amount = self._number(row.get("creator_quote", row.get("amount")))
+            if amount is None:
+                continue
+            currency = str(row.get("quote_currency") or row.get("currency") or "").strip()
+            grouped[currency] = grouped.get(currency, 0.0) + amount
+        quotes: list[dict[str, Any]] = []
+        for currency, amount in sorted(grouped.items(), key=lambda item: (item[0] == "", item[0])):
+            value = int(amount) if float(amount).is_integer() else amount
+            quotes.append({"currency": currency, "amount": value, "source": "campaign_creators"})
+        return quotes
+
+    def _collaboration_performance_measurements(self, creator_id: str) -> dict[str, dict[str, Any] | None]:
+        if not creator_id or self._performance_rows_provider is None:
+            return {}
+        try:
+            rows = self._performance_rows_provider(creator_id) or []
+        except Exception:
+            return {}
+        if not isinstance(rows, list) or not rows:
+            return {}
+        from services.performance_analytics import collaboration_publication_metrics
+
+        summary = collaboration_publication_metrics(rows)
+        if not summary.get("publication_count"):
+            return {}
+        measured_at = summary.get("measured_at") or None
+        freshness = self._freshness(str(measured_at or ""))
+        result: dict[str, dict[str, Any] | None] = {}
+        if summary.get("average_views") is not None:
+            result["average_views"] = {
+                "value": summary["average_views"],
+                "source": "collaboration_publications",
+                "measured_at": measured_at,
+                "freshness": freshness,
+            }
+        if summary.get("publication_count"):
+            result["video_count"] = {
+                "value": int(summary["publication_count"]),
+                "source": "collaboration_publications",
+                "measured_at": measured_at,
+                "freshness": freshness,
+            }
+        if summary.get("engagement_rate") is not None:
+            result["engagement_rate"] = {
+                "value": summary["engagement_rate"],
+                "source": "collaboration_publications",
+                "measured_at": measured_at,
+                "freshness": freshness,
+            }
+        return result
 
     def _snapshot_measurement(
         self,

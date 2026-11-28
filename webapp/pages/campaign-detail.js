@@ -707,6 +707,21 @@
     return labels[status] || status || t("campaignDetailPendingHumanReview");
   }
 
+  function contentTypeLabel(type) {
+    const labels = {
+      script: t("campaignDetailContentScript"),
+      copy: t("campaignDetailContentCopy"),
+      video_draft: t("campaignDetailContentVideoDraft"),
+      other: t("campaignDetailContentOther"),
+    };
+    return labels[type] || type || t("campaignDetailContentOther");
+  }
+
+  function submissionCreatorName(item) {
+    const relation = relations.find(entry => String(entry.id || "") === String(item?.campaign_creator_id || ""));
+    return relation?.creator_name || t("unnamedCreator");
+  }
+
   function isRejectedVideoFile(file) {
     const type = String(file?.type || "").toLowerCase();
     const name = String(file?.name || "").toLowerCase();
@@ -764,7 +779,7 @@
       const card = document.createElement("article");
       card.className = "campaign-publication-performance-card";
       const title = document.createElement("strong");
-      title.textContent = `${item.content_type} · ${reviewStatusLabel(item.review_status)}`;
+      title.textContent = `${submissionCreatorName(item)} · ${contentTypeLabel(item.content_type)} · ${reviewStatusLabel(item.review_status)}`;
       const reference = document.createElement("div");
       const refText = String(item.content_reference || "").trim();
       const attachments = item.attachments || [];
@@ -824,7 +839,13 @@
     const briefData = await global.KOLConnectAPI.get(`/api/campaigns/${encodeURIComponent(campaignId)}/brief`, { signal: resources.signal });
     campaignBrief = briefData.brief || null;
     const batches = await Promise.all(relations.map(relation => global.KOLConnectAPI.get(`/api/campaign-creators/${encodeURIComponent(relation.id)}/submissions`, { signal: resources.signal }).catch(() => ({ submissions: [] }))));
-    contentSubmissions = batches.flatMap(data => Array.isArray(data.submissions) ? data.submissions : []);
+    contentSubmissions = batches.flatMap((data, index) => {
+      const relationId = relations[index]?.id;
+      return (Array.isArray(data.submissions) ? data.submissions : []).map(item => ({
+        ...item,
+        campaign_creator_id: item.campaign_creator_id || relationId,
+      }));
+    });
     renderBrief();
     renderSubmissions();
     loadBriefAiCapability().catch(() => applyBriefAiCapability(briefAiCapability));

@@ -302,6 +302,11 @@ async function run() {
     campaignDetailReviewApproved: "通过",
     campaignDetailReviewChangesRequested: "要求修改",
     campaignDetailReviewRejected: "拒绝",
+    campaignDetailContentScript: "脚本",
+    campaignDetailContentCopy: "文案",
+    campaignDetailContentVideoDraft: "视频审核稿",
+    campaignDetailContentOther: "其他",
+    unnamedCreator: "未命名达人",
     campaignDetailAiReviewUnavailable: "尚未填写人工审核备注。",
     campaignDetailRulesFirstPass: "规则一审",
     campaignDetailRulesFirstPassHint: "对照 Brief「必须包含」和「禁止表达」的确定规则初审，不是大模型审稿，也不会改人工审核状态。",
@@ -413,23 +418,23 @@ async function run() {
   const cards = list.children;
   assert.equal(cards.length, 5);
 
-  assert.match(cardText(cards[0]), /copy · 要求修改/);
+  assert.match(cardText(cards[0]), /Ada · 文案 · 要求修改/);
   assert.match(cardText(cards[0]), /未填写内容或链接引用/);
   assert.doesNotMatch(cardText(cards[0]), /\s--\s/);
   assert.doesNotMatch(cards[0].children[0].textContent, /changes_requested/);
 
-  assert.match(cardText(cards[1]), /copy · 通过/);
+  assert.match(cardText(cards[1]), /Ada · 文案 · 通过/);
   assert.match(cardText(cards[1]), /script\.pdf/);
   assert.doesNotMatch(cardText(cards[1]), /未填写内容或链接引用/);
   assert.doesNotMatch(cardText(cards[1]), /^\s*--/);
   assert.doesNotMatch(cards[1].children[1].textContent, /^--$/);
 
-  assert.match(cardText(cards[2]), /script · 待人工审核/);
-  assert.match(cardText(cards[3]), /script · 拒绝/);
+  assert.match(cardText(cards[2]), /Ada · 脚本 · 待人工审核/);
+  assert.match(cardText(cards[3]), /Ada · 脚本 · 拒绝/);
 
   assert.equal(findByDataset(list, "submissionAiReview", "submission_wrapped"), null);
   assert.doesNotMatch(cardText(cards[2]), /规则一审/);
-  assert.match(cardText(cards[3]), /script · 拒绝/);
+  assert.match(cardText(cards[3]), /Ada · 脚本 · 拒绝/);
   assert.doesNotMatch(cardText(cards[3]), /规则一审/);
   assert.doesNotMatch(cardText(cards[4]), /规则一审/);
   assert.doesNotMatch(calls.map(call => call.url || "").join(" "), /ai-review/);
