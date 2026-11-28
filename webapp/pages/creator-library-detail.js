@@ -72,6 +72,44 @@
     return Number.isFinite(number) ? number.toLocaleString(locale) : String(value);
   }
 
+  function firstFiniteNumber(...values) {
+    for (const value of values) {
+      if (value === null || value === undefined || value === "") continue;
+      const number = Number(value);
+      if (Number.isFinite(number)) return number;
+    }
+    return null;
+  }
+
+  function videoAnalysisDisplayMetrics(analysis) {
+    const record = analysis && typeof analysis === "object" ? analysis : {};
+    const videoAnalysis = record.video_analysis && typeof record.video_analysis === "object"
+      ? record.video_analysis
+      : {};
+    const summaryValidation = videoAnalysis.summary_validation && typeof videoAnalysis.summary_validation === "object"
+      ? videoAnalysis.summary_validation
+      : (record.summary_validation && typeof record.summary_validation === "object"
+        ? record.summary_validation
+        : {});
+    return {
+      sampleSize: firstFiniteNumber(
+        videoAnalysis.valid_views_count,
+        summaryValidation.valid_views_count,
+        record.valid_views_count,
+      ),
+      maxViews: firstFiniteNumber(
+        summaryValidation.maximum_views,
+        videoAnalysis.maximum_views,
+        record.maximum_views,
+      ),
+      minViews: firstFiniteNumber(
+        summaryValidation.minimum_views,
+        videoAnalysis.minimum_views,
+        record.minimum_views,
+      ),
+    };
+  }
+
   function formatBeijingDisplayTime(value, fallback) {
     const empty = fallback != null ? fallback : "";
     if (global.KOLConnectDateTime?.formatBeijingTime) {
@@ -855,12 +893,13 @@
       [t("creatorFieldContentType"), record.content_category || analysis.content_category],
       [t("creatorFieldBio"), record.bio || creator.bio],
     ]);
+    const displayMetrics = videoAnalysisDisplayMetrics(analysis);
     renderDefinitionList(element("creator-library-video-metrics"), [
-      [t("creatorFieldSampleSize"), formatMetric(videoAnalysis.sample_size)],
+      [t("creatorFieldSampleSize"), formatMetric(displayMetrics.sampleSize)],
       [t("creatorFieldAverageViews"), formatCompactCount(accountAverageViews)],
       [t("creatorFieldMedianViews"), formatCompactCount(accountMedianViews)],
-      [t("creatorFieldMaxViews"), formatCompactCount(videoAnalysis.max_views)],
-      [t("creatorFieldMinViews"), formatCompactCount(videoAnalysis.min_views)],
+      [t("creatorFieldMaxViews"), formatCompactCount(displayMetrics.maxViews)],
+      [t("creatorFieldMinViews"), formatCompactCount(displayMetrics.minViews)],
     ]);
     renderSnapshots(data);
     renderVideos(analysis);

@@ -2702,8 +2702,7 @@ def _extension_analysis_payload(payload: dict, task: dict, account_uid: str) -> 
     videos = payload.get("videos") if isinstance(payload.get("videos"), list) else []
     video_analysis = payload.get("video_analysis") if isinstance(payload.get("video_analysis"), dict) else {}
     creator_insight = payload.get("creator_insight") if isinstance(payload.get("creator_insight"), dict) else {}
-    # The extension is capped at 20 videos; keep the same bound when persisting its snapshot.
-    videos = [item for item in videos[:20] if isinstance(item, dict)]
+    videos = [item for item in videos if isinstance(item, dict)]
     def field_value(name: str, *fallbacks: object) -> object:
         state = field_states.get(name)
         if isinstance(state, dict) and "value" in state:
