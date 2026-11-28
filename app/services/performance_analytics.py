@@ -142,6 +142,76 @@ def publication_trend(publication: dict[str, Any]) -> dict[str, Any]:
 
 
 
+
+
+def latest_metric_values(publication: dict[str, Any]) -> dict[str, float | None]:
+    trend = publication if isinstance(publication.get("latest_metrics"), dict) else publication_trend(publication)
+    latest = trend.get("latest_metrics") or {}
+    values: dict[str, float | None] = {}
+    for metric in METRICS:
+        item = latest.get(metric)
+        values[metric] = _number(item.get("value")) if isinstance(item, dict) else None
+    return values
+
+
+def publication_metric_totals_by_relation(rows: list[dict[str, Any]]) -> dict[str, dict[str, float | None]]:
+    """Sum latest non-null publication metrics for each campaign_creator_id."""
+    publications = _group_publications(rows)
+    buckets: dict[str, dict[str, Any]] = {}
+    for publication in publications.values():
+        relation_id = str(publication.get("campaign_creator_id") or "")
+        if not relation_id:
+            continue
+        metrics = latest_metric_values(publication)
+        bucket = buckets.setdefault(relation_id, {
+            "views": 0.0, "likes": 0.0, "comments": 0.0, "shares": 0.0,
+            "has_views": False, "has_likes": False, "has_comments": False, "has_shares": False,
+            "engagement_blocked": False,
+        })
+        views, likes, comments, shares = (metrics.get(name) for name in ("views", "likes", "comments", "shares"))
+        if views is not None:
+            bucket["has_views"] = True
+            bucket["views"] += views
+            if likes is None or comments is None:
+                bucket["engagement_blocked"] = True
+            else:
+                bucket["likes"] += likes
+                bucket["comments"] += comments
+                bucket["has_likes"] = True
+                bucket["has_comments"] = True
+        elif likes is not None or comments is not None:
+            bucket["engagement_blocked"] = True
+            if likes is not None:
+                bucket["has_likes"] = True
+                bucket["likes"] += likes
+            if comments is not None:
+                bucket["has_comments"] = True
+                bucket["comments"] += comments
+        if shares is not None:
+            bucket["has_shares"] = True
+            bucket["shares"] += shares
+    result: dict[str, dict[str, float | None]] = {}
+    for relation_id, bucket in buckets.items():
+        views = bucket["views"] if bucket["has_views"] else None
+        likes = bucket["likes"] if bucket["has_likes"] else None
+        comments = bucket["comments"] if bucket["has_comments"] else None
+        shares = bucket["shares"] if bucket["has_shares"] else None
+        engagement = None
+        if (
+            views is not None and likes is not None and comments is not None
+            and not bucket["engagement_blocked"] and views > 0
+        ):
+            engagement = _rounded((likes + comments) / views * 100)
+        result[relation_id] = {
+            "views": _rounded(views) if views is not None else None,
+            "likes": _rounded(likes) if likes is not None else None,
+            "comments": _rounded(comments) if comments is not None else None,
+            "shares": _rounded(shares) if shares is not None else None,
+            "engagement_rate": engagement,
+        }
+    return result
+
+
 CPM_WINDOWS = (("12h", 12), ("24h", 24), ("3d", 72))
 
 

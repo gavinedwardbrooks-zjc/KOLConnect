@@ -3816,14 +3816,31 @@ button {
   margin: 12px 0;
 }
 .campaign-brief-block,
-.campaign-brief-ai-draft article,
-.campaign-brief-attachment-item {
+.campaign-brief-ai-draft article {
   display: grid;
+  gap: 8px;
+}
+.campaign-brief-attachment-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.campaign-brief-attachment-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 .campaign-brief-attachment-item img {
   max-width: 160px;
   max-height: 160px;
+}
+.settings-page-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 .dashboard-v2-action-controls {
   display: flex;

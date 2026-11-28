@@ -67,7 +67,10 @@ class VersionConsistencyTests(unittest.TestCase):
             self.assertIn(f'"CFBundleVersion": "{APP_VERSION}"', spec)
         self.assertIn(f'EXTENSION_VERSION = "v{EXTENSION_VERSION}"', extension_schema)
         self.assertIn(f"KOLConnect v{EXTENSION_VERSION}", extension_ui)
-        self.assertIn(f"KOLConnect v{APP_VERSION}", web_index)
+        self.assertIn(">KOL Connect<", web_index)
+        self.assertIn(f'<span class="app-version" id="settings-app-version">v{APP_VERSION}</span>', web_index)
+        self.assertNotIn(f"KOLConnect v{APP_VERSION}", web_index)
+        self.assertEqual(1, web_index.count('class="app-version"'))
         self.assertIn(f"KOLConnect v{APP_VERSION}", web_app)
         self.assertIn(f"KOLConnect_v{APP_VERSION}_Windows_x64.zip", readme)
 

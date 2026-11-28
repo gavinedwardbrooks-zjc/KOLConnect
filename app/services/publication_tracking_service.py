@@ -157,14 +157,59 @@ class PublicationTrackingService:
         refresh_operation_id: object = "",
     ) -> dict[str, object]:
         """Append an operator-entered views observation without deleting history."""
+        return self._record_manual_metric(
+            campaign_creator_id,
+            publication_id,
+            "views",
+            raw_views,
+            empty_message="请填写播放量。",
+            invalid_message="播放量无效。",
+            vph_message="不能把 VPH 当作播放量录入。",
+            refresh_operation_id=refresh_operation_id,
+        )
+
+    def record_manual_shares(
+        self,
+        campaign_creator_id: object,
+        publication_id: object,
+        raw_shares: object,
+        *,
+        refresh_operation_id: object = "",
+    ) -> dict[str, object]:
+        """Append an operator-entered shares observation without deleting history."""
+        return self._record_manual_metric(
+            campaign_creator_id,
+            publication_id,
+            "shares",
+            raw_shares,
+            empty_message="请填写分享数。",
+            invalid_message="分享数无效。",
+            vph_message="不能把 VPH 当作分享数录入。",
+            refresh_operation_id=refresh_operation_id,
+        )
+
+    def _record_manual_metric(
+        self,
+        campaign_creator_id: object,
+        publication_id: object,
+        metric: str,
+        raw_value: object,
+        *,
+        empty_message: str,
+        invalid_message: str,
+        vph_message: str,
+        refresh_operation_id: object = "",
+    ) -> dict[str, object]:
+        if metric not in {"views", "shares"}:
+            raise ValueError("不支持的手动指标。")
         _relation, publication = self._resolve(campaign_creator_id, publication_id)
-        if is_views_per_hour_text(raw_views):
-            raise ValueError("不能把 VPH 当作播放量录入。")
-        if raw_views is None or str(raw_views).strip() == "":
-            raise ValueError("请填写播放量。")
-        views = parse_human_count(raw_views)
-        if views is None:
-            raise ValueError("播放量无效。")
+        if is_views_per_hour_text(raw_value):
+            raise ValueError(vph_message)
+        if raw_value is None or str(raw_value).strip() == "":
+            raise ValueError(empty_message)
+        parsed = parse_human_count(raw_value)
+        if parsed is None:
+            raise ValueError(invalid_message)
         history = self._observations().history(str(publication.get("publication_id") or publication_id))
 
         def latest_metric(name: str) -> int | None:
@@ -174,8 +219,11 @@ class PublicationTrackingService:
                     return value
             return None
 
+        views = parsed if metric == "views" else latest_metric("views")
         likes = latest_metric("likes")
         comments = latest_metric("comments")
+        # Missing shares are treated as 0 only in calculations that require shares,
+        # and must not block engagement rate (views + likes + comments).
         operation_id = str(refresh_operation_id or "").strip() or f"manual_{uuid4().hex}"
         observation_id = f"observation_{uuid4().hex}"
         observation, created = self._observations().append({
@@ -183,10 +231,10 @@ class PublicationTrackingService:
             "publication_id": str(publication_id),
             "refresh_operation_id": operation_id,
             "observed_at": self._clock(),
-            "views": views,
+            "views": parsed if metric == "views" else None,
             "likes": None,
             "comments": None,
-            "shares": None,
+            "shares": parsed if metric == "shares" else None,
             "engagement_rate": self._engagement(None, views, likes, comments),
             "source": MANUAL_VIEW_SOURCE,
             "confidence": MANUAL_VIEW_CONFIDENCE,

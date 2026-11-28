@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>KOL联系助手</title>
+  <title>KOL Connect</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -11,10 +11,8 @@
     <header class="topbar">
       <div class="brand">
         <div class="brand-title-row">
-          <div class="brand-title" data-i18n="appTitle">KOL联系助手</div>
-          <span class="app-version">KOLConnect v2.0.2</span>
+          <div class="brand-title" data-i18n="appTitle">KOL Connect</div>
         </div>
-        <div class="brand-subtitle" data-i18n="appSubtitle">海外达人管理与合作工具</div>
       </div>
       <nav class="top-nav">
         <button class="nav-btn nav-primary active" data-page="dashboard" data-primary="dashboard" data-i18n="navDashboard">工作台</button>
@@ -480,7 +478,6 @@
       <section class="page" data-page="creator-library">
         <div class="page-header">
           <h1 data-i18n="creatorLibraryTitle">达人库</h1>
-          <p data-i18n="creatorLibrarySubtitle">集中查看已从 KOL Connect 插件导入的达人分析，并在本地记录合作进度。</p>
         </div>
 
         <div class="section-card">
@@ -1844,18 +1841,6 @@
                   <textarea id="campaign-creator-publish-links" hidden aria-hidden="true"></textarea>
                 </div>
 
-                <div class="campaign-form-subsection" data-campaign-section="performance-result">
-                  <h3 data-i18n="campaignDetailPerformanceReview">效果复盘</h3>
-                  <div class="form-grid four">
-                    <label class="field"><span data-i18n="campaignDetailViewCount">播放量</span><input id="campaign-creator-views" type="number" min="0" step="1"></label>
-                    <label class="field"><span data-i18n="campaignDetailLikeCount">点赞数</span><input id="campaign-creator-likes" type="number" min="0" step="1"></label>
-                    <label class="field"><span data-i18n="campaignDetailCommentCount">评论数</span><input id="campaign-creator-comments" type="number" min="0" step="1"></label>
-                  </div>
-                  <label class="field">
-                    <span data-i18n="campaignDetailPerformanceNote">复盘备注</span>
-                    <textarea id="campaign-creator-performance-note" rows="3"></textarea>
-                  </label>
-                </div>
 
                 <p class="campaign-form-error" id="campaign-creator-form-error" role="alert" hidden></p>
                 <div class="action-row">
@@ -1882,6 +1867,7 @@
                     <th data-i18n="campaignDetailCost">成本</th>
                     <th data-i18n="campaignDetailPublishLinks">发布链接</th>
                     <th data-i18n="campaignDetailViews">播放</th>
+                    <th data-i18n="campaignDetailEngagementRate">互动率</th>
                     <th data-i18n="commonActions">操作</th>
                   </tr>
                 </thead>
@@ -1916,13 +1902,12 @@
 
           <section class="section-card campaign-detail-section" id="campaign-detail-panel-brief-review" data-campaign-section="content-review" data-campaign-tab-panel="brief">
             <div class="campaign-detail-section-heading"><div><p class="eyebrow" data-i18n="campaignDetailContentReviewEyebrow">CONTENT REVIEW</p><h2 data-i18n="campaignDetailContentReview">内容提交与人工审核</h2></div></div>
-            <p class="hint" data-i18n="campaignDetailHumanReviewHint">「规则一审」是对照 Campaign Brief「必须包含」和「禁止表达」的确定规则初审，不是大模型审稿，也不会改人工审核状态。人工审核始终是最终状态。</p>
             <div class="form-grid three">
               <label class="field"><span data-i18n="campaignDetailPartnerCreator">合作达人</span><select id="content-submission-relation"></select></label>
               <label class="field"><span data-i18n="campaignDetailContentType">内容类型</span><select id="content-submission-type"><option value="script" data-i18n="campaignDetailContentScript">脚本</option><option value="copy" data-i18n="campaignDetailContentCopy">文案</option><option value="video_draft" data-i18n="campaignDetailContentVideoDraft">视频审核稿</option><option value="other" data-i18n="campaignDetailContentOther">其他</option></select></label>
-              <label class="field"><span data-i18n="campaignDetailContentReference">内容 / 文件引用</span><input id="content-submission-reference" type="text" placeholder="https://"><small class="hint" id="content-submission-reference-hint" data-i18n="campaignDetailContentReferenceHint">可粘贴完整 http(s) 链接；只写 https:// 不是有效链接。视频请用链接提交，不要上传视频文件。</small></label>
+              <label class="field"><span data-i18n="campaignDetailContentReference">内容 / 文件引用</span><input id="content-submission-reference" type="text" placeholder="https://"></label>
             </div>
-            <p class="hint" data-i18n="campaignDetailSubmissionUploadHint">可上传图片、PDF、文本和 Word/CSV，单个不超过 8MB；选好后先出现在待提交列表，再点「提交审核内容」才会保存。</p>
+            <p class="hint" data-i18n="campaignDetailSubmissionUploadHint">可上传图片、PDF、文本和 Word/CSV，单个不超过 8MB。</p>
             <div class="action-row campaign-brief-attachment-controls">
               <input id="content-submission-file" type="file" multiple accept="image/*,.pdf,.txt,.md,.doc,.docx,.csv" hidden>
               <button class="soft-btn" id="content-submission-add-file" type="button" data-i18n="campaignDetailUploadFile">上传文件或图片</button>
@@ -2069,7 +2054,7 @@
 
       <section class="page workspace-narrow" data-page="settings">
         <div class="page-header">
-          <h1 data-i18n="settingsTitle">设置</h1>
+          <h1 class="settings-page-title"><span data-i18n="settingsTitle">设置</span><span class="app-version" id="settings-app-version">v2.0.2</span></h1>
           <p data-i18n="settingsSubtitle">管理界面语言、默认 Profile 和飞书配置。</p>
         </div>
 

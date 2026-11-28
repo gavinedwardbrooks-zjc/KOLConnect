@@ -102,11 +102,34 @@ class DashboardService:
             "total": total,
         }
 
+    def _publication_metric_totals(self) -> dict[str, dict[str, float | None]]:
+        if self._publication_performance_repository is None:
+            return {}
+        from services.performance_analytics import publication_metric_totals_by_relation
+
+        return publication_metric_totals_by_relation(self._publication_performance_repository.analytics_rows())
+
+    @staticmethod
+    def _relation_id(relation: dict[str, Any]) -> str:
+        return str(relation.get("id") or relation.get("campaign_creator_id") or "")
+
+    def _relation_views(
+        self,
+        relation: dict[str, Any],
+        publication_totals: dict[str, dict[str, float | None]],
+    ) -> float | None:
+        if self._publication_performance_repository is None:
+            return self._nonnegative_number(relation.get("views"))
+        metrics = publication_totals.get(self._relation_id(relation), {})
+        return self._nonnegative_number(metrics.get("views"))
+
     def getCooperationPerformance(self) -> dict[str, Any]:
+
         creators = self._repository.get_creators()
         relations = self._repository.get_campaign_creator_records(creators)
         cooperation_records = self._records_in_stages(relations, self._COOPERATION_STAGES)
         completed_records = self._records_in_stages(relations, {"completed"})
+        publication_totals = self._publication_metric_totals()
         totals_by_creator: dict[str, dict[str, Any]] = {}
         for relation in completed_records:
             creator_id = str(relation.get("creator_id") or "")
@@ -124,7 +147,7 @@ class DashboardService:
             })
             aggregate["campaign_count"] += 1
             cost = self._nonnegative_number(relation.get("cost"))
-            views = self._nonnegative_number(relation.get("views"))
+            views = self._relation_views(relation, publication_totals)
             if cost is not None:
                 aggregate["cost_records"].append(relation)
             aggregate["total_views"] += views or 0.0
@@ -166,7 +189,10 @@ class DashboardService:
             "cost_totals_by_currency": cost_summary["totals_by_currency"],
             "cost_unknown_currency_total": cost_summary["unknown_currency_total"],
             "cost_multiple_currencies": cost_summary["multiple_currencies"],
-            "total_views": self._sum_valid_numbers(cooperation_records, "views"),
+            "total_views": sum(
+                (self._relation_views(record, publication_totals) or 0.0)
+                for record in cooperation_records
+            ),
             "average_roi": self._weighted_completed_roi(relations),
             "top_creators": top_creators[:5],
         }

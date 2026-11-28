@@ -1,6 +1,6 @@
 const I18N = {
   zh: {
-    appTitle: "KOL联系助手",
+    appTitle: "KOL Connect",
     appSubtitle: "海外达人管理与合作工具",
     navDashboard: "控制台",
     navDiscoverCreators: "发现达人",
@@ -105,7 +105,7 @@ const I18N = {
     open: "打开",
   },
   en: {
-    appTitle: "KOLConnect",
+    appTitle: "KOL Connect",
     appSubtitle: "Global creator management and partnerships",
     navDashboard: "Dashboard",
     navDiscoverCreators: "Discover Creators",

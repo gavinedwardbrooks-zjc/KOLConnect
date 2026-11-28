@@ -23,7 +23,7 @@ MACOS_PYTHON_SHARD_PATTERNS = {
         "test_m2_*.py", "test_m4_*.py", "test_m5_*.py", "test_phase3_*.py",
         "test_agency_delete_sqlite.py", "test_campaign_execution_foundation.py",
         "test_campaign_publication_capture.py",
-        "test_dashboard_v2.py", "test_discovery_ux_consolidation.py",
+        "test_batch*.py", "test_dashboard_v2.py", "test_discovery_ux_consolidation.py",
         "test_discovery_workflow_polish.py", "test_fx_service.py", "test_locale_state_authority.py",
     ),
     "platform-integrations": (

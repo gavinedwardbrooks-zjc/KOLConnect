@@ -274,6 +274,9 @@ def handle(handler, request: dict, context: dict) -> bool:
     campaign_creator_publication_views_match = re.fullmatch(
         r"/api/campaign-creators/([^/]+)/publications/([^/]+)/performance/views", path
     )
+    campaign_creator_publication_shares_match = re.fullmatch(
+        r"/api/campaign-creators/([^/]+)/publications/([^/]+)/performance/shares", path
+    )
     campaign_creator_publication_performance_match = re.fullmatch(
         r"/api/campaign-creators/([^/]+)/publications/([^/]+)/performance", path
     )
@@ -283,8 +286,6 @@ def handle(handler, request: dict, context: dict) -> bool:
     campaign_creator_execution_match = re.fullmatch(r"/api/campaign-creators/([^/]+)/execution", path)
     campaign_creator_submissions_match = re.fullmatch(r"/api/campaign-creators/([^/]+)/submissions", path)
     submission_review_match = re.fullmatch(r"/api/content-submissions/([^/]+)/review", path)
-    submission_ai_review_match = re.fullmatch(r"/api/content-submissions/([^/]+)/ai-review", path)
-
     if method == "GET" and campaign_creator_execution_match:
         try:
             handler._json({"ok": True, "execution": context["services"]["campaign_execution"].execution_for(campaign_creator_execution_match.group(1))})
@@ -316,13 +317,6 @@ def handle(handler, request: dict, context: dict) -> bool:
     if method == "PATCH" and submission_review_match:
         try:
             handler._json({"ok": True, "submission": context["services"]["campaign_execution"].review_submission(submission_review_match.group(1), request["get_payload"]())})
-        except (RuntimeError, ValueError) as exc:
-            handler._repository_error(exc)
-        return True
-
-    if method == "POST" and submission_ai_review_match:
-        try:
-            handler._json({"ok": True, "ai_review": context["services"]["campaign_execution"].ai_review_submission(submission_ai_review_match.group(1))})
         except (RuntimeError, ValueError) as exc:
             handler._repository_error(exc)
         return True
@@ -392,6 +386,23 @@ def handle(handler, request: dict, context: dict) -> bool:
                 campaign_creator_publication_views_match.group(1),
                 campaign_creator_publication_views_match.group(2),
                 raw_views,
+                refresh_operation_id=(payload.get("refresh_operation_id") if isinstance(payload, dict) else "") or "",
+            )
+            handler._json({"ok": True, **result})
+        except (RuntimeError, ValueError) as exc:
+            handler._repository_error(exc)
+        return True
+
+    if method == "POST" and campaign_creator_publication_shares_match:
+        payload = request["get_payload"]()
+        raw_shares = payload.get("shares") if isinstance(payload, dict) and "shares" in payload else (
+            payload.get("value") if isinstance(payload, dict) else payload
+        )
+        try:
+            result = context["services"]["publication_tracking"].record_manual_shares(
+                campaign_creator_publication_shares_match.group(1),
+                campaign_creator_publication_shares_match.group(2),
+                raw_shares,
                 refresh_operation_id=(payload.get("refresh_operation_id") if isinstance(payload, dict) else "") or "",
             )
             handler._json({"ok": True, **result})

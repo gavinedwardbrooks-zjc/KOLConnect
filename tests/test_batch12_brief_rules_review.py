@@ -33,24 +33,6 @@ class Batch12BriefRulesReviewTests(unittest.TestCase):
     def tearDown(self):
         self.sandbox.__exit__(None, None, None)
 
-    def _insert_legacy_brief(self, **fields):
-        sqlite3 = sqlite_module()
-        now = "2026-11-27T12:00:00+08:00"
-        columns = ["campaign_id", "created_at", "updated_at", *fields.keys()]
-        values = ["campaign", now, now, *fields.values()]
-        with self.store.factory.write_transaction() as connection:
-            connection.execute(
-                f"INSERT INTO campaign_briefs({','.join(columns)}) VALUES ({','.join('?' for _ in columns)})",
-                values,
-            )
-            row = connection.execute(
-                "SELECT * FROM campaign_briefs WHERE campaign_id=?",
-                ("campaign",),
-            ).fetchone()
-            self.assertIsInstance(row, sqlite3.Row)
-            self.assertFalse(hasattr(row, "get"))
-            return row
-
     def test_brief_requirement_text_reads_sqlite_row_without_get(self):
         sqlite3 = sqlite_module()
         connection = sqlite3.connect(":memory:")
@@ -89,23 +71,19 @@ class Batch12BriefRulesReviewTests(unittest.TestCase):
         )
         self.assertEqual("", CampaignExecutionService._brief_requirement_text(None, [], "must_include", "必须包含"))
 
-    def test_ai_review_reads_legacy_brief_columns_from_sqlite_row(self):
-        self._insert_legacy_brief(title="Launch", must_include="BrandName", must_avoid="guaranteed")
+    def test_rules_first_pass_api_method_is_removed_and_human_review_stays(self):
+        self.assertFalse(hasattr(CampaignExecutionService, "ai_review_submission"))
+        self.assertFalse(hasattr(self.service, "ai_review_submission"))
         submission = self.service.create_submission(
             "relation",
-            {"content_type": "script", "content_reference": "draft mentions guaranteed result"},
+            {"content_type": "script", "content_reference": "draft text"},
         )
         reviewed = self.service.review_submission(
             submission["submission_id"],
             {"review_status": "approved", "review_note": "先通过"},
         )
         self.assertEqual("approved", reviewed["review_status"])
-        ai = self.service.ai_review_submission(submission["submission_id"])
-        self.assertEqual("success", ai["status"])
-        self.assertEqual("approved", ai["human_review_status"])
-        finding_types = {item["finding_type"] for item in ai["findings"]}
-        self.assertIn("required_missing", finding_types)
-        self.assertIn("forbidden_expression", finding_types)
+        self.assertEqual("先通过", reviewed["review_note"])
         with self.store.factory.read_connection() as connection:
             row = connection.execute(
                 "SELECT review_status, review_note FROM content_submissions WHERE submission_id=?",
@@ -113,52 +91,13 @@ class Batch12BriefRulesReviewTests(unittest.TestCase):
             ).fetchone()
             self.assertEqual("approved", row["review_status"])
             self.assertEqual("先通过", row["review_note"])
-
-    def test_ai_review_unavailable_when_brief_has_no_must_include_or_must_avoid(self):
-        self._insert_legacy_brief(title="Launch only")
-        submission = self.service.create_submission(
-            "relation",
-            {"content_type": "copy", "content_reference": "draft text"},
-        )
-        self.service.review_submission(
-            submission["submission_id"],
-            {"review_status": "changes_requested", "review_note": "补充卖点"},
-        )
-        ai = self.service.ai_review_submission(submission["submission_id"])
-        self.assertEqual("unavailable", ai["status"])
-        self.assertEqual("brief_rules_not_configured", ai["reason"])
-        self.assertEqual([], ai["findings"])
-        with self.store.factory.read_connection() as connection:
-            row = connection.execute(
-                "SELECT review_status FROM content_submissions WHERE submission_id=?",
+            self.assertEqual(1, connection.execute(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='content_submission_ai_findings'"
+            ).fetchone()[0])
+            self.assertEqual(0, connection.execute(
+                "SELECT COUNT(*) FROM content_submission_ai_findings WHERE submission_id=?",
                 (submission["submission_id"],),
-            ).fetchone()
-            self.assertEqual("changes_requested", row["review_status"])
-            self.assertEqual(
-                0,
-                connection.execute(
-                    "SELECT COUNT(*) FROM content_submission_ai_findings WHERE submission_id=?",
-                    (submission["submission_id"],),
-                ).fetchone()[0],
-            )
-
-    def test_ai_review_unavailable_when_brief_is_not_configured(self):
-        submission = self.service.create_submission(
-            "relation",
-            {"content_type": "script", "content_reference": "draft text"},
-        )
-        ai = self.service.ai_review_submission(submission["submission_id"])
-        self.assertEqual("unavailable", ai["status"])
-        self.assertEqual("brief_not_configured", ai["reason"])
-        self.assertEqual([], ai["findings"])
-        with self.store.factory.read_connection() as connection:
-            self.assertEqual(
-                "pending",
-                connection.execute(
-                    "SELECT review_status FROM content_submissions WHERE submission_id=?",
-                    (submission["submission_id"],),
-                ).fetchone()[0],
-            )
+            ).fetchone()[0])
 
 
 if __name__ == "__main__":

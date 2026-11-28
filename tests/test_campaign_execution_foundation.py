@@ -49,13 +49,17 @@ class CampaignExecutionFoundationTests(unittest.TestCase):
         reviewed = self.service.review_submission(submission["submission_id"], {"review_status": "changes_requested", "review_note": "补充卖点"})
         self.assertEqual("changes_requested", reviewed["review_status"])
         self.assertEqual("补充卖点", reviewed["review_note"])
-        ai = self.service.ai_review_submission(submission["submission_id"])
-        self.assertEqual("success", ai["status"])
-        self.assertEqual("changes_requested", ai["human_review_status"])
-        self.assertTrue(ai["findings"])  # AI findings do not overwrite human review.
+        self.assertFalse(hasattr(self.service, "ai_review_submission"))
         with self.store.factory.read_connection() as connection:
             self.assertEqual(1, connection.execute(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='content_submission_ai_findings'"
+            ).fetchone()[0])
+            self.assertEqual(0, connection.execute(
                 "SELECT COUNT(*) FROM content_submission_ai_findings WHERE submission_id=?",
+                (submission["submission_id"],),
+            ).fetchone()[0])
+            self.assertEqual("changes_requested", connection.execute(
+                "SELECT review_status FROM content_submissions WHERE submission_id=?",
                 (submission["submission_id"],),
             ).fetchone()[0])
 

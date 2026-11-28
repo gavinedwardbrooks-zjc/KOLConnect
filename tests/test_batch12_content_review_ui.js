@@ -302,7 +302,7 @@ async function run() {
     campaignDetailReviewApproved: "通过",
     campaignDetailReviewChangesRequested: "要求修改",
     campaignDetailReviewRejected: "拒绝",
-    campaignDetailAiReviewUnavailable: "尚未填写人工审核备注。Brief 规则初审不会改人工审核状态。",
+    campaignDetailAiReviewUnavailable: "尚未填写人工审核备注。",
     campaignDetailRulesFirstPass: "规则一审",
     campaignDetailRulesFirstPassHint: "对照 Brief「必须包含」和「禁止表达」的确定规则初审，不是大模型审稿，也不会改人工审核状态。",
     campaignDetailFirstPassFindings: "规则一审发现 {count} 项，人工审核状态未改变。",
@@ -427,34 +427,12 @@ async function run() {
   assert.match(cardText(cards[2]), /script · 待人工审核/);
   assert.match(cardText(cards[3]), /script · 拒绝/);
 
-  assert.equal(
-    elements.get("content-submission-reference-hint").textContent,
-    translations.campaignDetailContentReferenceHint,
-  );
-  elements.get("content-submission-type").value = "video_draft";
-  await elements.get("content-submission-type").dispatch("change");
-  assert.equal(
-    elements.get("content-submission-reference-hint").textContent,
-    translations.campaignDetailVideoDraftHint,
-  );
-  elements.get("content-submission-type").value = "copy";
-  await elements.get("content-submission-type").dispatch("change");
-
-  const wrappedButton = findByDataset(list, "submissionAiReview", "submission_wrapped");
-  await list.dispatch("click", { target: wrappedButton });
-  assert.match(cardText(elements.get("content-submission-list").children[2]), /规则一审发现 1 项，人工审核状态未改变/);
-  assert.doesNotMatch(cardText(elements.get("content-submission-list").children[2]), /规则一审未发现 Brief 明确规则冲突/);
-
-  const noRulesButton = findByDataset(elements.get("content-submission-list"), "submissionAiReview", "submission_no_rules");
-  await elements.get("content-submission-list").dispatch("click", { target: noRulesButton });
-  assert.match(cardText(elements.get("content-submission-list").children[3]), /没有「必须包含」或「禁止表达」规则/);
-  assert.doesNotMatch(cardText(elements.get("content-submission-list").children[3]), /规则一审未发现 Brief 明确规则冲突/);
-  assert.match(cardText(elements.get("content-submission-list").children[3]), /script · 拒绝/);
-
-  const noBriefButton = findByDataset(elements.get("content-submission-list"), "submissionAiReview", "submission_no_brief");
-  await elements.get("content-submission-list").dispatch("click", { target: noBriefButton });
-  assert.match(cardText(elements.get("content-submission-list").children[4]), /尚未配置 Campaign Brief/);
-  assert.doesNotMatch(cardText(elements.get("content-submission-list").children[4]), /规则一审未发现 Brief 明确规则冲突/);
+  assert.equal(findByDataset(list, "submissionAiReview", "submission_wrapped"), null);
+  assert.doesNotMatch(cardText(cards[2]), /规则一审/);
+  assert.match(cardText(cards[3]), /script · 拒绝/);
+  assert.doesNotMatch(cardText(cards[3]), /规则一审/);
+  assert.doesNotMatch(cardText(cards[4]), /规则一审/);
+  assert.doesNotMatch(calls.map(call => call.url || "").join(" "), /ai-review/);
 
   const pending = elements.get("content-submission-pending");
   const pendingList = elements.get("content-submission-pending-list");

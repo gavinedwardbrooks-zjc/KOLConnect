@@ -16,8 +16,9 @@ const capture = fs.readFileSync(path.join(root, "chrome_extension", "content", "
 const manifest = fs.readFileSync(path.join(root, "chrome_extension", "manifest.json"), "utf8");
 
 assert.match(html, /src="core\/compact-number.js"/);
-assert.match(campaign, /startEditPublicationViews/);
-assert.match(campaign, /performance\/views/);
+assert.match(campaign, /startEditPublicationMetric/);
+assert.match(campaign, /performance\/\$\{metric\}/);
+assert.match(campaign, /metricName === "views" \|\| metricName === "shares"/);
 assert.match(campaign, /openCampaignAttachment/);
 assert.match(campaign, /campaign-assets\/\$\{encodeURIComponent\(attachmentId\)\}\/open/);
 assert.match(campaign, /formatCompactCount\(value, "—"\)/);

@@ -84,12 +84,31 @@ class AnalyticsService:
             raise ValueError("实际发布内容不存在或不属于该合作关系。")
         return publication_trend(publications[publication_id])
 
+    def _with_publication_metrics(self, relations: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if self._publication_performance_repository is None:
+            return relations
+        from services.performance_analytics import publication_metric_totals_by_relation
+
+        totals = publication_metric_totals_by_relation(self._publication_performance_repository.analytics_rows())
+        overlaid: list[dict[str, Any]] = []
+        for relation in relations:
+            relation_id = str(relation.get("id") or relation.get("campaign_creator_id") or "")
+            metrics = totals.get(relation_id, {})
+            overlaid.append({
+                **relation,
+                "views": metrics.get("views"),
+                "likes": metrics.get("likes"),
+                "comments": metrics.get("comments"),
+            })
+        return overlaid
+
     def get_platform_analytics(self) -> dict[str, Any]:
+
         creators = self._creator_repository.getCreators(include_archived=False)
         relations = self._campaign_creator_repository.getCampaignCreators(
             include_archived=False
         )
-        return self.build_platform_analytics(creators, relations)
+        return self.build_platform_analytics(creators, self._with_publication_metrics(relations))
 
     def get_geography_analytics(self) -> dict[str, Any]:
         creators = self._creator_repository.getCreators(include_archived=True)
@@ -108,7 +127,7 @@ class AnalyticsService:
         relations = self._campaign_creator_repository.getCampaignCreators(
             include_archived=False
         )
-        return self.build_recorded_roi_trend(relations)
+        return self.build_recorded_roi_trend(self._with_publication_metrics(relations))
 
     @classmethod
     def build_geography_analytics(

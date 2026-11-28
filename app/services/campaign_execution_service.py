@@ -445,53 +445,6 @@ class CampaignExecutionService:
             SQLiteWorkbookStore.increment_business_revision(connection)
         return dict(row)
 
-    def ai_review_submission(self, submission_id: str) -> dict[str, Any]:
-        """Persist deterministic first-pass findings without changing human review state."""
-        with self._connection_factory().read_connection() as connection:
-            submission = connection.execute("SELECT * FROM content_submissions WHERE submission_id=?", (submission_id,)).fetchone()
-            if submission is None:
-                raise ValueError("内容提交不存在。")
-            campaign_id = connection.execute("SELECT campaign_id FROM campaign_creators WHERE id=?", (submission["campaign_creator_id"],)).fetchone()
-            brief = connection.execute("SELECT * FROM campaign_briefs WHERE campaign_id=?", (campaign_id[0],)).fetchone() if campaign_id else None
-            blocks = self._load_brief_blocks(connection, campaign_id[0]) if campaign_id else []
-            attachments = self._load_submission_attachments(connection, submission["submission_id"])
-        if not brief and not blocks:
-            return {"status": "unavailable", "reason": "brief_not_configured", "findings": []}
-        must_include = self._brief_requirement_text(brief, blocks, "must_include", "必须包含")
-        must_avoid = self._brief_requirement_text(brief, blocks, "must_avoid", "禁止表达")
-        if not self._brief_lines(must_include) and not self._brief_lines(must_avoid):
-            return {"status": "unavailable", "reason": "brief_rules_not_configured", "findings": []}
-        text = "\n".join(
-            [str(submission["content_reference"] or "")]
-            + [str(item.get("link_url") or item.get("filename") or "") for item in attachments]
-        )
-        findings = []
-        for requirement in self._brief_lines(must_include):
-            if requirement.lower() not in text.lower():
-                findings.append(self._finding("required_missing", requirement, "高", f"未发现必须包含项：{requirement}", "补充并由人工确认。"))
-        for expression in self._brief_lines(must_avoid):
-            if expression.lower() in text.lower():
-                findings.append(self._finding("forbidden_expression", expression, "高", f"发现禁止表达：{expression}", "删除或改写后由人工确认。"))
-        now = _now()
-        with self._connection_factory().write_transaction() as connection:
-            # Re-running a first pass replaces only its derived findings, never the submission.
-            connection.execute("DELETE FROM content_submission_ai_findings WHERE submission_id=?", (submission_id,))
-            for finding in findings:
-                connection.execute(
-                    "INSERT INTO content_submission_ai_findings("
-                    "finding_id,submission_id,location,finding_type,brief_requirement,risk_level,"
-                    "description,suggestion,needs_human_confirmation,created_at) "
-                    "VALUES (?,?,?,?,?,?,?,?,?,?)",
-                    (
-                        f"finding_{uuid.uuid4().hex[:16]}", submission_id,
-                        finding["location"], finding["finding_type"], finding["brief_requirement"],
-                        finding["risk_level"], finding["description"], finding["suggestion"],
-                        1 if finding["needs_human_confirmation"] else 0, now,
-                    ),
-                )
-        return {"status": "success", "findings": findings, "human_review_status": submission["review_status"]}
-
-
     def _load_submission_attachments(self, connection, submission_id: str) -> list[dict[str, Any]]:
         if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='content_submission_attachments'").fetchone() is None:
             return []

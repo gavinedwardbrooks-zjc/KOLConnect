@@ -23,7 +23,7 @@
   let missingPublishLinks = [];
   let missingPublishError = "";
   let publicationObservations = new Map();
-  let editingPublicationViews = null;
+  let editingPublicationMetric = null;
   let publicationCaptureRequests = new Map();
   let publicationAnalytics = new Map();
   let publicationCaptureCsrf = "";
@@ -55,7 +55,6 @@
     MYR: "campaignDetailCurrencyMyr", TRY: "campaignDetailCurrencyTry",
     ZAR: "campaignDetailCurrencyZar",
   });
-  const submissionReviewFindings = new Map();
   let publicationRefreshPending = false;
   let googleSheetsSyncPending = false;
   let creators = [];
@@ -359,6 +358,43 @@
     row.appendChild(cell);
   }
 
+  function numericMetric(value) {
+    if (value === null || value === undefined || value === "") return null;
+    const number = Number(value);
+    return Number.isFinite(number) && number >= 0 ? number : null;
+  }
+
+  function relationTrustedPerformance(relation) {
+    let viewsSum = 0;
+    let likesSum = 0;
+    let commentsSum = 0;
+    let hasViews = false;
+    let engagementBlocked = false;
+    relationPublications(relation).forEach(publication => {
+      const observation = publicationObservations.get(String(publication.publication_id || "")) || {};
+      const views = numericMetric(observation.views);
+      const likes = numericMetric(observation.likes);
+      const comments = numericMetric(observation.comments);
+      if (views !== null) {
+        hasViews = true;
+        viewsSum += views;
+        if (likes === null || comments === null) engagementBlocked = true;
+        else {
+          likesSum += likes;
+          commentsSum += comments;
+        }
+      } else if (likes !== null || comments !== null) {
+        engagementBlocked = true;
+      }
+    });
+    return {
+      views: hasViews ? viewsSum : null,
+      engagementRate: hasViews && !engagementBlocked && viewsSum > 0
+        ? Math.round((likesSum + commentsSum) / viewsSum * 10000) / 100
+        : null,
+    };
+  }
+
   function renderRelations() {
     const body = element("campaign-creator-list-body");
     const empty = element("campaign-creator-empty");
@@ -396,7 +432,11 @@
       row.appendChild(createCell(formatMoney(relation.creator_quote, relation.quote_currency)));
       row.appendChild(createCell(formatMoney(relation.cost, relation.cost_currency)));
       appendLinksCell(row, relation.publish_links);
-      row.appendChild(createCell(formatCompactCount(relation.views)));
+      const performance = relationTrustedPerformance(relation);
+      row.appendChild(createCell(formatCompactCount(performance.views, "—")));
+      const engagementCell = document.createElement("td");
+      engagementCell.textContent = performance.engagementRate == null ? "" : `${performance.engagementRate}%`;
+      row.appendChild(engagementCell);
 
       const actionCell = document.createElement("td");
       const actionRow = document.createElement("div");
@@ -517,44 +557,45 @@
     (items || []).forEach((item, index) => {
       const row = document.createElement("div");
       row.className = "campaign-brief-attachment-item";
+      if (item.kind === "image" && item.preview_url) {
+        const image = document.createElement("img");
+        image.src = item.preview_url;
+        image.alt = item.filename || "";
+        image.className = item.attachment_id ? "campaign-brief-attachment-open" : "";
+        if (item.attachment_id) {
+          image.addEventListener("click", () => openCampaignAttachment(item).catch(handleError));
+        }
+        row.appendChild(image);
+      }
+      const meta = document.createElement("div");
+      meta.className = "campaign-brief-attachment-row";
       if (item.kind === "link" && item.link_url) {
         const link = document.createElement("a");
         link.href = item.link_url;
         link.target = "_blank";
         link.rel = "noopener noreferrer";
         link.textContent = item.link_url;
-        row.appendChild(link);
+        meta.appendChild(link);
+      } else if (item.attachment_id) {
+        const open = document.createElement("button");
+        open.type = "button";
+        open.className = "campaign-brief-attachment-open";
+        open.textContent = item.filename || t("campaignDetailOpenAttachment");
+        open.title = t("campaignDetailOpenAttachment");
+        open.addEventListener("click", () => openCampaignAttachment(item).catch(handleError));
+        meta.appendChild(open);
       } else {
-        if (item.kind === "image" && item.preview_url) {
-          const image = document.createElement("img");
-          image.src = item.preview_url;
-          image.alt = item.filename || "";
-          image.className = item.attachment_id ? "campaign-brief-attachment-open" : "";
-          if (item.attachment_id) {
-            image.addEventListener("click", () => openCampaignAttachment(item).catch(handleError));
-          }
-          row.appendChild(image);
-        }
-        if (item.attachment_id) {
-          const open = document.createElement("button");
-          open.type = "button";
-          open.className = "campaign-brief-attachment-open";
-          open.textContent = item.filename || t("campaignDetailOpenAttachment");
-          open.title = t("campaignDetailOpenAttachment");
-          open.addEventListener("click", () => openCampaignAttachment(item).catch(handleError));
-          row.appendChild(open);
-        } else {
-          const label = document.createElement("span");
-          label.textContent = item.filename || item.link_url || t("campaignDetailUploadFile");
-          row.appendChild(label);
-        }
+        const label = document.createElement("span");
+        label.textContent = item.filename || item.link_url || t("campaignDetailUploadFile");
+        meta.appendChild(label);
       }
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "soft-btn compact-btn";
       remove.textContent = t("campaignDetailRemoveAttachment");
       remove.addEventListener("click", () => onRemove(index));
-      row.appendChild(remove);
+      meta.appendChild(remove);
+      row.appendChild(meta);
       container.appendChild(row);
     });
   }
@@ -597,35 +638,8 @@
         briefBlocks.splice(index, 1);
         renderBriefEditor();
       });
-      const fileInput = document.createElement("input");
-      fileInput.type = "file";
-      fileInput.multiple = true;
-      fileInput.accept = "image/*,.pdf,.txt,.md,.doc,.docx,.csv";
-      fileInput.addEventListener("change", () => {
-        readFilesIntoAttachments(fileInput.files, block.attachments || (block.attachments = [])).then(() => renderBriefEditor());
-      });
-      const linkInput = document.createElement("input");
-      linkInput.type = "url";
-      linkInput.placeholder = "https://";
-      const addLink = document.createElement("button");
-      addLink.type = "button";
-      addLink.className = "soft-btn compact-btn";
-      addLink.textContent = t("campaignDetailAddLink");
-      addLink.addEventListener("click", () => {
-        if (!isHttpUrl(linkInput.value)) {
-          getApp().showError(new Error(t("campaignDetailInvalidLink")));
-          return;
-        }
-        (block.attachments ||= []).push({ kind: "link", link_url: linkInput.value.trim() });
-        renderBriefEditor();
-      });
-      tools.append(fileInput, linkInput, addLink, remove);
-      const attachBox = document.createElement("div");
-      renderAttachmentList(attachBox, block.attachments || [], attachIndex => {
-        block.attachments.splice(attachIndex, 1);
-        renderBriefEditor();
-      });
-      card.append(title, body, attachBox, tools);
+      tools.append(remove);
+      card.append(title, body, tools);
       container.appendChild(card);
     });
     renderBriefDraft();
@@ -693,36 +707,11 @@
     return labels[status] || status || t("campaignDetailPendingHumanReview");
   }
 
-  function unwrapAiReview(result) {
-    if (result && typeof result === "object" && result.ai_review && typeof result.ai_review === "object") {
-      return result.ai_review;
-    }
-    return result && typeof result === "object" ? result : {};
-  }
-
-  function firstPassResultCopy(review) {
-    const findings = Array.isArray(review?.findings) ? review.findings : [];
-    const status = String(review?.status || "");
-    const reason = String(review?.reason || "");
-    if (reason === "brief_rules_not_configured") return t("campaignDetailFirstPassNoRules");
-    if (status === "unavailable" || reason === "brief_not_configured") return t("campaignDetailFirstPassBriefMissing");
-    if (findings.length) return t("campaignDetailFirstPassFindings", { count: findings.length });
-    return t("campaignDetailFirstPassClear");
-  }
-
   function isRejectedVideoFile(file) {
     const type = String(file?.type || "").toLowerCase();
     const name = String(file?.name || "").toLowerCase();
     if (type.startsWith("video/")) return true;
     return /\.(mp4|mov|m4v|avi|mkv|webm|wmv|flv|mpeg|mpg|3gp)$/.test(name);
-  }
-
-  function updateSubmissionReferenceHint() {
-    const hint = element("content-submission-reference-hint");
-    if (!hint) return;
-    hint.textContent = element("content-submission-type")?.value === "video_draft"
-      ? t("campaignDetailVideoDraftHint")
-      : t("campaignDetailContentReferenceHint");
   }
 
   function renderPendingSubmissionAttachments() {
@@ -816,13 +805,6 @@
       const note = document.createElement("small");
       note.textContent = item.review_note || t("campaignDetailAiReviewUnavailable");
       const actions = document.createElement("div");
-      const firstPass = document.createElement("button");
-      firstPass.className = "soft-btn compact-btn";
-      firstPass.type = "button";
-      firstPass.dataset.submissionAiReview = item.submission_id;
-      firstPass.textContent = t("campaignDetailRulesFirstPass");
-      firstPass.title = t("campaignDetailRulesFirstPassHint");
-      actions.appendChild(firstPass);
       ["approved", "changes_requested", "rejected"].forEach(status => {
         const button = document.createElement("button");
         button.className = "soft-btn compact-btn";
@@ -832,18 +814,9 @@
         button.textContent = t({ approved: "campaignDetailReviewApproved", changes_requested: "campaignDetailReviewChangesRequested", rejected: "campaignDetailReviewRejected" }[status]);
         actions.appendChild(button);
       });
-      const firstPassResult = submissionReviewFindings.get(item.submission_id);
-      if (firstPassResult) {
-        const result = document.createElement("small");
-        result.className = "hint";
-        result.textContent = firstPassResultCopy(firstPassResult);
-        card.append(title, reference, note, result, actions);
-      } else {
-        card.append(title, reference, note, actions);
-      }
+      card.append(title, reference, note, actions);
       list.appendChild(card);
     });
-    updateSubmissionReferenceHint();
   }
 
   async function reloadBriefAndSubmissions() {
@@ -995,21 +968,6 @@
   }
 
   async function reviewSubmission(event) {
-    const firstPass = event.target?.closest?.("[data-submission-ai-review]");
-    if (firstPass) {
-      const result = await global.KOLConnectAPI.post(
-        `/api/content-submissions/${encodeURIComponent(firstPass.dataset.submissionAiReview)}/ai-review`,
-        {}, { signal: resources.signal },
-      );
-      const review = unwrapAiReview(result);
-      submissionReviewFindings.set(firstPass.dataset.submissionAiReview, {
-        status: String(review.status || ""),
-        reason: String(review.reason || ""),
-        findings: Array.isArray(review.findings) ? review.findings : [],
-      });
-      renderSubmissions();
-      return;
-    }
     const button = event.target?.closest?.("[data-submission-review]");
     if (!button) return;
     await global.KOLConnectAPI.patch(`/api/content-submissions/${encodeURIComponent(button.dataset.submissionReview)}/review`, {
@@ -1068,87 +1026,91 @@
     return formatNumber(value);
   }
 
-  function startEditPublicationViews(publicationId, campaignCreatorId, currentValue) {
-    editingPublicationViews = {
+  function startEditPublicationMetric(publicationId, campaignCreatorId, metric, currentValue) {
+    editingPublicationMetric = {
       publicationId: String(publicationId || ""),
       campaignCreatorId: String(campaignCreatorId || ""),
+      metric: metric === "shares" ? "shares" : "views",
       draft: currentValue == null || currentValue === "" ? "" : String(currentValue),
     };
     renderPublicationPerformance();
-    const input = element("campaign-publication-views-input");
+    const input = element(`campaign-publication-${editingPublicationMetric.metric}-input`);
     if (input) {
       input.focus();
       input.select();
     }
   }
 
-  async function saveManualPublicationViews() {
-    if (!editingPublicationViews || !resources) return;
-    const publicationId = editingPublicationViews.publicationId;
-    const campaignCreatorId = editingPublicationViews.campaignCreatorId;
-    const raw = String(editingPublicationViews.draft ?? "");
+  async function saveManualPublicationMetric() {
+    if (!editingPublicationMetric || !resources) return;
+    const publicationId = editingPublicationMetric.publicationId;
+    const campaignCreatorId = editingPublicationMetric.campaignCreatorId;
+    const metric = editingPublicationMetric.metric === "shares" ? "shares" : "views";
+    const raw = String(editingPublicationMetric.draft ?? "");
     try {
       const result = await global.KOLConnectAPI.post(
-        `/api/campaign-creators/${encodeURIComponent(campaignCreatorId)}/publications/${encodeURIComponent(publicationId)}/performance/views`,
-        { views: raw },
+        `/api/campaign-creators/${encodeURIComponent(campaignCreatorId)}/publications/${encodeURIComponent(publicationId)}/performance/${metric}`,
+        { [metric]: raw },
         { signal: resources.signal },
       );
       if (result?.observation) {
         const current = publicationObservations.get(publicationId) || {};
         publicationObservations.set(publicationId, {
           ...current,
-          views: result.observation.views,
+          [metric]: result.observation[metric],
           engagement_rate: result.observation.engagement_rate,
         });
       }
-      editingPublicationViews = null;
+      editingPublicationMetric = null;
       await reloadCampaignPerformanceAnalytics();
-      setPublicationStatus(t("campaignDetailViewsSaved"));
+      setPublicationStatus(t(metric === "shares" ? "campaignDetailSharesSaved" : "campaignDetailViewsSaved"));
     } catch (error) {
       if (error?.name !== "AbortError") {
-        setPublicationStatus(error.message || t("campaignDetailInvalidViews"), true);
+        setPublicationStatus(error.message || t(metric === "shares" ? "campaignDetailInvalidShares" : "campaignDetailInvalidViews"), true);
       }
     } finally {
       renderPublicationPerformance();
+      renderRelations();
     }
   }
 
-  function renderViewsValue(valueNode, context) {
+  function renderEditableMetric(valueNode, context) {
     const publicationId = String(context.publicationId || "");
-    if (editingPublicationViews?.publicationId === publicationId) {
+    const metric = context.metric === "shares" ? "shares" : "views";
+    if (editingPublicationMetric?.publicationId === publicationId && editingPublicationMetric?.metric === metric) {
       valueNode.className = "campaign-publication-views-edit";
       const input = document.createElement("input");
       input.type = "text";
-      input.id = "campaign-publication-views-input";
-      input.value = editingPublicationViews.draft || "";
-      input.setAttribute("aria-label", t("campaignDetailViews"));
+      input.id = `campaign-publication-${metric}-input`;
+      input.value = editingPublicationMetric.draft || "";
+      input.setAttribute("aria-label", t(metric === "shares" ? "campaignDetailShares" : "campaignDetailViews"));
       input.addEventListener("input", () => {
-        if (editingPublicationViews?.publicationId === publicationId) {
-          editingPublicationViews.draft = input.value;
+        if (editingPublicationMetric?.publicationId === publicationId && editingPublicationMetric?.metric === metric) {
+          editingPublicationMetric.draft = input.value;
         }
       });
       input.addEventListener("keydown", event => {
         if (event.key === "Enter") {
           event.preventDefault();
-          saveManualPublicationViews().catch(handleError);
+          saveManualPublicationMetric().catch(handleError);
         }
         if (event.key === "Escape") {
           event.preventDefault();
-          editingPublicationViews = null;
+          editingPublicationMetric = null;
           renderPublicationPerformance();
         }
       });
       const save = document.createElement("button");
       save.type = "button";
       save.className = "primary-btn compact-btn";
-      save.textContent = t("campaignDetailSaveViews");
-      save.addEventListener("click", () => saveManualPublicationViews().catch(handleError));
+      save.textContent = t(metric === "shares" ? "campaignDetailSaveShares" : "campaignDetailSaveViews");
+      save.addEventListener("click", () => saveManualPublicationMetric().catch(handleError));
       const cancel = document.createElement("button");
       cancel.type = "button";
       cancel.className = "soft-btn compact-btn";
       cancel.textContent = t("commonCancel");
       cancel.addEventListener("click", () => {
-        editingPublicationViews = null;
+        editingPublicationMetric = null;
         renderPublicationPerformance();
       });
       valueNode.append(input, save, cancel);
@@ -1157,9 +1119,9 @@
     valueNode.className = "campaign-publication-views-value";
     valueNode.tabIndex = 0;
     valueNode.setAttribute("role", "button");
-    valueNode.title = t("campaignDetailEditViewsHint");
-    valueNode.textContent = metricText(context.value, "views");
-    const begin = () => startEditPublicationViews(publicationId, context.campaignCreatorId, context.value);
+    valueNode.title = t(metric === "shares" ? "campaignDetailEditSharesHint" : "campaignDetailEditViewsHint");
+    valueNode.textContent = metricText(context.value, metric);
+    const begin = () => startEditPublicationMetric(publicationId, context.campaignCreatorId, metric, context.value);
     valueNode.addEventListener("click", begin);
     valueNode.addEventListener("keydown", event => {
       if (event.key === "Enter" || event.key === " ") {
@@ -1443,6 +1405,7 @@
     renderCampaignPerformanceAnalytics();
     hydrateLatestPublicationObservations();
     renderPublicationPerformance();
+    renderRelations();
   }
 
   function relationPublications(relation) {
@@ -1533,18 +1496,19 @@
         labelNode.textContent = label;
         const metricName = ["views", "likes", "comments", "shares", "engagement_rate"][index];
         const valueNode = document.createElement("b");
-        if (metricName === "views") {
-          renderViewsValue(valueNode, {
+        if (metricName === "views" || metricName === "shares") {
+          renderEditableMetric(valueNode, {
             publicationId,
             campaignCreatorId: String(relation.id || ""),
-            value: observation?.views,
+            metric: metricName,
+            value: observation?.[metricName],
           });
         } else {
           valueNode.textContent = metricText(value, metricName);
         }
         item.append(labelNode, valueNode);
         const metricObservedAt = analytics?.latest_metrics?.[metricName]?.observed_at;
-        if (metricObservedAt && !(metricName === "views" && editingPublicationViews?.publicationId === publicationId)) {
+        if (metricObservedAt && !((metricName === "views" || metricName === "shares") && editingPublicationMetric?.publicationId === publicationId && editingPublicationMetric?.metric === metricName)) {
           const measured = document.createElement("small");
           measured.textContent = t("campaignDetailMetricObservedAt", { observedAt: formatBeijingDisplayTime(metricObservedAt, metricObservedAt) });
           item.appendChild(measured);
@@ -2128,10 +2092,6 @@
     element("campaign-creator-publish-links").value = "";
     setPublicationRows([]);
     setPlannedDates([]);
-    element("campaign-creator-views").value = "";
-    element("campaign-creator-likes").value = "";
-    element("campaign-creator-comments").value = "";
-    element("campaign-creator-performance-note").value = "";
     const executionOwner = element("campaign-creator-execution-owner");
     const nextAction = element("campaign-creator-next-action");
     const dueDate = element("campaign-creator-due-date");
@@ -2383,10 +2343,6 @@
         ? relation.planned_publish_dates
         : [relation.publish_date].filter(Boolean),
     );
-    assignFormValue("campaign-creator-views", relation.views);
-    assignFormValue("campaign-creator-likes", relation.likes);
-    assignFormValue("campaign-creator-comments", relation.comments);
-    assignFormValue("campaign-creator-performance-note", relation.performance_note);
     assignFormValue("campaign-creator-execution-owner", relation.owner);
     assignFormValue("campaign-creator-next-action", relation.next_action);
     assignFormValue("campaign-creator-due-date", relation.due_date);
@@ -2426,10 +2382,6 @@
       publish_links: publications.map(item => item.actual_publish_url),
       publish_date: dates[0] || "",
       planned_publish_dates: dates,
-      views: element("campaign-creator-views").value.trim(),
-      likes: element("campaign-creator-likes").value.trim(),
-      comments: element("campaign-creator-comments").value.trim(),
-      performance_note: element("campaign-creator-performance-note").value.trim(),
     };
   }
 
@@ -2653,7 +2605,6 @@
       activeDetailTab = "overview";
       activePerformanceView = "overview";
       creatorEditorOpen = false;
-      submissionReviewFindings.clear();
       publicationRefreshPending = false;
       publicationCaptureCsrf = "";
       publicationCaptureRequests = new Map();
@@ -2733,7 +2684,6 @@
           handleError(error);
         }
       });
-      listen("content-submission-type", "change", updateSubmissionReferenceHint);
       listen("campaign-brief-attachment-add-link", "click", () => {
         const input = element("campaign-brief-attachment-link");
         if (!isHttpUrl(input?.value)) {
@@ -2781,7 +2731,6 @@
       publicationAnalytics = new Map();
       campaignPerformance = null;
       campaignPerformanceError = false;
-      submissionReviewFindings.clear();
       publicationRefreshPending = false;
       global.clearTimeout?.(publicationBatchPollTimer);
       publicationBatchPollTimer = null;
