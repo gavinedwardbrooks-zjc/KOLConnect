@@ -673,7 +673,7 @@
           <div class="creator-campaign-section-heading">
             <div>
               <h2 data-i18n="creatorCampaignParticipation">参与 Campaign</h2>
-              <p class="hint" data-i18n="creatorCampaignParticipationHint">当前达人已加入的 Campaign，不包含旧版合作记录。</p>
+              <p class="hint" data-i18n="creatorCampaignParticipationHint">当前达人已加入的 Campaign。</p>
             </div>
           </div>
           <div class="review-table-wrap">
@@ -693,7 +693,7 @@
                 <h2 data-i18n="creatorAiSummary">本地资料摘要</h2>
                 <span class="creator-ai-mock-badge" id="creator-ai-mock-badge" data-i18n="creatorLocalRulesBadge">本地规则</span>
               </div>
-              <p class="hint" id="creator-ai-summary-disclosure" data-i18n="creatorAiDisclosure">根据本地已有资料自动整理，不连接模型。</p>
+              <p class="hint" id="creator-ai-summary-disclosure" data-i18n="creatorAiDisclosure">根据本地已有资料自动整理。</p>
             </div>
             <button class="soft-btn" type="button" id="creator-ai-summary-generate" data-i18n="creatorSummaryGenerate">刷新摘要</button>
           </div>
@@ -744,7 +744,7 @@
 
         <div class="section-card creator-library-detail-card detail-panel" data-detail-panel="history">
           <div class="creator-history-performance-heading">
-            <div><h2 data-i18n="creatorPerformanceHistory">合作表现历史</h2><p class="hint" data-i18n="creatorPerformanceHistoryHint">基于实际发布内容的最近有效观察；金额按币种分组，不进行汇率换算。</p></div>
+            <div><h2 data-i18n="creatorPerformanceHistory">合作表现历史</h2></div>
           </div>
           <div class="creator-history-performance-grid" id="creator-history-performance-summary"></div>
           <div class="creator-history-performance-money" id="creator-history-performance-money"></div>
@@ -2048,7 +2048,7 @@
       <section class="page workspace-narrow" data-page="settings">
         <div class="page-header">
           <h1 class="settings-page-title"><span data-i18n="settingsTitle">设置</span><span class="app-version" id="settings-app-version">v2.0.2</span></h1>
-          <p data-i18n="settingsSubtitle">管理界面语言、默认 Profile 和飞书配置。</p>
+          <p data-i18n="settingsSubtitle">管理界面语言、默认 Profile、账号与邮箱。</p>
         </div>
 
         <div class="section-card" id="settings-general-card">
@@ -2069,12 +2069,14 @@
           <div class="action-row">
             <button class="primary-btn" id="save-ui-settings" data-i18n="saveUi">保存界面设置</button>
           </div>
-          <div class="settings-general-accounts">
-            <p class="hint" data-i18n="settingsAccountsHint">管理用于抓取的 Chrome Profile 和已连接的邮箱账户。</p>
-            <div class="action-row">
-              <button class="secondary-btn" id="settings-open-chrome-accounts" type="button" data-i18n="accountsTitle">Chrome 账号</button>
-              <button class="secondary-btn" id="settings-open-mail-accounts" type="button" data-i18n="mailAccountsTitle">邮箱账户</button>
-            </div>
+        </div>
+
+        <div class="section-card" id="settings-accounts-card">
+          <div class="section-title" data-i18n="settingsCategoryAccounts">账号与邮箱</div>
+          <p class="hint" data-i18n="settingsAccountsHint">管理用于抓取的 Chrome Profile 和已连接的邮箱账户。</p>
+          <div class="action-row">
+            <button class="secondary-btn" id="settings-open-chrome-accounts" type="button" data-i18n="accountsTitle">Chrome 账号</button>
+            <button class="secondary-btn" id="settings-open-mail-accounts" type="button" data-i18n="mailAccountsTitle">邮箱账户</button>
           </div>
         </div>
 

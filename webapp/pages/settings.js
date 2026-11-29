@@ -551,7 +551,7 @@
     controls.className = 'settings-category-tabs';
     controls.setAttribute('role', 'tablist');
     const categoryEntries = [
-      ['General', 'settingsCategoryGeneral', 'settingsCategoryGeneralHint', ['settings-general-card']],
+      ['General', 'settingsCategoryGeneral', 'settingsCategoryGeneralHint', ['settings-general-card', 'settings-accounts-card']],
       ['Integrations', 'settingsCategoryIntegrations', 'settingsCategoryIntegrationsHint', ['settings-ai-provider-card', 'settings-feishu-config-card', 'google-sheets-card', 'feishu-sync-card', 'feishu-chat-card']],
       ['Data', 'settingsCategoryData', 'settingsCategoryDataHint', ['settings-workbook-card', 'settings-backup-card']],
       ['Advanced', 'settingsCategoryAdvanced', 'settingsCategoryAdvancedHint', ['settings-advanced-tools-card', 'storage-migration-card', 'clean-reset-card']],

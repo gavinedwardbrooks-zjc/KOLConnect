@@ -71,7 +71,8 @@ async function run() {
   assert.match(html, /id="creator-ai-summary-card"/); // 22
   assert.match(html, /id="creator-ai-mock-badge"[^>]*>本地规则</); // 23
   assert.match(html, /本地资料摘要/);
-  assert.match(html, /根据本地已有资料自动整理，不连接模型/);
+  assert.match(html, /根据本地已有资料自动整理/);
+  assert.doesNotMatch(html, /不连接模型/);
   assert.match(html, /待补资料/);
   assert.match(html, /id="creator-ai-summary-profile"/);
   assert.match(html, /id="creator-ai-summary-performance"/);

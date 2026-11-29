@@ -38,7 +38,7 @@ for (const target of ["mail-follow-up", "campaigns", "accounts"]) {
 assert.match(html, /id="settings-general-card"/);
 assert.match(html, /id="settings-open-chrome-accounts"/);
 assert.match(html, /id="settings-open-mail-accounts"/);
-assert.doesNotMatch(html, /id="settings-accounts-card"/);
+assert.match(html, /id="settings-accounts-card"/);
 assert.doesNotMatch(html, /id="fx-settings-card"/);
 assert.match(settings, /settingsCategoryGeneral/);
 assert.doesNotMatch(settings, /\['Accounts', 'settingsCategoryAccounts'/);
