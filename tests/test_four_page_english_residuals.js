@@ -78,9 +78,12 @@ const accountKeys = [
   "saveAccounts", "accountsProfileLabel", "alias", "notes", "accountsOpenBrowser", "accountsRemoveConfiguration",
 ];
 
-assertPageUsesExplicitKeys("products", productKeys);
-assertPageUsesExplicitKeys("agencies", agencyKeys);
-assertPageUsesExplicitKeys("campaigns", campaignKeys);
+assertPageUsesExplicitKeys("products", productKeys.filter(key => key !== "productEyebrow"));
+assertPageUsesExplicitKeys("agencies", agencyKeys.filter(key => key !== "agencyEyebrow"));
+assertPageUsesExplicitKeys("campaigns", campaignKeys.filter(key => key !== "campaignEyebrow"));
+assert.doesNotMatch(pageMarkup("products"), /data-i18n="productEyebrow"/);
+assert.doesNotMatch(pageMarkup("agencies"), /data-i18n="agencyEyebrow"/);
+assert.doesNotMatch(pageMarkup("campaigns"), /data-i18n="campaignEyebrow"/);
 assertPageUsesExplicitKeys("accounts", accountKeys.slice(0, 6));
 
 assertKeys(i18n, productKeys, "en", {

@@ -3892,3 +3892,22 @@ button {
 .campaign-brief-attachment-item img.campaign-brief-attachment-open {
   cursor: pointer;
 }
+
+.campaign-fx-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.campaign-performance-toolbar,
+#content-submission-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  margin: 0 0 12px;
+}
+
+.settings-general-accounts {
+  margin-top: 16px;
+}

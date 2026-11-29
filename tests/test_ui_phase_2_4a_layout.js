@@ -27,7 +27,7 @@ assert.match(styles, /\.soft-btn,\s*\.secondary-btn \{[\s\S]*?background: var\(-
 assert.match(styles, /\.text-btn \{[\s\S]*?display: inline-flex;[\s\S]*?border: 1px solid var\(--border\);[\s\S]*?background: var\(--soft\);/);
 for (const id of [
   "campaign-date-filter-apply", "mail-followup-show-export", "settings-open-chrome-accounts",
-  "settings-open-mail-accounts", "system-health-run", "settings-open-logs", "fx-show-all",
+  "settings-open-mail-accounts", "system-health-run", "settings-open-logs",
   "creator-library-backup-create", "clean-reset-preview", "feishu-sync-validate", "feishu-sync-dry-run",
 ]) {
   assert.match(html, new RegExp(`class="[^"]*secondary-btn[^"]*"[^>]*id="${id}"`), `${id} uses the shared secondary button system`);
@@ -35,9 +35,13 @@ for (const id of [
 for (const target of ["mail-follow-up", "campaigns", "accounts"]) {
   assert.match(html, new RegExp(`class="text-btn"[^>]*data-dashboard-v2-open="${target}"`), `${target} uses the compact Dashboard action style`);
 }
-assert.match(html, /id="settings-accounts-card"/);
+assert.match(html, /id="settings-general-card"/);
+assert.match(html, /id="settings-open-chrome-accounts"/);
+assert.match(html, /id="settings-open-mail-accounts"/);
+assert.doesNotMatch(html, /id="settings-accounts-card"/);
+assert.doesNotMatch(html, /id="fx-settings-card"/);
 assert.match(settings, /settingsCategoryGeneral/);
-assert.match(settings, /settingsCategoryAccounts/);
+assert.doesNotMatch(settings, /\['Accounts', 'settingsCategoryAccounts'/);
 assert.match(settings, /settingsCategoryIntegrations/);
 assert.match(settings, /settingsCategoryData/);
 assert.match(settings, /settingsCategoryAdvanced/);

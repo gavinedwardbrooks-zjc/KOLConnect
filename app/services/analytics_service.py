@@ -46,10 +46,14 @@ class AnalyticsService:
             raise RuntimeError("Publication performance analytics requires SQLite authority.")
         return self._publication_performance_repository.analytics_rows(**filters)
 
-    def get_campaign_performance(self, campaign_id: str) -> dict[str, Any]:
+    def get_campaign_performance(self, campaign_id: str, campaign_creator_id: str | None = None) -> dict[str, Any]:
         from services.performance_analytics import campaign_performance
 
-        return {"campaign_id": campaign_id, **campaign_performance(self._performance_rows(campaign_id=campaign_id))}
+        rows = self._performance_rows(campaign_id=campaign_id)
+        relation_id = str(campaign_creator_id or "").strip()
+        if relation_id:
+            rows = [row for row in rows if str(row.get("campaign_creator_id") or "") == relation_id]
+        return {"campaign_id": campaign_id, **campaign_performance(rows)}
 
     def get_creator_historical_performance(self, creator_id: str) -> dict[str, Any]:
         from services.performance_analytics import creator_historical_performance

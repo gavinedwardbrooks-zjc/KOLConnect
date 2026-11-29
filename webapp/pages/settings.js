@@ -7,8 +7,6 @@
   let feishuChatPollGeneration = 0;
   const FEISHU_CHAT_POLL_INTERVAL_MS = 1000;
   const storageMigrationSession = `settings-${global.crypto?.randomUUID?.() || Math.random().toString(36).slice(2)}`;
-  let fxRates = [];
-  let showAllFxRates = false;
   let aiConfiguration = null;
   let aiSaveSequence = 0;
 
@@ -50,7 +48,6 @@
     if (currentWorkbook) {
       currentWorkbook.textContent = app.valueOf("creator-library-workbook-path").trim() || "--";
     }
-    renderFxSettings(result?.fx);
     return result;
   }
 
@@ -161,59 +158,6 @@
       AI_PROVIDER_ENDPOINT_KEY_REBIND_REQUIRED: "settingsAiEndpointKeyRebindRequired",
     };
     renderAiResult(t(keys[code] || "settingsAiOperationFailed"), "failed");
-  }
-
-  function renderFxSettings(data) {
-    fxRates = Array.isArray(data?.rates) ? data.rates : [];
-    const fields = document.getElementById("fx-rate-fields");
-    const currencies = document.getElementById("fx-calculator-currency");
-    if (fields) {
-      fields.replaceChildren();
-      fxRates.filter(rate => showAllFxRates || rate.currency_code === "USD" || rate.rate_per_usd != null).forEach(rate => {
-        const label = document.createElement("label");
-        label.className = "field";
-        const title = document.createElement("span");
-        title.textContent = rate.currency_code === "USD"
-          ? t("settingsFxUsdFixed")
-          : t("settingsFxRate", { currency: rate.currency_code });
-        const input = document.createElement("input");
-        input.type = "number";
-        input.step = "any";
-        input.min = "0";
-        input.dataset.fxCurrency = rate.currency_code;
-        input.value = rate.rate_per_usd ?? "";
-        input.disabled = !rate.editable;
-        label.append(title, input);
-        fields.appendChild(label);
-      });
-    }
-    if (currencies) {
-      currencies.replaceChildren();
-      fxRates.forEach(rate => {
-        const option = document.createElement("option");
-        option.value = rate.currency_code;
-        option.textContent = rate.currency_code;
-        currencies.appendChild(option);
-      });
-    }
-    updateFxCalculator();
-    const showAll = document.getElementById("fx-show-all");
-    const cancel = document.getElementById("fx-cancel");
-    if (showAll) showAll.textContent = t(showAllFxRates ? "settingsFxCollapse" : "settingsFxManage");
-    if (cancel) cancel.hidden = !showAllFxRates;
-  }
-
-  function updateFxCalculator() {
-    const output = document.getElementById("fx-calculator-result");
-    const amount = Number(document.getElementById("fx-calculator-amount")?.value);
-    const code = document.getElementById("fx-calculator-currency")?.value;
-    const rate = fxRates.find(item => item.currency_code === code)?.rate_per_usd;
-    if (!output) return;
-    if (!Number.isFinite(amount) || !rate || Number(rate) <= 0) {
-      output.textContent = t("settingsFxUnavailable");
-      return;
-    }
-    output.textContent = t("settingsFxResult", { amount, currency: code, usd: (amount / Number(rate)).toFixed(2), rate });
   }
 
   function renderGoogleSheetsResult(data, message = "") {
@@ -608,9 +552,8 @@
     controls.setAttribute('role', 'tablist');
     const categoryEntries = [
       ['General', 'settingsCategoryGeneral', 'settingsCategoryGeneralHint', ['settings-general-card']],
-      ['Accounts', 'settingsCategoryAccounts', 'settingsCategoryAccountsHint', ['settings-accounts-card']],
       ['Integrations', 'settingsCategoryIntegrations', 'settingsCategoryIntegrationsHint', ['settings-ai-provider-card', 'settings-feishu-config-card', 'google-sheets-card', 'feishu-sync-card', 'feishu-chat-card']],
-      ['Data', 'settingsCategoryData', 'settingsCategoryDataHint', ['settings-workbook-card', 'fx-settings-card', 'settings-backup-card']],
+      ['Data', 'settingsCategoryData', 'settingsCategoryDataHint', ['settings-workbook-card', 'settings-backup-card']],
       ['Advanced', 'settingsCategoryAdvanced', 'settingsCategoryAdvancedHint', ['settings-advanced-tools-card', 'storage-migration-card', 'clean-reset-card']],
     ];
     categoryEntries.forEach(([name, titleKey, hintKey, ids]) => {
@@ -738,37 +681,6 @@
         finally { if (button) button.disabled = false; }
       });
 
-      listen("fx-save", "click", async () => {
-        try {
-          const rates = Object.fromEntries(fxRates
-            .filter(rate => rate.currency_code !== "USD" && rate.rate_per_usd != null)
-            .map(rate => [rate.currency_code, rate.rate_per_usd]));
-          document.querySelectorAll("[data-fx-currency]").forEach(input => {
-            if (input.dataset.fxCurrency === "USD") return;
-            const raw = String(input.value || "").trim();
-            if (!raw) { delete rates[input.dataset.fxCurrency]; return; }
-            const value = Number(raw);
-            if (!Number.isFinite(value) || value <= 0) throw new Error(app.t("settingsExchangeRateInvalid", { currency: input.dataset.fxCurrency }));
-            rates[input.dataset.fxCurrency] = value;
-          });
-          const data = await api.post("/api/settings/fx", { rates }, { signal: resources.signal });
-          renderFxSettings(data);
-          app.showSaved(app.t("settingsExchangeRateSaved"));
-        } catch (error) {
-          handleError(error);
-        }
-      });
-
-      listen("fx-show-all", "click", () => {
-        showAllFxRates = !showAllFxRates;
-        renderFxSettings({ rates: fxRates });
-      });
-      listen("fx-cancel", "click", () => { showAllFxRates = false; renderFxSettings({ rates: fxRates }); });
-
-      for (const id of ["fx-calculator-amount", "fx-calculator-currency"]) {
-        listen(id, "input", updateFxCalculator);
-        listen(id, "change", updateFxCalculator);
-      }
 
       listen("system-health-run", "click", async () => {
         try {

@@ -1,12 +1,25 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const source = fs.readFileSync("webapp/pages/settings.js", "utf8");
 
-assert.match(source, /if \(!raw\) \{ delete rates\[input\.dataset\.fxCurrency\]; return; \}/);
-assert.match(source, /!Number\.isFinite\(value\) \|\| value <= 0/);
-assert.match(source, /fx-cancel/);
-assert.match(source, /showAllFxRates = !showAllFxRates/);
-assert.match(source, /settingsFxUsdFixed/);
+const html = fs.readFileSync("webapp/index.html", "utf8");
+const settings = fs.readFileSync("webapp/pages/settings.js", "utf8");
+const campaign = fs.readFileSync("webapp/pages/campaign-detail.js", "utf8");
+const handler = fs.readFileSync("app/http_handlers/settings_handler.py", "utf8");
+
+assert.doesNotMatch(html, /id="fx-settings-card"/);
+assert.doesNotMatch(html, /id="fx-save"/);
+assert.doesNotMatch(html, /settingsFxTitle/);
+assert.doesNotMatch(settings, /fx-settings-card/);
+assert.doesNotMatch(settings, /id="fx-save"/);
+assert.match(handler, /\/api\/settings\/fx/);
+assert.match(campaign, /\/api\/settings\/fx/);
+assert.match(html, /id="campaign-inline-fx"/);
+assert.match(html, /data-i18n="campaignDetailEditRate"/);
+assert.match(html, /id="campaign-creator-quote-edit-fx"/);
+assert.match(html, /id="campaign-creator-cost-edit-fx"/);
+assert.match(campaign, /function startEditFxRate/);
+assert.match(campaign, /fxEditCurrency/);
+assert.match(campaign, /campaignDetailRateInvalid/);
 
 function collect(inputs, saved = {}) {
   const rates = { ...saved };

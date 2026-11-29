@@ -166,7 +166,8 @@ def handle(handler, request: dict, context: dict) -> bool:
         try:
             repositories["campaign"]().getCampaign(campaign_performance_match.group(1))
             result = context["services"]["analytics"].get_campaign_performance(
-                campaign_performance_match.group(1)
+                campaign_performance_match.group(1),
+                campaign_creator_id=str((query.get("campaign_creator_id") or [""])[0]).strip() or None,
             )
             handler._json({"ok": True, **result})
         except (RuntimeError, ValueError) as exc:

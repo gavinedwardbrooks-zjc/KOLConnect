@@ -37,7 +37,9 @@
   let briefAiCapability = null;
   let pendingSubmissionAttachments = [];
   let campaignPerformanceError = false;
-  let selectedObservationWindow = "12h";
+  let selectedObservationWindow = null;
+  let selectedPerformanceCreatorId = "";
+  let fxEditCurrency = "";
   let campaignBrief = null;
   let contentSubmissions = [];
   let fxRates = new Map();
@@ -766,20 +768,62 @@
     renderPendingSubmissionAttachments();
   }
 
+  function publishPlatformLabel(value) {
+    const key = {
+      tiktok: "campaignDetailPlatformTikTok",
+      instagram: "campaignDetailPlatformInstagram",
+      youtube: "campaignDetailPlatformYouTube",
+    }[String(value || "").trim().toLowerCase()];
+    return key ? t(key) : "";
+  }
+
+  function fillCreatorFilterSelect(select, includeBlankLabelKey) {
+    if (!select) return;
+    const current = select.value;
+    select.replaceChildren();
+    appendOption(select, "", t(includeBlankLabelKey));
+    const seen = new Set();
+    relations.forEach(relation => {
+      const id = String(relation.id || "");
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      appendOption(select, id, relation.creator_name || t("unnamedCreator"));
+    });
+    if (current && Array.from(select.options || select.children || []).some(option => option.value === current)) select.value = current;
+  }
+
+  function visibleContentSubmissions() {
+    const creatorId = element("content-submission-filter-creator")?.value || "";
+    const platform = element("content-submission-filter-platform")?.value || "";
+    return contentSubmissions.filter(item => {
+      if (creatorId && String(item.campaign_creator_id || "") !== creatorId) return false;
+      const itemPlatform = String(item.publish_platform || "").trim().toLowerCase();
+      if (platform === "unset") return !itemPlatform;
+      if (platform) return itemPlatform === platform;
+      return true;
+    });
+  }
+
   function renderSubmissions() {
     const select = element("content-submission-relation");
     const list = element("content-submission-list");
     if (select) {
+      const current = select.value;
       select.replaceChildren();
       relations.forEach(relation => appendOption(select, relation.id, relation.creator_name || relation.id));
+      if (current && Array.from(select.options || select.children || []).some(option => option.value === current)) select.value = current;
     }
+    fillCreatorFilterSelect(element("content-submission-filter-creator"), "campaignDetailFilterAllCreators");
     if (!list) return;
     list.replaceChildren();
-    contentSubmissions.forEach(item => {
+    visibleContentSubmissions().forEach(item => {
       const card = document.createElement("article");
       card.className = "campaign-publication-performance-card";
       const title = document.createElement("strong");
-      title.textContent = `${submissionCreatorName(item)} · ${contentTypeLabel(item.content_type)} · ${reviewStatusLabel(item.review_status)}`;
+      const platform = publishPlatformLabel(item.publish_platform);
+      title.textContent = platform
+        ? `${submissionCreatorName(item)} · ${contentTypeLabel(item.content_type)} · ${reviewStatusLabel(item.review_status)} · ${platform}`
+        : `${submissionCreatorName(item)} · ${contentTypeLabel(item.content_type)} · ${reviewStatusLabel(item.review_status)}`;
       const reference = document.createElement("div");
       const refText = String(item.content_reference || "").trim();
       const attachments = item.attachments || [];
@@ -977,6 +1021,7 @@
     await global.KOLConnectAPI.post(`/api/campaign-creators/${encodeURIComponent(relationId)}/submissions`, {
       content_type: element("content-submission-type")?.value,
       content_reference: reference,
+      publish_platform: element("content-submission-platform")?.value || "",
       attachments,
       source: "manual",
     }, { signal: resources.signal });
@@ -984,6 +1029,7 @@
     if (element("content-submission-reference")) element("content-submission-reference").value = "";
     if (element("content-submission-file")) element("content-submission-file").value = "";
     if (element("content-submission-link")) element("content-submission-link").value = "";
+    if (element("content-submission-platform")) element("content-submission-platform").value = "";
     renderPendingSubmissionAttachments();
     await reloadBriefAndSubmissions();
   }
@@ -1274,17 +1320,23 @@
     const windows = history?.WINDOWS || [];
     const now = Date.now();
     const counts = history?.countObservationsByWindow?.(series, now) || {};
-    const selected = selectedObservationWindow || history?.DEFAULT_WINDOW || "12h";
-    if (windows.length) {
+    const recentWindow = history?.RECENT_WINDOW || { id: "recent", labelKey: "observationWindowRecent", fallback: "Recent records" };
+    const autoDefault = history?.defaultObservationWindow?.(series, now) || recentWindow.id;
+    const selected = selectedObservationWindow || autoDefault;
+    const switcherWindows = [...windows, recentWindow];
+    if (switcherWindows.length) {
       const switcherRow = document.createElement("tr");
       const switcherCell = document.createElement("td");
       switcherCell.colSpan = 5;
       switcherCell.className = "campaign-observation-window-switcher";
-      windows.forEach(windowDef => {
+      switcherWindows.forEach(windowDef => {
         const button = document.createElement("button");
         button.type = "button";
         button.className = selected === windowDef.id ? "soft-btn compact-btn is-selected" : "soft-btn compact-btn";
-        button.textContent = observationWindowLabel(windowDef, counts[windowDef.id] || 0);
+        const count = windowDef.id === recentWindow.id
+          ? (counts[recentWindow.id] ?? (Array.isArray(series) ? series.length : 0))
+          : (counts[windowDef.id] || 0);
+        button.textContent = observationWindowLabel(windowDef, count);
         button.addEventListener("click", () => {
           selectedObservationWindow = windowDef.id;
           renderCampaignPerformanceAnalytics();
@@ -1366,7 +1418,9 @@
     const trends = element("campaign-performance-trends");
     if (!trends) return;
     trends.replaceChildren();
-    (Array.isArray(data?.publications) ? data.publications : []).forEach(publication => {
+    (Array.isArray(data?.publications) ? data.publications : [])
+      .filter(publication => !selectedPerformanceCreatorId || String(publication.campaign_creator_id || "") === selectedPerformanceCreatorId)
+      .forEach(publication => {
       const series = Array.isArray(publication.series) ? publication.series : [];
       if (!series.length) return;
       const section = document.createElement("section");
@@ -1410,8 +1464,11 @@
     if (!resources || !campaignId) return;
     const currentLifecycle = lifecycleId;
     try {
+      const params = selectedPerformanceCreatorId
+        ? `?campaign_creator_id=${encodeURIComponent(selectedPerformanceCreatorId)}`
+        : "";
       const data = await global.KOLConnectAPI.get(
-        `/api/campaigns/${encodeURIComponent(campaignId)}/performance`,
+        `/api/campaigns/${encodeURIComponent(campaignId)}/performance${params}`,
         { signal: resources.signal },
       );
       if (!resources || currentLifecycle !== lifecycleId) return;
@@ -1455,14 +1512,21 @@
     const count = element("campaign-publication-performance-count");
     const refreshAll = element("campaign-publications-refresh-all");
     if (!list || !empty || !count || !refreshAll) return;
-    const publications = allPublications();
-    const performancePublications = Array.isArray(campaignPerformance?.publications)
+    fillCreatorFilterSelect(element("campaign-performance-creator-filter"), "campaignPerformanceAllCreators");
+    const filterSelect = element("campaign-performance-creator-filter");
+    if (filterSelect && filterSelect.value !== selectedPerformanceCreatorId) {
+      filterSelect.value = selectedPerformanceCreatorId;
+    }
+    const publications = allPublications().filter(({ relation }) => (
+      !selectedPerformanceCreatorId || String(relation.id || "") === selectedPerformanceCreatorId
+    ));
+    const performancePublications = (Array.isArray(campaignPerformance?.publications)
       ? campaignPerformance.publications
-      : [];
+      : []).filter(item => !selectedPerformanceCreatorId || String(item.campaign_creator_id || "") === selectedPerformanceCreatorId);
     const displayCount = Math.max(
       publications.length,
       performancePublications.length,
-      Number(campaignPerformance?.publication_count) || 0,
+      selectedPerformanceCreatorId ? 0 : (Number(campaignPerformance?.publication_count) || 0),
     );
     list.replaceChildren();
     count.textContent = t("campaignDetailRecordCount", { count: displayCount });
@@ -2177,10 +2241,32 @@
     return Number.isFinite(rate) && rate > 0 ? `≈ USD ${formatNumber(amount / rate)}` : t("campaignDetailRateUnset", { currency: code });
   }
 
+  function currencyForAmount(currencyId) {
+    return String(element(currencyId)?.value || "").trim().toUpperCase();
+  }
+
   function inlineFxCurrency() {
-    const quote = String(element("campaign-creator-quote-currency")?.value || "").trim().toUpperCase();
-    const cost = String(element("campaign-creator-cost-currency")?.value || "").trim().toUpperCase();
+    if (fxEditCurrency) return fxEditCurrency;
+    const quote = currencyForAmount("campaign-creator-quote-currency");
+    const cost = currencyForAmount("campaign-creator-cost-currency");
     return [quote, cost].find(code => code && code !== "USD" && !(Number(fxRates.get(code)) > 0)) || "";
+  }
+
+  function syncFxEditButton(buttonId, currencyId) {
+    const button = element(buttonId);
+    if (!button) return;
+    const code = currencyForAmount(currencyId);
+    const hasRate = code && code !== "USD" && Number(fxRates.get(code)) > 0;
+    button.hidden = !hasRate;
+    button.dataset.fxCurrency = hasRate ? code : "";
+  }
+
+  function startEditFxRate(currency) {
+    const code = String(currency || "").trim().toUpperCase();
+    if (!code || code === "USD") return;
+    fxEditCurrency = code;
+    updateCampaignFxPreview();
+    element("campaign-inline-fx-rate")?.focus?.();
   }
 
   function updateCampaignFxPreview() {
@@ -2189,11 +2275,26 @@
     setText("campaign-creator-quote-unit-usd", fxHelper("campaign-creator-quote-unit-amount", "campaign-creator-quote-currency"));
     setText("campaign-creator-quote-usd", fxHelper("campaign-creator-quote", "campaign-creator-quote-currency"));
     setText("campaign-creator-cost-usd", fxHelper("campaign-creator-cost", "campaign-creator-cost-currency"));
+    syncFxEditButton("campaign-creator-quote-unit-edit-fx", "campaign-creator-quote-currency");
+    syncFxEditButton("campaign-creator-quote-edit-fx", "campaign-creator-quote-currency");
+    syncFxEditButton("campaign-creator-cost-edit-fx", "campaign-creator-cost-currency");
+    const missing = (() => {
+      const quote = currencyForAmount("campaign-creator-quote-currency");
+      const cost = currencyForAmount("campaign-creator-cost-currency");
+      return [quote, cost].find(code => code && code !== "USD" && !(Number(fxRates.get(code)) > 0)) || "";
+    })();
+    if (fxEditCurrency && fxEditCurrency !== missing && !(Number(fxRates.get(fxEditCurrency)) > 0) && fxEditCurrency !== currencyForAmount("campaign-creator-quote-currency") && fxEditCurrency !== currencyForAmount("campaign-creator-cost-currency")) {
+      fxEditCurrency = "";
+    }
     const code = inlineFxCurrency();
     const panel = element("campaign-inline-fx");
     if (!panel) return;
     panel.hidden = !code;
-    setText("campaign-inline-fx-label", code ? t("campaignDetailSetCurrencyRate", { currency: code }) : t("campaignDetailSetRate"));
+    const editingSavedRate = Boolean(fxEditCurrency && Number(fxRates.get(fxEditCurrency)) > 0);
+    setText("campaign-inline-fx-label", code ? t(editingSavedRate ? "campaignDetailEditRate" : "campaignDetailSetCurrencyRate", { currency: code }) : t("campaignDetailSetRate"));
+    if (code && editingSavedRate) {
+      setText("campaign-inline-fx-label", t("campaignDetailSetCurrencyRate", { currency: code }));
+    }
     setText("campaign-inline-fx-currency", code || "--");
     const input = element("campaign-inline-fx-rate");
     if (input) input.value = code && fxRates.get(code) != null ? String(fxRates.get(code)) : "";
@@ -2205,6 +2306,7 @@
     if (!code || !Number.isFinite(rate) || rate <= 0) return showFormError(t("campaignDetailRateInvalid"));
     const data = await global.KOLConnectAPI.post("/api/settings/fx", { rates: { [code]: rate } }, { signal: resources?.signal });
     fxRates = new Map((Array.isArray(data?.rates) ? data.rates : []).map(item => [String(item.currency_code || "").toUpperCase(), item.rate_per_usd]));
+    fxEditCurrency = "";
     renderCurrencyOptions();
     updateCampaignFxPreview();
   }
@@ -2619,6 +2721,9 @@
       publicationAnalytics = new Map();
       campaignPerformance = null;
       campaignPerformanceError = false;
+      selectedObservationWindow = null;
+      selectedPerformanceCreatorId = "";
+      fxEditCurrency = "";
       campaignBrief = null;
       contentSubmissions = [];
       pendingSubmissionAttachments = [];
@@ -2670,6 +2775,19 @@
         listen(id, "change", updateCampaignFxPreview);
       });
       listen("campaign-inline-fx-save", "click", () => saveInlineFx().catch(handleError));
+      [
+        ["campaign-creator-quote-unit-edit-fx", "campaign-creator-quote-currency"],
+        ["campaign-creator-quote-edit-fx", "campaign-creator-quote-currency"],
+        ["campaign-creator-cost-edit-fx", "campaign-creator-cost-currency"],
+      ].forEach(([buttonId, currencyId]) => {
+        listen(buttonId, "click", () => startEditFxRate(element(buttonId)?.dataset.fxCurrency || element(currencyId)?.value));
+      });
+      listen("campaign-performance-creator-filter", "change", () => {
+        selectedPerformanceCreatorId = element("campaign-performance-creator-filter")?.value || "";
+        reloadCampaignPerformanceAnalytics().catch(handleError);
+      });
+      listen("content-submission-filter-creator", "change", renderSubmissions);
+      listen("content-submission-filter-platform", "change", renderSubmissions);
       listen("campaign-planned-date-add", "click", handlePlannedDateClick);
       listen("campaign-planned-date-list", "click", handlePlannedDateClick);
       listen("campaign-publication-add", "click", handlePublicationClick);

@@ -6,7 +6,13 @@
     { id: "24h", hours: 24, labelKey: "observationWindow24h", fallback: "近 24 小时" },
     { id: "3d", hours: 72, labelKey: "observationWindow3d", fallback: "近 3 天" },
   ]);
-  const DEFAULT_WINDOW = "12h";
+  const RECENT_WINDOW = Object.freeze({
+    id: "recent",
+    hours: null,
+    labelKey: "observationWindowRecent",
+    fallback: "最近记录",
+  });
+  const DEFAULT_WINDOW = "3d";
   const DEFAULT_EXPANDED = 3;
 
   function parseTime(value) {
@@ -24,6 +30,9 @@
   }
 
   function observationsInWindow(series, windowId, now = Date.now(), expandedCount = DEFAULT_EXPANDED) {
+    if (windowId === RECENT_WINDOW.id) {
+      return recentObservations(series, expandedCount);
+    }
     const window = WINDOWS.find((item) => item.id === windowId) || WINDOWS[0];
     const items = sortedObservations(series);
     const maxAge = window.hours * 60 * 60 * 1000;
@@ -44,18 +53,39 @@
     };
   }
 
+  function recentObservations(series, expandedCount = DEFAULT_EXPANDED) {
+    const items = sortedObservations(series).map((entry) => entry.item);
+    return {
+      id: RECENT_WINDOW.id,
+      hours: null,
+      labelKey: RECENT_WINDOW.labelKey,
+      fallback: RECENT_WINDOW.fallback,
+      items,
+      expanded: items.slice(0, expandedCount),
+      collapsed: items.slice(expandedCount),
+    };
+  }
+
   function countObservationsByWindow(series, now = Date.now()) {
     const counts = {};
     for (const window of WINDOWS) {
       counts[window.id] = observationsInWindow(series, window.id, now).items.length;
     }
+    counts[RECENT_WINDOW.id] = recentObservations(series).items.length;
     return counts;
+  }
+
+  function defaultObservationWindow(series, now = Date.now()) {
+    const counts = countObservationsByWindow(series, now);
+    const hasRecentCapture = WINDOWS.some((window) => (counts[window.id] || 0) > 0);
+    return hasRecentCapture ? DEFAULT_WINDOW : RECENT_WINDOW.id;
   }
 
   function groupObservationsByRecency(series, now = Date.now(), expandedCount = DEFAULT_EXPANDED) {
     const items = sortedObservations(series);
     return {
       windows: WINDOWS.map((window) => observationsInWindow(series, window.id, now, expandedCount)),
+      recent: recentObservations(series, expandedCount),
       total: items.length,
       unparsed: (Array.isArray(series) ? series : []).filter((item) => parseTime(item?.observed_at) == null),
     };
@@ -63,11 +93,14 @@
 
   globalThis.KOLConnectObservationHistory = {
     WINDOWS,
+    RECENT_WINDOW,
     DEFAULT_WINDOW,
     DEFAULT_EXPANDED,
     parseTime,
     observationsInWindow,
+    recentObservations,
     countObservationsByWindow,
+    defaultObservationWindow,
     groupObservationsByRecency,
   };
 })();

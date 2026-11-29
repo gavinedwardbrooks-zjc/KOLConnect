@@ -285,9 +285,7 @@ async function run() {
   assert.equal(elements.get("agency-edit-form").hidden, false);
   assert.equal(elements.get("agency-profile-card").hidden, true);
   assert.equal(elements.get("agency-contacts-card").hidden, true, "contacts are unavailable until the Agency exists");
-  assert.equal(elements.get("agency-detail-eyebrow").textContent, "合作机构");
   assert.equal(elements.get("agency-detail-title").textContent, "新增 Agency");
-  assert.equal(elements.get("agency-edit-eyebrow").textContent, "CREATE AGENCY");
   assert.equal(elements.get("agency-edit-title").textContent, "创建 Agency");
   assert.equal(elements.get("agency-edit-submit").textContent, "创建 Agency");
   assert.equal(elements.get("agency-edit-form").classList.contains("agency-create-form"), true);
@@ -374,8 +372,6 @@ async function run() {
   assert.equal(elements.get("agency-contacts-card").hidden, true, "editing hides contact management");
   assert.equal(elements.get("agency-creators-card").hidden, true, "editing hides related creators");
   assert.equal(elements.get("agency-campaigns-card").hidden, true, "editing hides related campaigns");
-  assert.equal(elements.get("agency-detail-eyebrow").textContent, "AGENCY PROFILE");
-  assert.equal(elements.get("agency-edit-eyebrow").textContent, "EDIT AGENCY");
   assert.equal(elements.get("agency-edit-title").textContent, "编辑 Agency");
   assert.equal(elements.get("agency-edit-submit").textContent, "保存 Agency");
   assert.equal(elements.get("agency-edit-form").classList.contains("agency-create-form"), false, "edit mode must not retain create layout state");

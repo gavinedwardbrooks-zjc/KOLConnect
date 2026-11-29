@@ -26,6 +26,8 @@ TERMINAL_STAGES = frozenset({"completed", "cancelled", "rejected"})
 WAITING_ON = frozenset({"creator", "internal", "client", "self", "none"})
 REVIEW_STATUSES = frozenset({"pending", "approved", "changes_requested", "rejected"})
 CONTENT_TYPES = frozenset({"script", "copy", "video_draft", "other"})
+PUBLISH_PLATFORMS = frozenset({"tiktok", "instagram", "youtube"})
+PUBLISH_PLATFORM_PREFIX = "platform:"
 LEGACY_BRIEF_FIELDS = (
     "title",
     "core_selling_points",
@@ -63,6 +65,35 @@ def _date(value: object, label: str = "截止日期") -> str | None:
     except ValueError as exc:
         raise ValueError(f"{label}必须为 YYYY-MM-DD 格式。") from exc
     return text
+
+
+
+def normalize_publish_platform(value: object) -> str | None:
+    text = str(value or "").strip().lower()
+    if not text:
+        return None
+    if text in PUBLISH_PLATFORMS:
+        return text
+    raise ValueError("发布平台无效。")
+
+
+def encode_publish_platform(value: object) -> str | None:
+    platform = normalize_publish_platform(value)
+    return f"{PUBLISH_PLATFORM_PREFIX}{platform}" if platform else None
+
+
+def decode_publish_platform(submitted_by: object) -> str | None:
+    text = str(submitted_by or "").strip()
+    if not text.startswith(PUBLISH_PLATFORM_PREFIX):
+        return None
+    platform = text[len(PUBLISH_PLATFORM_PREFIX):].strip().lower()
+    return platform if platform in PUBLISH_PLATFORMS else None
+
+
+def serialize_submission(item: dict) -> dict:
+    data = dict(item)
+    data["publish_platform"] = decode_publish_platform(data.get("submitted_by"))
+    return data
 
 
 class CampaignExecutionService:
@@ -410,7 +441,7 @@ class CampaignExecutionService:
     def list_submissions(self, relation_id: str) -> list[dict[str, Any]]:
         with self._connection_factory().read_connection() as connection:
             rows = connection.execute("SELECT * FROM content_submissions WHERE campaign_creator_id=? ORDER BY created_at DESC", (relation_id,)).fetchall()
-            items = [dict(row) for row in rows]
+            items = [serialize_submission(dict(row)) for row in rows]
             for item in items:
                 item["attachments"] = self._load_submission_attachments(connection, item["submission_id"])
         return items
@@ -420,7 +451,9 @@ class CampaignExecutionService:
         if content_type not in CONTENT_TYPES:
             raise ValueError("内容类型无效。")
         now = _now()
-        record = {"submission_id": f"submission_{uuid.uuid4().hex[:16]}", "campaign_creator_id": relation_id, "account_uid": str(payload.get("account_uid") or "").strip() or None, "content_type": content_type, "content_reference": str(payload.get("content_reference") or "").strip() or None, "submitted_at": str(payload.get("submitted_at") or now).strip() or now, "submitted_by": str(payload.get("submitted_by") or "").strip() or None, "source": str(payload.get("source") or "manual").strip() or "manual", "review_status": "pending", "review_note": None, "created_at": now, "updated_at": now}
+        platform = encode_publish_platform(payload.get("publish_platform"))
+        submitted_by = platform or (str(payload.get("submitted_by") or "").strip() or None)
+        record = {"submission_id": f"submission_{uuid.uuid4().hex[:16]}", "campaign_creator_id": relation_id, "account_uid": str(payload.get("account_uid") or "").strip() or None, "content_type": content_type, "content_reference": str(payload.get("content_reference") or "").strip() or None, "submitted_at": str(payload.get("submitted_at") or now).strip() or now, "submitted_by": submitted_by, "source": str(payload.get("source") or "manual").strip() or "manual", "review_status": "pending", "review_note": None, "created_at": now, "updated_at": now}
         with self._connection_factory().write_transaction() as connection:
             if connection.execute("SELECT 1 FROM campaign_creators WHERE id=?", (relation_id,)).fetchone() is None:
                 raise ValueError("Campaign 达人记录不存在。")
@@ -430,7 +463,7 @@ class CampaignExecutionService:
             SQLiteWorkbookStore.increment_business_revision(connection)
         with self._connection_factory().read_connection() as connection:
             record["attachments"] = self._load_submission_attachments(connection, record["submission_id"])
-        return record
+        return serialize_submission(record)
 
     def review_submission(self, submission_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         status = str(payload.get("review_status") or "").strip()
@@ -443,7 +476,7 @@ class CampaignExecutionService:
                 raise ValueError("内容提交不存在。")
             row = connection.execute("SELECT * FROM content_submissions WHERE submission_id=?", (submission_id,)).fetchone()
             SQLiteWorkbookStore.increment_business_revision(connection)
-        return dict(row)
+        return serialize_submission(dict(row))
 
     def _load_submission_attachments(self, connection, submission_id: str) -> list[dict[str, Any]]:
         if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='content_submission_attachments'").fetchone() is None:

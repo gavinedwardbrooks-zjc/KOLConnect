@@ -41,7 +41,6 @@
         <div class="page-header">
           <div class="dashboard-page-heading">
             <div>
-              <p class="eyebrow" data-i18n="dashboardEyebrow">KOL OPERATIONS</p>
               <h1 data-i18n="dashboardTitle">工作台</h1>
               <p data-i18n="dashboardSubtitle">从当前数据进入具体达人、账号与合作事项。</p>
             </div>
@@ -769,7 +768,7 @@
       <div class="modal mail-workspace-modal" id="mail-workspace-modal" hidden role="dialog" aria-modal="true" aria-labelledby="mail-workspace-title">
         <div class="modal-panel mail-workspace-panel">
           <div class="mail-workspace-heading">
-            <div><p class="eyebrow">MAIL WORKSPACE</p><h2 id="mail-workspace-title" data-i18n="mailWorkspaceTitle">邮件工作区</h2><p class="hint" id="mail-workspace-context">--</p></div>
+            <div><h2 id="mail-workspace-title" data-i18n="mailWorkspaceTitle">邮件工作区</h2><p class="hint" id="mail-workspace-context">--</p></div>
             <button class="soft-btn compact-btn" id="mail-workspace-close" type="button" data-i18n="mailWorkspaceClose">关闭</button>
           </div>
           <div class="mail-workspace-grid">
@@ -815,7 +814,6 @@
         <div class="creator-edit-modal-card" role="dialog" aria-modal="true" aria-labelledby="creator-edit-modal-title">
           <div class="creator-campaign-modal-heading">
             <div>
-              <p class="eyebrow">Creator CRM</p>
               <h2 id="creator-edit-modal-title" data-i18n="creatorEditTitle">编辑达人资料</h2>
             </div>
             <button class="icon-btn" id="creator-edit-modal-close" type="button" aria-label="关闭" data-i18n-aria-label="dashboardClose">×</button>
@@ -828,6 +826,7 @@
               <label class="field"><span data-i18n="creatorFieldCountry">国家/地区</span><input id="creator-edit-country"></label>
               <label class="field"><span data-i18n="creatorFieldLanguage">语言</span><input id="creator-edit-language"></label>
               <label class="field"><span>WhatsApp</span><input id="creator-edit-whatsapp" placeholder="可留空" data-i18n-placeholder="creatorWhatsAppOptional"></label>
+              <label class="field"><span data-i18n="creatorFieldEmail">邮箱</span><input id="creator-edit-email" type="email" placeholder="可留空" data-i18n-placeholder="creatorWhatsAppOptional"></label>
               <label class="field"><span data-i18n="creatorFieldContentType">内容类型</span><input id="creator-edit-content-category"></label>
               <label class="field"><span>Agency</span><select id="creator-edit-agency"><option value="">No Agency</option></select></label>
             </div>
@@ -855,7 +854,6 @@
         <div class="creator-campaign-modal-card" role="dialog" aria-modal="true" aria-labelledby="creator-library-batch-campaign-title">
           <div class="creator-campaign-modal-heading">
             <div>
-              <p class="eyebrow">Creator Campaign</p>
               <h2 id="creator-library-batch-campaign-title" data-i18n="creatorCampaignModalTitle">加入 Campaign</h2>
             </div>
             <button class="icon-btn" id="creator-library-batch-campaign-close" type="button" aria-label="关闭">×</button>
@@ -879,7 +877,6 @@
         <div class="creator-campaign-modal-card" role="dialog" aria-modal="true" aria-labelledby="creator-campaign-modal-title">
           <div class="creator-campaign-modal-heading">
             <div>
-              <p class="eyebrow">Creator Campaign</p>
               <h2 id="creator-campaign-modal-title" data-i18n="creatorCampaignModalTitle">加入 Campaign</h2>
             </div>
             <button class="icon-btn" id="creator-campaign-modal-close" type="button" aria-label="关闭">×</button>
@@ -911,7 +908,6 @@
         <div class="creator-delete-modal-card" role="dialog" aria-modal="true" aria-labelledby="creator-delete-title">
           <div class="creator-campaign-modal-heading">
             <div>
-              <p class="eyebrow">Permanent Delete</p>
               <h2 id="creator-delete-title" data-i18n="creatorPermanentDelete">永久删除达人</h2>
             </div>
             <button class="icon-btn" id="creator-delete-close" type="button" aria-label="关闭">×</button>
@@ -933,7 +929,6 @@
         <div class="creator-delete-modal-card creator-merge-modal-card" role="dialog" aria-modal="true" aria-labelledby="creator-merge-title">
           <div class="creator-campaign-modal-heading">
             <div>
-              <p class="eyebrow">Manual Identity Merge</p>
               <h2 id="creator-merge-title">将 SECONDARY 合并到 PRIMARY</h2>
             </div>
             <button class="icon-btn" id="creator-merge-close" type="button" aria-label="关闭">×</button>
@@ -1184,7 +1179,6 @@
       <section class="page" data-page="products">
         <div class="page-header product-page-heading">
           <div>
-            <p class="eyebrow" data-i18n="productEyebrow">产品管理</p>
             <h1 data-i18n="productTitle">产品</h1>
             <p data-i18n="productSubtitle">管理产品资料，并查看每个产品当前关联的 Campaign 数量。</p>
           </div>
@@ -1257,7 +1251,6 @@
       <section class="page" data-page="agencies">
         <div class="page-header agency-page-heading">
           <div>
-            <p class="eyebrow" data-i18n="agencyEyebrow">合作机构</p>
             <h1 data-i18n="agencyTitle">Agency</h1>
             <p data-i18n="agencySubtitle">查看合作机构、联系人覆盖和已关联的达人资源。</p>
           </div>
@@ -1298,7 +1291,6 @@
       <section class="page" data-page="agency-detail">
         <div class="page-header agency-detail-heading">
           <div>
-            <p class="eyebrow" id="agency-detail-eyebrow">AGENCY PROFILE</p>
             <h1 id="agency-detail-title">Agency 详情</h1>
             <p id="agency-detail-subtitle">机构资料、联系人、达人和 Campaign 关系。</p>
           </div>
@@ -1353,7 +1345,7 @@
           </section>
 
           <section class="section-card agency-edit-mode-card" id="agency-edit-mode" hidden>
-            <div class="agency-detail-section-heading"><div><p class="eyebrow" id="agency-edit-eyebrow">EDIT AGENCY</p><h2 id="agency-edit-title">编辑 Agency</h2></div></div>
+            <div class="agency-detail-section-heading"><div><h2 id="agency-edit-title">编辑 Agency</h2></div></div>
             <div id="agency-edit-form-host"></div>
           </section>
 
@@ -1395,7 +1387,6 @@
       <section class="page" data-page="campaigns">
         <div class="page-header campaign-page-heading">
           <div>
-            <p class="eyebrow" data-i18n="campaignEyebrow">合作项目管理</p>
             <h1 data-i18n="campaignTitle">Campaign</h1>
             <p data-i18n="campaignSubtitle">按产品和状态管理达人合作项目，集中查看预算、周期与执行负责人。</p>
           </div>
@@ -1541,7 +1532,6 @@
       <section class="page" data-page="campaign-execution">
         <div class="page-header">
           <div>
-            <p class="eyebrow">CAMPAIGN EXECUTION</p>
             <h1>执行看板</h1>
             <p>按截止时间、等待对象和决策需求聚合当前合作事项。</p>
           </div>
@@ -1580,7 +1570,6 @@
       <section class="page" data-page="campaign-detail">
         <div class="page-header campaign-detail-heading">
           <div>
-            <p class="eyebrow" data-i18n="campaignDetailEyebrow">CAMPAIGN DETAIL</p>
             <h1 id="campaign-detail-title" data-i18n="campaignDetailTitle">Campaign 详情</h1>
             <p id="campaign-detail-subtitle" data-i18n="campaignDetailIntro">查看项目信息、参与达人和执行结果。</p>
           </div>
@@ -1645,6 +1634,14 @@
                 <span class="campaign-list-count" id="campaign-publication-performance-count">0 条</span>
                 <button class="primary-btn" id="campaign-publications-refresh-all" type="button" data-i18n="campaignDetailRefreshAll">用 Chrome 插件批量采集</button>
               </div>
+            </div>
+            <div class="campaign-performance-toolbar">
+              <label class="field">
+                <span data-i18n="campaignPerformanceFilterCreator">达人</span>
+                <select id="campaign-performance-creator-filter">
+                  <option value="" data-i18n="campaignPerformanceAllCreators">全部达人</option>
+                </select>
+              </label>
             </div>
             <div class="campaign-performance-tabs" role="tablist" data-i18n-aria-label="campaignPerformanceTabsAriaLabel" aria-label="表现视图">
               <button class="soft-btn compact-btn is-active" id="campaign-performance-tab-overview" type="button" role="tab" aria-selected="true" data-i18n="campaignPerformanceOverview">总体表现</button>
@@ -1748,7 +1745,7 @@
                   <label class="field">
                     <span data-i18n="campaignDetailQuoteUnitAmount">报价单价</span>
                     <input id="campaign-creator-quote-unit-amount" type="number" min="0" step="0.01">
-                    <small class="hint" id="campaign-creator-quote-unit-usd">--</small>
+                    <small class="hint campaign-fx-preview"><span id="campaign-creator-quote-unit-usd">--</span><button class="text-btn compact-btn" id="campaign-creator-quote-unit-edit-fx" type="button" hidden data-i18n="campaignDetailEditRate">修改汇率</button></small>
                   </label>
                   <label class="field">
                     <span data-i18n="campaignDetailQuantity">数量</span>
@@ -1768,12 +1765,12 @@
                     <span data-i18n="campaignDetailCreatorQuoteTotal">达人报价总额</span>
                     <input id="campaign-creator-quote" type="number" min="0" step="0.01" readonly>
                     <small class="hint" data-i18n="campaignDetailQuoteTotalHint">由单价 × 数量自动计算；旧记录可保留 total-only。</small>
-                    <small class="hint" id="campaign-creator-quote-usd">--</small>
+                    <small class="hint campaign-fx-preview"><span id="campaign-creator-quote-usd">--</span><button class="text-btn compact-btn" id="campaign-creator-quote-edit-fx" type="button" hidden data-i18n="campaignDetailEditRate">修改汇率</button></small>
                   </label>
                   <label class="field">
                     <span data-i18n="campaignDetailActualCost">实际成本</span>
                     <input id="campaign-creator-cost" type="number" min="0" step="0.01">
-                    <small class="hint" id="campaign-creator-cost-usd">--</small>
+                    <small class="hint campaign-fx-preview"><span id="campaign-creator-cost-usd">--</span><button class="text-btn compact-btn" id="campaign-creator-cost-edit-fx" type="button" hidden data-i18n="campaignDetailEditRate">修改汇率</button></small>
                   </label>
                   <label class="field">
                     <span data-i18n="campaignDetailCostCurrency">成本币种</span>
@@ -1896,6 +1893,7 @@
             <div class="form-grid three">
               <label class="field"><span data-i18n="campaignDetailPartnerCreator">合作达人</span><select id="content-submission-relation"></select></label>
               <label class="field"><span data-i18n="campaignDetailContentType">内容类型</span><select id="content-submission-type"><option value="script" data-i18n="campaignDetailContentScript">脚本</option><option value="copy" data-i18n="campaignDetailContentCopy">文案</option><option value="video_draft" data-i18n="campaignDetailContentVideoDraft">视频审核稿</option><option value="other" data-i18n="campaignDetailContentOther">其他</option></select></label>
+              <label class="field"><span data-i18n="campaignDetailPublishPlatform">发布平台</span><select id="content-submission-platform"><option value="" data-i18n="campaignDetailPlatformOptional">未填写</option><option value="tiktok">TikTok</option><option value="instagram">Instagram</option><option value="youtube">YouTube</option></select></label>
               <label class="field"><span data-i18n="campaignDetailContentReference">内容 / 文件引用</span><input id="content-submission-reference" type="text" placeholder="https://"></label>
             </div>
             <p class="hint" data-i18n="campaignDetailSubmissionUploadHint">可上传图片、PDF、文本和 Word/CSV，单个不超过 8MB。</p>
@@ -1909,6 +1907,10 @@
             <div id="content-submission-pending" class="campaign-brief-attachments" hidden>
               <h3 data-i18n="campaignDetailPendingSubmissionItems">待提交文件或链接</h3>
               <div id="content-submission-pending-list" class="campaign-brief-attachment-list"></div>
+            </div>
+            <div class="form-grid two" id="content-submission-filters">
+              <label class="field"><span data-i18n="campaignDetailFilterCreator">合作达人</span><select id="content-submission-filter-creator"><option value="" data-i18n="campaignDetailFilterAllCreators">全部达人</option></select></label>
+              <label class="field"><span data-i18n="campaignDetailPublishPlatform">发布平台</span><select id="content-submission-filter-platform"><option value="" data-i18n="campaignDetailFilterAllPlatforms">全部</option><option value="unset" data-i18n="campaignDetailPlatformUnset">未填写平台</option><option value="tiktok">TikTok</option><option value="instagram">Instagram</option><option value="youtube">YouTube</option></select></label>
             </div>
             <div id="content-submission-list" class="campaign-publication-performance-list"></div>
           </section>
@@ -2067,14 +2069,12 @@
           <div class="action-row">
             <button class="primary-btn" id="save-ui-settings" data-i18n="saveUi">保存界面设置</button>
           </div>
-        </div>
-
-        <div class="section-card" id="settings-accounts-card">
-          <div class="section-title" data-i18n="settingsCategoryAccounts">账号与邮箱</div>
-          <p class="hint" data-i18n="settingsAccountsHint">管理用于抓取的 Chrome Profile 和已连接的邮箱账户。</p>
-          <div class="action-row">
-            <button class="secondary-btn" id="settings-open-chrome-accounts" type="button" data-i18n="accountsTitle">Chrome 账号</button>
-            <button class="secondary-btn" id="settings-open-mail-accounts" type="button" data-i18n="mailAccountsTitle">邮箱账户</button>
+          <div class="settings-general-accounts">
+            <p class="hint" data-i18n="settingsAccountsHint">管理用于抓取的 Chrome Profile 和已连接的邮箱账户。</p>
+            <div class="action-row">
+              <button class="secondary-btn" id="settings-open-chrome-accounts" type="button" data-i18n="accountsTitle">Chrome 账号</button>
+              <button class="secondary-btn" id="settings-open-mail-accounts" type="button" data-i18n="mailAccountsTitle">邮箱账户</button>
+            </div>
           </div>
         </div>
 
@@ -2115,18 +2115,6 @@
           </div>
         </div>
 
-        <div class="section-card" id="fx-settings-card">
-          <div class="section-title" data-i18n="settingsFxTitle">货币与汇率</div>
-          <p class="hint" data-i18n="settingsFxHint">Campaign 中使用非 USD 报价时，可在录入过程中直接设置汇率。这里用于统一管理已设置汇率。</p>
-          <div class="form-grid two" id="fx-rate-fields"></div>
-          <div class="action-row"><button class="secondary-btn" id="fx-show-all" type="button" data-i18n="settingsFxManage">添加或管理更多币种</button><button class="primary-btn" id="fx-save" type="button" data-i18n="settingsFxSave">保存并更新</button><button class="soft-btn" id="fx-cancel" type="button" hidden data-i18n="commonCancel">取消</button></div>
-          <div class="section-title" data-i18n="settingsQuickConversion">快速换算</div>
-          <div class="form-grid two">
-            <label class="field"><span data-i18n="settingsAmount">金额</span><input id="fx-calculator-amount" type="number" step="any"></label>
-            <label class="field"><span data-i18n="settingsCurrency">币种</span><select id="fx-calculator-currency"></select></label>
-          </div>
-          <p class="hint" id="fx-calculator-result" data-i18n="settingsFxCalculatorHint">输入金额和币种以换算 USD。</p>
-        </div>
 
         <div class="section-card creator-library-backup-card" id="settings-backup-card">
           <div class="section-title" data-i18n="settingsBackupTitle">Creator Library Backup</div>
