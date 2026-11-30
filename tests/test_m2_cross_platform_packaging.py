@@ -333,6 +333,7 @@ class PackagingConfigurationTests(unittest.TestCase):
                 "test_m1_b1_c1.py",
                 "test_m1_c2_bio_archived_columns.py",
                 "test_creator_default_name_policy.py",
+                "test_creator_language.py",
             ),
             MACOS_PYTHON_SHARD_PATTERNS["storage-foundation"],
         )
