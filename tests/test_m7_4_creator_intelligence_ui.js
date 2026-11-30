@@ -25,14 +25,15 @@ for (const id of [
 ]) {
   assert.doesNotMatch(html, new RegExp(`id=["']${id}["']`), `${id} must not be shown twice`);
 }
-assert.match(html, /本地资料摘要/);
-assert.match(html, /待补资料/);
+assert.doesNotMatch(html, /本地资料摘要/);
+assert.doesNotMatch(html, /待补资料/);
+assert.match(html, /AI 合作判断/);
 assert.match(detail, /unrecordedLabel\(/);
 assert.doesNotMatch(detail, /\|\| "unavailable"/);
 assert.doesNotMatch(html, /recorded_metrics_available/);
 assert.doesNotMatch(html, /id="creator-intelligence-confidence"/);
 assert.doesNotMatch(detail, /renderIntelligence\(/);
-assert.match(detail, /data\?\.intelligence/, "legacy summary must tolerate additive intelligence");
+assert.match(html, /id="creator-ai-decision-card"/);
 assert.match(detail, /creatorFieldQuote/, "recorded quotes must be shown as amounts");
 assert.match(app, /mailSaveSuccess[^\n]*配置保存成功/, "save success must be explicit");
 assert.doesNotMatch(app, /Outlook \/ Microsoft 365/);

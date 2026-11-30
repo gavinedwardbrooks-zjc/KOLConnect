@@ -48,8 +48,8 @@ assert.doesNotMatch(html, /管理界面语言、默认 Profile 和飞书配置�
 assert.doesNotMatch(app, /管理界面语言、默认 Profile 和飞书配置。/);
 assert.doesNotMatch(app, /Manage language, default profile and Feishu configuration\./);
 
-assert.match(i18n, /settingsCategoryDataHint: "本机 SQLite 数据和兼容导出设置。"/);
-assert.match(i18n, /settingsCategoryDataHint: "Local SQLite data and compatibility export settings."/);
+assert.match(i18n, /settingsCategoryDataHint: "本机数据备份，以及把达人库同步到 Google Sheets 或飞书。"/);
+assert.match(i18n, /settingsCategoryDataHint: "Local data backups, plus syncing the creator library to Google Sheets or Feishu."/);
 assert.doesNotMatch(i18n, /settingsCategoryDataHint: "本机 SQLite 数据、汇率和兼容导出设置。"/);
 assert.doesNotMatch(i18n, /settingsCategoryDataHint: "Local SQLite data, exchange rates, and compatibility export settings."/);
 
@@ -60,7 +60,8 @@ assert.doesNotMatch(html, /不包含旧版合作记录/);
 assert.doesNotMatch(i18n, /不包含旧版合作记录/);
 assert.doesNotMatch(i18n, /legacy cooperation records are excluded/);
 
-assert.match(html, /data-i18n="creatorAiDisclosure">根据本地已有资料自动整理。</);
+assert.doesNotMatch(html, /data-i18n="creatorAiDisclosure"/);
+assert.doesNotMatch(html, /本地资料摘要/);
 assert.match(i18n, /creatorAiDisclosure: "根据本地已有资料自动整理。"/);
 assert.match(i18n, /creatorAiDisclosure: "Organized automatically from local records."/);
 assert.doesNotMatch(html, /不连接模型/);

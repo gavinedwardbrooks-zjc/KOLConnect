@@ -174,7 +174,7 @@ class PluginContractAndEmailRecheckTests(unittest.TestCase):
         self.assertEqual(
             {
                 "country": "Brazil",
-                "language": "Portuguese",
+                "language": "pt",
                 "content_category": "Lifestyle",
             },
             task["extension_crm"],
@@ -186,7 +186,7 @@ class PluginContractAndEmailRecheckTests(unittest.TestCase):
         self.assertEqual(result["account_uid"], mapped["account_uid"])
         self.assertEqual("https://www.tiktok.com/@maria", mapped["profile_url"])
         self.assertEqual("Brazil", mapped["country"])
-        self.assertEqual("Portuguese", mapped["language"])
+        self.assertEqual("pt", mapped["language"])
         self.assertEqual("Lifestyle", mapped["content_category"])
         self.assertEqual(
             {
@@ -199,6 +199,7 @@ class PluginContractAndEmailRecheckTests(unittest.TestCase):
                 "whatsapp",
                 "country",
                 "language",
+                "bio",
                 "content_category",
                 "note",
                 "latest_post_date",
@@ -220,7 +221,7 @@ class PluginContractAndEmailRecheckTests(unittest.TestCase):
         self.assertEqual("maria@example.com", creator["email"])
         self.assertEqual("+5511999999999", creator["whatsapp"])
         self.assertEqual("Brazil", creator["country"])
-        self.assertEqual("Portuguese", creator["language"])
+        self.assertEqual("pt", creator["language"])
         self.assertEqual("Lifestyle", creator["content_category"])
         self.assertEqual("maria@example.com", account["account_email"])
 

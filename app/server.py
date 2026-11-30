@@ -2792,6 +2792,7 @@ def _extension_analysis_payload(payload: dict, task: dict, account_uid: str) -> 
 def import_extension_capture(payload: dict, action: object) -> dict:
     """Create one reviewable manual task and persist its extension-only analysis snapshot."""
     from creator_repository import validate_extension_action
+    from domain.creator_language import normalize_creator_language
 
     action = validate_extension_action(action)
     if not isinstance(payload, dict):
@@ -2826,7 +2827,7 @@ def import_extension_capture(payload: dict, action: object) -> dict:
     email = str(creator.get("email") or payload.get("email") or "").strip()
     whatsapp = str(creator.get("whatsapp") or payload.get("whatsapp") or "").strip()
     country = str(creator.get("country") or payload.get("country") or "").strip()
-    language = str(creator.get("language") or payload.get("language") or "").strip()
+    language = str(normalize_creator_language(creator.get("language") or payload.get("language") or "") or "").strip()
     agency_id = str(creator.get("agency_id") or payload.get("agency_id") or "").strip()
     content_category = str(
         payload.get("content_category") or creator.get("content_category") or ""

@@ -8,6 +8,7 @@ import hashlib
 import json
 from typing import Iterator
 from urllib.parse import urlparse
+from domain.creator_language import normalize_creator_language
 
 from creator_repository import CreatorRepository, ExtensionMutationError, _mutation_synchronized, _utc_now
 from domain.creator_url_resolver import CreatorURLResolver
@@ -205,6 +206,8 @@ class SQLiteCreatorRepository(CreatorRepository):
             for field in ("country", "language", "bio", "email", "whatsapp"):
                 if field in payload:
                     value = str(payload.get(field) or "").strip()
+                    if field == "language":
+                        value = normalize_creator_language(value) or ""
                     if field == "email" and value and "@" not in value:
                         raise ValueError("邮箱格式无效。")
                     updates[field] = value or None
@@ -257,6 +260,10 @@ class SQLiteCreatorRepository(CreatorRepository):
                         "WHERE account_uid=?",
                         tuple(account_updates.values()) + (str(account["account_uid"]),),
                     )
+            manual = {str(item) for item in (crm.get("manual_fields") or []) if str(item)}
+            manual.update(field for field in ("followers", "bio", "language") if field in payload)
+            if manual:
+                crm["manual_fields"] = sorted(manual)
             analysis["creator"] = analysis_creator
             analysis["_crm"] = crm
             connection.execute(

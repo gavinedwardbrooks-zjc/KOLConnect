@@ -1,3 +1,4 @@
+import "../core/creator_language.js";
 export async function executePageFunction(tabId, collector, args = []) {
   const [execution] = await chrome.scripting.executeScript({
     target: { tabId },
@@ -165,7 +166,7 @@ function firstCandidate(candidates, extractor) {
   return { value: "", source: "" };
 }
 
-export function extractPublicProfileFields(publicProfile = {}) {
+export function extractPublicProfileFields(publicProfile = {}, result = {}) {
   const email = firstCandidate(publicProfile.email_candidates, (text) => (
     text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || ""
   ));
@@ -176,19 +177,31 @@ export function extractPublicProfileFields(publicProfile = {}) {
     return explicit ? explicit.replace(/[^\d+]/g, "") : "";
   });
   const country = firstCandidate(publicProfile.country_candidates, (text) => cleanMultiline(text, 128));
-  const language = firstCandidate(publicProfile.language_candidates, (text) => cleanMultiline(text, 128));
   return {
     email: publicField(email.value, email.source, "A public creator email was not exposed by the current page."),
     whatsapp: publicField(whatsapp.value, whatsapp.source, "A public WhatsApp contact was not exposed by the current page."),
     country: publicField(country.value, country.source, "Creator country was not explicitly exposed by the current page."),
-    language: publicField(language.value, language.source, "Creator language was not explicitly exposed by the current page.")
+    language: resolveCreatorLanguage(publicProfile, result)
   };
+}
+
+function resolveCreatorLanguage(publicProfile = {}, result = {}) {
+  const helper = globalThis.KOLConnectCreatorLanguage;
+  const officialRaw = firstCandidate(publicProfile.language_candidates, (text) => cleanMultiline(text, 128)).value;
+  const official = helper?.normalize?.(officialRaw) || "";
+  const bio = String(result?.fields?.bio?.value || "").trim();
+  const detected = helper?.detect?.(bio, official) || official;
+  if (!detected) {
+    return publicField("", "", "Creator language was not explicitly exposed by the current page.");
+  }
+  // Do not record language_source or labels such as "page declared" / "text inferred".
+  return publicField(detected, "", "");
 }
 
 export function applyPublicProfileFields(result = {}) {
   const publicProfile = result.public_profile || {};
   result.fields ||= {};
-  Object.assign(result.fields, extractPublicProfileFields(publicProfile));
+  Object.assign(result.fields, extractPublicProfileFields(publicProfile, result));
   delete result.public_profile;
   return result;
 }

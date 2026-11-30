@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from domain.creator_language import normalize_creator_language
 from domain.normalization import normalize_country, normalize_followers, normalize_tags
 from domain.creator_naming import default_creator_name, preserved_or_default_creator_name
 
@@ -681,6 +682,11 @@ class CreatorRepository:
                 if isinstance(existing_analysis.get("_crm"), dict)
                 else {}
             )
+            manual_fields = {
+                str(item)
+                for item in (existing_crm.get("manual_fields") or [])
+                if str(item)
+            }
             is_new_creator = not bool(existing_creator)
             creator_name = default_creator_name(
                 display_name=record.get("creator_name"),
@@ -699,9 +705,18 @@ class CreatorRepository:
                 "platform": str(existing_creator.get("platform") or platform),
                 "profile_url": str(existing_creator.get("profile_url") or profile_url),
                 "country": str(existing_creator.get("country") or record.get("country") or ""),
-                "language": str(existing_creator.get("language") or record.get("language") or ""),
+                "language": str(
+                    existing_creator.get("language")
+                    or normalize_creator_language(record.get("language"))
+                    or record.get("language")
+                    or ""
+                ),
                 "content_category": str(existing_creator.get("content_category") or record.get("content_category") or ""),
-                "followers": str(record.get("followers") or existing_creator.get("followers") or ""),
+                "followers": str(
+                    existing_creator.get("followers") or ""
+                    if "followers" in manual_fields
+                    else (record.get("followers") or existing_creator.get("followers") or "")
+                ),
                 "insight_level": str(existing_creator.get("insight_level") or "insufficient"),
                 "status": str(existing_creator.get("status") or "discovered"),
                 "created_at": str(existing_creator.get("created_at") or imported_at),
@@ -719,10 +734,17 @@ class CreatorRepository:
                 ),
                 "bio": str(
                     existing_creator.get("bio")
-                    or record.get("bio")
                     or existing_crm.get("bio")
                     or existing_analysis_creator.get("bio")
                     or ""
+                    if "bio" in manual_fields
+                    else (
+                        existing_creator.get("bio")
+                        or record.get("bio")
+                        or existing_crm.get("bio")
+                        or existing_analysis_creator.get("bio")
+                        or ""
+                    )
                 ),
                 "archived_at": str(
                     existing_creator.get("archived_at")
@@ -740,6 +762,8 @@ class CreatorRepository:
                 account_values["created_at"] = str(existing_account.get("created_at") or account_values["created_at"])
                 if not account_values.get("account_email"):
                     account_values["account_email"] = str(existing_account.get("account_email") or "")
+                if "followers" in manual_fields or not account_values.get("followers"):
+                    account_values["followers"] = str(existing_account.get("followers") or account_values.get("followers") or "")
                 summary["updated_accounts"] += 1
             else:
                 summary["created_accounts"] += 1
@@ -906,7 +930,7 @@ class CreatorRepository:
             crm["country"] = country
 
         if "language" in payload:
-            language = str(payload.get("language") or "").strip()
+            language = normalize_creator_language(payload.get("language")) or ""
             updated["language"] = language
             analysis_creator["language"] = language
             crm["language"] = language
@@ -965,6 +989,11 @@ class CreatorRepository:
             # value, so restoration is persisted as an explicit empty cell.
             updated["archived_at"] = archived_at or ""
             crm["archived_at"] = archived_at
+
+        manual = {str(item) for item in (crm.get("manual_fields") or []) if str(item)}
+        manual.update(field for field in ("followers", "bio", "language") if field in payload)
+        if manual:
+            crm["manual_fields"] = sorted(manual)
 
         updated["updated_at"] = now
         analysis["creator"] = analysis_creator
@@ -1213,12 +1242,23 @@ class CreatorRepository:
         followers_min = normalize_followers(normalized.get("followers_min"))
         followers_max = normalize_followers(normalized.get("followers_max"))
 
-        exact_fields = ("platform", "language", "content_category", "agency_id", "insight_level")
+        exact_fields = ("platform", "content_category", "agency_id", "insight_level")
+        language_filter = (
+            normalize_creator_language(normalized.get("language"))
+            or str(normalized.get("language") or "").strip()
+        )
 
         def matches(record: dict[str, Any]) -> bool:
             for field in exact_fields:
                 expected = normalized.get(field)
                 if expected and str(record.get(field) or "").strip().casefold() != expected.casefold():
+                    return False
+            if language_filter:
+                record_language = (
+                    normalize_creator_language(record.get("language"))
+                    or str(record.get("language") or "").strip()
+                )
+                if record_language.casefold() != language_filter.casefold():
                     return False
             if normalized.get("country"):
                 record_country = normalize_country(record.get("country"))
@@ -1276,6 +1316,16 @@ class CreatorRepository:
                 if str(record.get(field) or "").strip()
             }, key=str.casefold)
 
+        def unique_languages() -> list[str]:
+            values: dict[str, str] = {}
+            for record in records:
+                raw = str(record.get("language") or "").strip()
+                if not raw:
+                    continue
+                code = normalize_creator_language(raw) or raw
+                values.setdefault(code, code)
+            return sorted(values.values(), key=str.casefold)
+
         tags = sorted({
             tag.strip()
             for record in records
@@ -1285,7 +1335,7 @@ class CreatorRepository:
         return {
             "platform": unique("platform"),
             "country": unique("country"),
-            "language": unique("language"),
+            "language": unique_languages(),
             "content_category": unique("content_category"),
             "agency_id": unique("agency_id"),
             "tag": tags,
@@ -1462,7 +1512,7 @@ class CreatorRepository:
                     or ""
                 ),
                 "country": str(creator.get("country") or ""),
-                "language": str(creator.get("language") or ""),
+                "language": str(normalize_creator_language(creator.get("language")) or ""),
                 "tags": str(creator.get("tags") or ""),
                 "insight_level": str(snapshot.get("insight_level") or creator.get("insight_level") or "insufficient"),
                 "average_views": snapshot.get("average_views", insight.get("average_views")),
@@ -2419,7 +2469,7 @@ class CreatorRepository:
             "platform": str(creator.get("platform") or ""),
             "profile_url": str(creator.get("profile_url") or ""),
             "country": str(creator.get("country") or ""),
-            "language": str(creator.get("language") or ""),
+            "language": str(normalize_creator_language(creator.get("language")) or ""),
             "content_category": str(analysis.get("content_category") or ""),
             "tags": CreatorRepository._tags_value(analysis),
             "followers": str(
@@ -2483,7 +2533,7 @@ class CreatorRepository:
                 "followers": str(creator.get("followers") or ""),
                 "bio": str(creator.get("bio") or ""),
                 "country": str(creator.get("country") or ""),
-                "language": str(creator.get("language") or ""),
+                "language": str(normalize_creator_language(creator.get("language")) or ""),
             },
             "content_category": str(creator.get("content_category") or ""),
             "tags": str(creator.get("tags") or ""),

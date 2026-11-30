@@ -236,7 +236,7 @@ async function run() {
   assert.match(indexHtml, /data-detail-tab="content" data-i18n="creatorContentPerformance">内容表现</);
   assert.match(indexHtml, /data-detail-tab="history" data-i18n="creatorHistoryTrend">历史趋势</);
   assert.doesNotMatch(indexHtml, /Legacy Cooperation|data-detail-tab="cooperations"|历史合作（只读）/);
-  assert.ok(indexHtml.indexOf("参与 Campaign") < indexHtml.indexOf("本地资料摘要"));
+  assert.ok(indexHtml.indexOf("参与 Campaign") < indexHtml.indexOf("AI 合作判断"));
   console.log("M7.1g multi-account Creator Detail UI: OK");
 }
 

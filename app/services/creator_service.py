@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Protocol
 
 import creator_data_compat as scraper_module
+from domain.creator_language import normalize_creator_language
 from creator_batch_import import (
     CreatorBatchImportError,
     build_creator_import_template,
@@ -1372,14 +1373,15 @@ class CreatorService:
                     "country": str(
                         result.get("country") or extension_crm.get("country") or ""
                     ).strip(),
-                    "language": str(
+                    "language": normalize_creator_language(
                         result.get("language") or extension_crm.get("language") or ""
-                    ).strip(),
+                    ) or "",
                     "content_category": str(
                         result.get("content_category")
                         or extension_crm.get("content_category")
                         or ""
                     ).strip(),
+                    "bio": str(result.get("bio") or "").strip(),
                     "note": str(result.get("note") or ""),
                     "latest_post_date": str(
                         result.get("latest_publish_date") or ""

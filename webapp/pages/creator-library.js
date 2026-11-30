@@ -557,6 +557,34 @@
     select.value = [...select.options].some(option => option.value === selected) ? selected : "";
   }
 
+  function uiLanguage() {
+    return global.KOLConnectI18n?.getLocale?.() || "zh";
+  }
+
+  function formatLanguage(value) {
+    return global.KOLConnectCreatorLanguage?.format?.(value, uiLanguage()) || String(value || "").trim();
+  }
+
+  function renderLanguageOptions(values) {
+    const select = element("creator-library-language");
+    if (!select) return;
+    const helper = global.KOLConnectCreatorLanguage;
+    const selected = helper?.normalize?.(select.value) || select.value;
+    const codes = [];
+    const seen = new Set();
+    for (const value of values || []) {
+      const code = helper?.normalize?.(value) || "";
+      if (code && !seen.has(code)) {
+        seen.add(code);
+        codes.push(code);
+      }
+    }
+    codes.sort();
+    select.replaceChildren(new Option(t("creatorLibraryAllLanguages"), ""));
+    codes.forEach(code => select.add(new Option(helper?.format?.(code, uiLanguage()) || code, code)));
+    select.value = [...select.options].some(option => option.value === selected) ? selected : "";
+  }
+
   function valueOf(id, fallback = "") {
     const target = element(id);
     return target ? (target.value ?? fallback) : fallback;
@@ -736,7 +764,7 @@
       metadata.className = "creator-card-metadata-list";
       [
         createCardMetadata(t("creatorLibraryCountry"), record.country, "country"),
-        createCardMetadata(t("creatorLibraryLanguage"), record.language, "language"),
+        createCardMetadata(t("creatorLibraryLanguage"), formatLanguage(record.language), "language"),
         createCardMetadata(t("creatorLibraryCategory"), record.content_category, "content-category"),
       ].filter(Boolean).forEach(item => metadata.appendChild(item));
 
@@ -889,7 +917,7 @@
     const options = state.filterOptions || {};
     renderOptions("creator-library-category", options.content_category || [], t("creatorLibraryAllContentCategories"));
     renderOptions("creator-library-country", options.country || [], t("creatorLibraryAllCountries"));
-    renderOptions("creator-library-language", options.language || [], t("creatorLibraryAllLanguages"));
+    renderLanguageOptions(options.language || []);
     renderOptions("creator-library-tag", options.tag || [], t("creatorLibraryAllTags"));
     renderOptions("creator-library-ai-tag", options.ai_tag || [], t("creatorLibraryAllAiTags"));
     const records = state.records;

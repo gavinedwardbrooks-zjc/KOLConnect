@@ -7,7 +7,6 @@
   let detailController = null;
   let campaignsController = null;
   let editController = null;
-  let summaryController = null;
   let decisionController = null;
   let capabilityController = null;
   let similarController = null;
@@ -15,7 +14,6 @@
   let mergeModal = null;
   let creatorId = "";
   let detail = null;
-  let intelligence = null;
   let aiCapability = null;
   let creatorCampaigns = [];
   let historicalPerformance = null;
@@ -43,6 +41,28 @@
 
   function t(key, values) {
     return pageContext?.ui?.t?.(key, values) || global.KOLConnectI18n?.t(key, values) || key;
+  }
+
+  function uiLanguage() {
+    return pageContext?.ui?.language || global.KOLConnectI18n?.getLocale?.() || "zh";
+  }
+
+  function formatLanguage(value) {
+    const helper = global.KOLConnectCreatorLanguage;
+    return helper?.format?.(value, uiLanguage()) || String(value || "").trim();
+  }
+
+  function fillLanguageSelect(id, value) {
+    const helper = global.KOLConnectCreatorLanguage;
+    if (helper?.fillSelect) helper.fillSelect(element(id), { value, uiLanguage: uiLanguage() });
+    else setValue(id, helper?.normalize?.(value) || value || "");
+  }
+
+  function displayedQuote(record) {
+    const profileQuote = formatRecordedQuote(record?.quote);
+    if (profileQuote) return profileQuote;
+    const lines = formatCurrencyLines(historicalPerformance?.total_quote_by_currency);
+    return Array.isArray(lines) && lines.length ? lines.join(" · ") : "";
   }
 
   function showError(error) {
@@ -393,62 +413,6 @@
     return t("creatorUnrecorded");
   }
 
-  function summarySourceLabel(source) {
-    if (source === "creator_snapshot") return t("creatorSummarySourceSnapshot");
-    if (source === "insights") return t("creatorSummarySourceInsights");
-    if (source === "collaboration_publications") return t("creatorSummarySourceCollaboration");
-    return t("creatorSummarySourceInsights");
-  }
-
-  function summaryMetric(measurement) {
-    if (!measurement || !hasRecordedValue(measurement.value)) return unrecordedLabel();
-    const source = summarySourceLabel(measurement.source);
-    const measuredAt = measurement.measured_at ? ` · ${formatTime(measurement.measured_at)}` : ` · ${t("creatorSummaryTimeUnknown")}`;
-    const formatted = measurement.percent
-      ? `${formatMetric(measurement.value)}%`
-      : (measurement.compact ? formatCompactCount : formatMetric)(measurement.value);
-    return `${formatted} · ${source}${measuredAt}`;
-  }
-
-  function formatCollaborationQuotes(quotes) {
-    const rows = Array.isArray(quotes) ? quotes.filter(item => hasRecordedValue(item?.amount)) : [];
-    if (!rows.length) return "";
-    const amounts = rows.map(item => {
-      const amount = formatMetric(item.amount);
-      return item.currency ? `${item.currency} ${amount}` : amount;
-    }).join(" · ");
-    return `${amounts} · ${t("creatorSummarySourceCollaborationQuote")}`;
-  }
-
-  function summaryFreshnessLabel(status) {
-    return {
-      fresh: t("creatorFreshnessRecent"),
-      update_recommended: t("creatorFreshnessRecommended"),
-      stale: t("creatorFreshnessStaleDecision"),
-      unknown: t("creatorFreshnessUnknown"),
-    }[status] || t("creatorFreshnessUnknown");
-  }
-
-  function resetAISummary() {
-    summaryController?.abort();
-    summaryController = null;
-    intelligence = null;
-    const button = element("creator-ai-summary-generate");
-    if (button) {
-      button.disabled = false;
-      button.textContent = t("creatorSummaryGenerate");
-    }
-    setText("creator-ai-summary-status", t("creatorSummaryGenerating"));
-    const content = element("creator-ai-summary-content");
-    if (content) content.hidden = true;
-    [
-      "creator-ai-summary-profile",
-      "creator-ai-summary-performance",
-      "creator-ai-summary-limitations",
-    ].forEach(id => element(id)?.replaceChildren());
-    resetAIDecision();
-  }
-
   function resetAIDecision() {
     decisionController?.abort();
     decisionController = null;
@@ -544,7 +508,7 @@
     }
     if (generated) return;
     if (!aiCapability) {
-      setText("creator-ai-decision-status", t("creatorAiProviderUnavailable"));
+      setText("creator-ai-decision-status", t("creatorAiDecisionPrompt"));
       return;
     }
     if (aiCapability.error_code) {
@@ -620,122 +584,10 @@
     }
   }
 
-  function isUsableEmail(value) {
-    const text = String(value || "").trim();
-    return hasRecordedValue(text) && text !== "未抓取到";
-  }
-
   function formatRecordedQuote(value) {
     if (!hasRecordedValue(value)) return "";
     const numeric = Number(String(value).replace(/,/g, ""));
     return Number.isFinite(numeric) ? formatMetric(numeric) : String(value).trim();
-  }
-
-  function renderAISummary(data) {
-    intelligence = data?.intelligence || null;
-    const profile = data?.profile || {};
-    const performance = data?.performance || {};
-    const dataStatus = data?.data_status || "insufficient";
-    const freshnessStatus = data?.freshness?.status || "unknown";
-    const content = element("creator-ai-summary-content");
-    if (content) content.hidden = false;
-    const collaborationQuotes = Array.isArray(data?.collaboration?.quotes) ? data.collaboration.quotes : [];
-    const profileQuote = formatRecordedQuote(profile.quote);
-    const collaborationQuoteText = formatCollaborationQuotes(collaborationQuotes);
-    const displayQuote = profileQuote || collaborationQuoteText;
-    const basicEntries = [
-      [t("creatorFieldName"), profile.name],
-      [t("creatorFieldPlatform"), profile.platform],
-      [t("creatorFieldFollowers"), hasRecordedValue(profile.followers) ? formatCompactCount(profile.followers) : ""],
-      [t("creatorFieldLanguage"), profile.language],
-      [t("creatorFieldContentType"), profile.content_category],
-      [t("creatorFieldCountry"), profile.country],
-      [t("creatorFieldProfileUrl"), profile.profile_url],
-      [t("creatorFieldEmail"), isUsableEmail(profile.email) ? String(profile.email).trim() : ""],
-      [t("creatorFieldQuote"), displayQuote],
-    ];
-    const performanceEntries = [
-      [t("creatorFieldAverageViews"), performance.average_views ? { ...performance.average_views, compact: true } : performance.average_views],
-      [t("creatorFieldMedianViews"), performance.median_views ? { ...performance.median_views, compact: true } : performance.median_views],
-      [t("creatorFieldVideoCount"), performance.video_count],
-      [t("creatorFieldEngagementRate"), performance.engagement_rate ? { ...performance.engagement_rate, percent: true } : performance.engagement_rate],
-    ];
-    renderDefinitionList(
-      element("creator-ai-summary-profile"),
-      basicEntries.filter(([, value]) => hasRecordedValue(value)),
-    );
-    const performanceRows = performanceEntries
-      .filter(([, measurement]) => measurement && hasRecordedValue(measurement.value))
-      .map(([label, measurement]) => [label, summaryMetric(measurement)]);
-    if (performanceRows.length) {
-      performanceRows.push([t("creatorDataUpdated"), summaryFreshnessLabel(freshnessStatus)]);
-    }
-    renderDefinitionList(element("creator-ai-summary-performance"), performanceRows);
-    const pendingFields = [
-      [t("creatorFieldCountry"), profile.country],
-      [t("creatorFieldEmail"), isUsableEmail(profile.email) ? String(profile.email).trim() : ""],
-      [t("creatorFieldProfileUrl"), profile.profile_url],
-      [t("creatorFieldQuote"), displayQuote],
-    ];
-    const pendingMessages = [];
-    for (const [label, value] of pendingFields) {
-      if (hasRecordedValue(value)) continue;
-      const message = t("creatorPendingField", { field: label });
-      if (!pendingMessages.includes(message)) pendingMessages.push(message);
-    }
-    renderList("creator-ai-summary-limitations", pendingMessages, t("creatorSummaryNoLimits"));
-    const hasProfileFacts = basicEntries.some(([, value]) => hasRecordedValue(value));
-    const hasPerformanceFacts = performanceRows.length > 0;
-    if (!hasProfileFacts && !hasPerformanceFacts) {
-      setText("creator-ai-summary-status", t("creatorSummaryInsufficient"));
-    } else if (!hasPerformanceFacts) {
-      setText("creator-ai-summary-status", t("creatorSummaryPerformancePending"));
-    } else if (freshnessStatus === "stale") {
-      setText("creator-ai-summary-status", t("creatorFreshnessStaleDecision"));
-    } else {
-      setText("creator-ai-summary-status", dataStatus === "partial" ? t("creatorSummaryPartial") : t("creatorSummaryComplete"));
-    }
-    const button = element("creator-ai-summary-generate");
-    if (button) button.textContent = t("creatorSummaryRegenerate");
-  }
-
-  async function generateAISummary() {
-    const currentLifecycle = lifecycleId;
-    const button = element("creator-ai-summary-generate");
-    const content = element("creator-ai-summary-content");
-    const contentVisible = Boolean(content) && !content.hidden;
-    const previousStatus = element("creator-ai-summary-status")?.textContent || "";
-    const generatingText = t("creatorSummaryGenerating");
-    summaryController?.abort();
-    const thisController = pageContext.resources.createAbortController();
-    summaryController = thisController;
-    if (button) button.disabled = true;
-    if (!contentVisible) setText("creator-ai-summary-status", generatingText);
-    try {
-      const data = await pageContext.api.get(
-        `/api/creator-library/${encodeURIComponent(creatorId)}/ai-summary`,
-        { signal: thisController.signal },
-      );
-      if (!pageContext || currentLifecycle !== lifecycleId) return;
-      renderAISummary(data);
-    } catch (error) {
-      if (!pageContext || currentLifecycle !== lifecycleId || summaryController !== thisController) return;
-      if (error?.name === "AbortError") {
-        const current = element("creator-ai-summary-status")?.textContent || "";
-        if (current === generatingText) {
-          setText(
-            "creator-ai-summary-status",
-            previousStatus && previousStatus !== generatingText ? previousStatus : t("creatorSummaryUnavailable"),
-          );
-        }
-        return;
-      }
-      setText("creator-ai-summary-status", t("creatorSummaryUnavailable"));
-    } finally {
-      if (button && pageContext && currentLifecycle === lifecycleId && summaryController === thisController) {
-        button.disabled = false;
-      }
-    }
   }
 
   function setDetailTab(tab) {
@@ -889,8 +741,9 @@
       [t("creatorFieldEmail"), account?.account_email || record.account_email || ""],
       [t("creatorFieldFollowers"), formatCompactCount(accountFollowers)],
       [t("creatorFieldCountry"), record.country],
-      [t("creatorFieldLanguage"), record.language],
+      [t("creatorFieldLanguage"), formatLanguage(record.language)],
       [t("creatorFieldContentType"), record.content_category || analysis.content_category],
+      [t("creatorFieldQuote"), displayedQuote(record)],
       [t("creatorFieldBio"), record.bio || creator.bio],
     ]);
     const displayMetrics = videoAnalysisDisplayMetrics(analysis);
@@ -927,7 +780,7 @@
 
   async function loadDetail() {
     const currentLifecycle = lifecycleId;
-    resetAISummary();
+    resetAIDecision();
     detailController?.abort();
     campaignsController?.abort();
     detailController = pageContext.resources.createAbortController();
@@ -961,10 +814,7 @@
       renderCreatorCampaigns(campaignsResult.reason);
     }
     render(data);
-    await Promise.all([
-      generateAISummary(),
-      loadAiDecisionCapability(),
-    ]);
+    await loadAiDecisionCapability();
   }
 
   async function reloadCreatorCampaigns() {
@@ -1071,7 +921,7 @@
     const creator = analysis.creator || {};
     setValue("creator-edit-name", record.creator_name || creator.creator_name);
     setValue("creator-edit-country", record.country || creator.country);
-    setValue("creator-edit-language", record.language || creator.language);
+    fillLanguageSelect("creator-edit-language", record.language || creator.language);
     setValue("creator-edit-whatsapp", record.whatsapp || creator.whatsapp);
     setValue("creator-edit-email", record.email || creator.email);
     setValue("creator-edit-content-category", record.content_category || analysis.content_category);
@@ -1104,7 +954,7 @@
         {
           creator_name: valueOf("creator-edit-name").trim(),
           country: valueOf("creator-edit-country").trim(),
-          language: valueOf("creator-edit-language").trim(),
+          language: global.KOLConnectCreatorLanguage?.normalize?.(valueOf("creator-edit-language").trim()) || valueOf("creator-edit-language").trim(),
           whatsapp: valueOf("creator-edit-whatsapp").trim(),
           email: valueOf("creator-edit-email").trim(),
           content_category: valueOf("creator-edit-content-category").trim(),
@@ -1357,7 +1207,6 @@
         draftType: "initial_outreach",
       }));
       listen("creator-account-options", "click", handleAccountSwitch);
-      listen("creator-ai-summary-generate", "click", () => generateAISummary().catch(showError));
       listen("creator-ai-decision-generate", "click", () => generateAIDecision().catch(showError));
       listen("creator-campaigns-body", "click", handleCampaignAction);
       listen("creator-library-similar-results", "click", handleSimilarCreatorAction);
@@ -1377,8 +1226,6 @@
       detailController = null;
       campaignsController = null;
       editController = null;
-      summaryController?.abort();
-      summaryController = null;
       decisionController?.abort();
       decisionController = null;
       capabilityController?.abort();

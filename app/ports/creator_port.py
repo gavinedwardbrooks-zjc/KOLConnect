@@ -47,6 +47,7 @@ class CreatorImportItem:
     country: str = ""
     language: str = ""
     content_category: str = ""
+    bio: str = ""
     note: str = ""
     latest_post_date: str = ""
     last_scrape_time: str = ""

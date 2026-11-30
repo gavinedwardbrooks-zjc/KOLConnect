@@ -151,7 +151,6 @@ function harness(source, hook, translations) {
 
 const summaryHook = `
   pageContext = { state: { creatorLibrary: { detailTab: "content" } }, ui: { t: (key, values) => window.KOLConnectI18n.t(key, values) } };
-  global.testSummary = data => renderAISummary(data);
   global.testHistory = data => { historicalPerformance = data; renderHistoricalPerformance(); };
   global.testVideos = analysis => renderVideos(analysis);
   global.testSnapshots = data => renderSnapshots(data);
@@ -160,52 +159,31 @@ const summaryHook = `
 
 const page = harness(creator, summaryHook);
 
-page.window.testSummary({
-  data_status: "partial",
-  freshness: { status: "fresh" },
-  profile: { name: "Mateus Pesce", quote: "", email: "", profile_url: "", country: "Brazil" },
-  performance: {
-    average_views: { value: 1156789, source: "collaboration_publications", measured_at: "2026-11-23T02:04:31Z" },
-    median_views: null,
-    video_count: { value: 1, source: "collaboration_publications", measured_at: "2026-11-23T02:04:31Z" },
-    engagement_rate: { value: 6.53, source: "collaboration_publications", measured_at: "2026-11-23T02:04:31Z" },
-  },
-  collaboration: { recorded_count: 1, quotes: [{ currency: "BRL", amount: 100, source: "campaign_creators" }] },
+page.window.testRender({
+  record: { creator_name: "Ada", quote: 1500, email: "one@example.test", profile_url: "https://example.com", country: "Brazil" },
+  analysis: { video_analysis: {}, videos: [], creator_insight: {} },
+  snapshots: [],
 });
-const performanceText = descendantsText(page.get("creator-ai-summary-performance"));
-const profileText = descendantsText(page.get("creator-ai-summary-profile"));
-const pendingText = descendantsText(page.get("creator-ai-summary-limitations"));
-assert.match(performanceText, /平均播放/);
-assert.match(performanceText, /来自合作发布/);
-assert.match(performanceText, /视频数量/);
-assert.match(performanceText, /互动率/);
-assert.match(performanceText, /6\.53%/);
-assert.doesNotMatch(performanceText, /中位播放/);
-assert.match(profileText, /报价/);
-assert.match(profileText, /BRL/);
-assert.match(profileText, /100/);
-assert.match(profileText, /合作报价/);
-assert.match(pendingText, /邮箱未记录/);
-assert.doesNotMatch(pendingText, /报价未记录/);
+assert.match(descendantsText(page.get("creator-library-basic")), /报价/);
+assert.match(descendantsText(page.get("creator-library-basic")), /1,500|1500/);
 
-page.window.testSummary({
-  data_status: "sufficient",
-  freshness: { status: "fresh" },
-  profile: { name: "Ada", quote: 1500, email: "one@example.test", profile_url: "https://example.com", country: "Brazil" },
-  performance: {
-    average_views: { value: 50000, source: "creator_snapshot", measured_at: "2026-11-20T00:00:00Z" },
-    median_views: { value: 40000, source: "creator_snapshot", measured_at: "2026-11-20T00:00:00Z" },
-    video_count: { value: 12, source: "creator_snapshot", measured_at: "2026-11-20T00:00:00Z" },
-  },
-  collaboration: { recorded_count: 1, quotes: [{ currency: "BRL", amount: 100, source: "campaign_creators" }] },
+page.window.testHistory({
+  cooperation_count: 1,
+  publication_count: 1,
+  historical_campaign_count: 1,
+  total_quote_by_currency: { BRL: 100 },
+  total_cost_by_currency: { BRL: 100 },
+  cpm_windows: { "12h": { cpm: null }, "24h": { cpm: null }, "3d": { cpm: null } },
+  historical_campaigns: [],
 });
-const pluginText = descendantsText(page.get("creator-ai-summary-performance"));
-const pluginProfile = descendantsText(page.get("creator-ai-summary-profile"));
-assert.match(pluginText, /快照/);
-assert.doesNotMatch(pluginText, /来自合作发布/);
-assert.match(pluginProfile, /1,500|1500/);
-assert.doesNotMatch(pluginProfile, /合作报价/);
-assert.doesNotMatch(pluginProfile, /BRL 100/);
+page.window.testRender({
+  record: { creator_name: "Mateus Pesce", platform: "YouTube", quote: "" },
+  analysis: { video_analysis: {}, videos: [], creator_insight: {} },
+  snapshots: [],
+});
+assert.match(descendantsText(page.get("creator-library-basic")), /报价/);
+assert.match(descendantsText(page.get("creator-library-basic")), /BRL/);
+assert.match(descendantsText(page.get("creator-library-basic")), /100/);
 
 page.window.testVideos({ videos: [] });
 assert.match(page.get("creator-library-videos").text, /还没有从插件导入到最近视频/);

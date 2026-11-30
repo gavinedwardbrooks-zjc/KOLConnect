@@ -110,7 +110,7 @@ class FakeButtonElement extends FakeElement {}
   assert.equal(publicResult.fields.email.value, "creator@example.com");
   assert.equal(publicResult.fields.whatsapp.value, "+5511999999999");
   assert.equal(publicResult.fields.country.value, "Brazil");
-  assert.equal(publicResult.fields.language.value, "Portuguese");
+  assert.equal(publicResult.fields.language.value, "pt");
   const noGuess = {
     fields: {},
     public_profile: {

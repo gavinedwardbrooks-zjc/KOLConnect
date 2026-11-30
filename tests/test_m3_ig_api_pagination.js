@@ -54,7 +54,7 @@ function media(id, overrides = {}) {
   assert.equal(profile.fields.email.value, "creator@example.test");
   assert.equal(profile.fields.whatsapp.value, "5511999990000");
   assert.equal(profile.fields.country.value, "Brazil");
-  assert.equal(profile.fields.language.value, "Portuguese");
+  assert.equal(profile.fields.language.value, "pt");
   assert.equal(
     Instagram.mapInstagramProfileResponse({
       requested_username: "synthetic_creator",

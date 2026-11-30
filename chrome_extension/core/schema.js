@@ -85,7 +85,7 @@ export function finalizeProfile(raw = {}) {
     whatsapp: fields.whatsapp.value,
     country: fields.country.value,
     language: fields.language.value,
-    language_source: fields.language.value ? fields.language.source : "",
+    language_source: "",
     fields,
     capture_status: captureStatus,
     searched_sources: Array.isArray(raw.searched_sources)

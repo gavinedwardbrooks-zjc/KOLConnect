@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Mapping
 
 import creator_data_compat as scraper_module
+from domain.creator_language import normalize_creator_language
 from ports.creator_port import CreatorImportItem
 
 
@@ -57,14 +58,15 @@ def map_task_rows_for_creator_library(
                 country=str(
                     result.get("country") or extension_crm.get("country") or ""
                 ).strip(),
-                language=str(
+                language=normalize_creator_language(
                     result.get("language") or extension_crm.get("language") or ""
-                ).strip(),
+                ) or "",
                 content_category=str(
                     result.get("content_category")
                     or extension_crm.get("content_category")
                     or ""
                 ).strip(),
+                bio=str(result.get("bio") or "").strip(),
                 note=str(result.get("note") or ""),
                 latest_post_date=str(
                     result.get("latest_publish_date") or ""

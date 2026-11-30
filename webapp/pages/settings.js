@@ -381,6 +381,11 @@
     setSyncText("feishu-sync-relation-update", data?.relation_update_count ?? data?.relation_updated);
     setSyncText("feishu-sync-relation-remove", data?.relation_remove_count ?? data?.relation_removed);
     setSyncText("feishu-sync-relation-conflicts", data?.relation_conflict_count ?? 0);
+    const summary = document.getElementById("feishu-sync-summary");
+    if (summary) {
+      const previewed = operation === "dry-run" || operation === "full" || operation === "full-sync";
+      summary.hidden = !previewed;
+    }
     const message = document.getElementById("feishu-sync-result");
     if (!message) return;
     message.hidden = false;
@@ -552,8 +557,8 @@
     controls.setAttribute('role', 'tablist');
     const categoryEntries = [
       ['General', 'settingsCategoryGeneral', 'settingsCategoryGeneralHint', ['settings-general-card', 'settings-accounts-card']],
-      ['Integrations', 'settingsCategoryIntegrations', 'settingsCategoryIntegrationsHint', ['settings-ai-provider-card', 'settings-feishu-config-card', 'google-sheets-card', 'feishu-sync-card', 'feishu-chat-card']],
-      ['Data', 'settingsCategoryData', 'settingsCategoryDataHint', ['settings-workbook-card', 'settings-backup-card']],
+      ['Integrations', 'settingsCategoryIntegrations', 'settingsCategoryIntegrationsHint', ['settings-ai-provider-card', 'settings-feishu-config-card', 'feishu-chat-card']],
+      ['Data', 'settingsCategoryData', 'settingsCategoryDataHint', ['settings-workbook-card', 'settings-backup-card', 'google-sheets-card', 'feishu-sync-card']],
       ['Advanced', 'settingsCategoryAdvanced', 'settingsCategoryAdvancedHint', ['settings-advanced-tools-card', 'storage-migration-card', 'clean-reset-card']],
     ];
     categoryEntries.forEach(([name, titleKey, hintKey, ids]) => {

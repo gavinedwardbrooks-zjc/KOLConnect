@@ -93,7 +93,7 @@ class CreatorMetadataEditTests(unittest.TestCase):
     def test_updates_language(self) -> None:
         self.repository.updateCreator("creator_one", {"language": "Portuguese"})
         row = self._creator_row()
-        self.assertEqual("Portuguese", row["language"])
+        self.assertEqual("pt", row["language"])
 
     def test_metadata_can_be_cleared(self) -> None:
         self.repository.updateCreator("creator_one", {
@@ -104,7 +104,7 @@ class CreatorMetadataEditTests(unittest.TestCase):
 
         record = self.repository.getCreatorDetail("creator_one")["record"]
         self.assertEqual("", record["country"])
-        self.assertEqual("Portuguese", record["language"])
+        self.assertEqual("pt", record["language"])
 
     def test_existing_profile_fields_remain_editable(self) -> None:
         self.repository.updateCreator("creator_one", {

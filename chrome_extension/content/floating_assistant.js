@@ -209,9 +209,15 @@
   for (const [name, label] of Object.entries(previewLabels)) {
     const field = create("label", "kol-preview-field");
     field.append(create("span", "kol-label", label));
-    const input = create("input", "kol-preview-input");
-    input.type = "text";
-    input.autocomplete = "off";
+    const input = name === "language"
+      ? create("select", "kol-preview-input")
+      : create("input", "kol-preview-input");
+    if (name !== "language") {
+      input.type = "text";
+      input.autocomplete = "off";
+    } else {
+      (window.KOLConnectCreatorLanguage?.fillSelect || (() => {}))(input, { value: "", uiLanguage: "zh" });
+    }
     previewInputs[name] = input;
     field.append(input);
     previewSection.append(field);
@@ -700,24 +706,40 @@
     if (!state.preview) return;
     if (changedField) state.previewDirty.add(changedField);
     for (const [name, input] of Object.entries(previewInputs)) {
-      state.preview[name] = String(input.value || "").trim();
+      const value = String(input.value || "").trim();
+      state.preview[name] = name === "language"
+        ? (window.KOLConnectCreatorLanguage?.normalize?.(value) || value)
+        : value;
     }
     renderProfile();
   };
 
   const initializePreview = (profile) => {
+    const keepLanguage = state.previewDirty?.has("language") ? state.preview?.language : null;
+    const keepCategory = state.previewDirty?.has("content_category") ? state.preview?.content_category : null;
     state.preview = profile ? {
       email: profile.email || "",
       whatsapp: profile.whatsapp || "",
       country: profile.country || "",
-      language: profile.language || "",
-      content_category: profile.content_category || "",
-      agency_id: ""
+      language: keepLanguage ?? (profile.language || ""),
+      content_category: keepCategory ?? (profile.content_category || ""),
+      agency_id: state.preview?.agency_id || ""
     } : null;
     for (const [name, input] of Object.entries(previewInputs)) {
-      input.value = state.preview?.[name] || "";
+      if (name === "language") {
+        window.KOLConnectCreatorLanguage?.fillSelect?.(input, {
+          value: state.preview?.language || "",
+          uiLanguage: "zh",
+        });
+        if (state.preview) state.preview.language = input.value || "";
+      } else {
+        input.value = state.preview?.[name] || "";
+      }
     }
-    state.previewDirty = new Set();
+    state.previewDirty = new Set([
+      ...(keepLanguage != null ? ["language"] : []),
+      ...(keepCategory != null ? ["content_category"] : []),
+    ]);
     renderProfile();
   };
 
@@ -1499,7 +1521,7 @@
       recipient_email: String(state.preview?.email || "").trim(),
       creator_name: String(state.profile?.fields?.creator_name?.value || state.profile?.username || "").trim(),
       audience_type: tierSelect.value.toLowerCase(),
-      language: String(state.preview?.language || "").trim(),
+      language: window.KOLConnectCreatorLanguage?.mailLanguageFromCreator?.(state.preview?.language) || String(state.preview?.language || "").trim(),
       template_id: template?.template_id || "",
       template_version: template?.template_version,
       mail_account_id: mailAccountSelect.value
@@ -1535,7 +1557,7 @@
     state.mailTemplatePreview = null;
     mailTemplatePreview.hidden = true;
     const audience = tierSelect.value.toLowerCase();
-    const language = String(state.preview?.language || "").trim();
+    const language = window.KOLConnectCreatorLanguage?.mailLanguageFromCreator?.(state.preview?.language) || String(state.preview?.language || "").trim();
     if (!state.profile || !audience || !language || state.accountLookup?.state !== "ACCOUNT_EXISTS") {
       state.mailOptions = null;
       state.mailOptionsState = "idle";
@@ -1616,7 +1638,7 @@
           creatorId: state.accountLookup?.creator?.creator_id || "",
           creatorName: creatorName || "模板管理",
           recipientEmail: email,
-          language: String(state.preview?.language || "en"),
+          language: window.KOLConnectCreatorLanguage?.mailLanguageFromCreator?.(state.preview?.language) || "en",
           creatorTier: tierSelect.value,
           mode: "manage_templates"
         });

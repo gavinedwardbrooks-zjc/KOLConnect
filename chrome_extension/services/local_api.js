@@ -364,7 +364,7 @@ export function buildMutationPayload(action, profile = {}, now = new Date()) {
   assignPresent(creator, "platform", profile.platform);
   assignPresent(creator, "profile_url", fieldValue(profile, fields, "profile_url"));
   assignPresent(creator, "username", fieldValue(profile, fields, "username"));
-  assignPresent(creator, "language_source", fields.language?.source || profile.language_source);
+  assignPresent(creator, "language_source", "");
   assignPresent(creator, "agency_id", profile.agency_id);
   return {
     action,

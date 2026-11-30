@@ -686,40 +686,15 @@
           <p class="form-message" id="creator-campaigns-error" hidden></p>
         </div>
 
-        <div class="section-card creator-ai-summary-card detail-panel" data-detail-panel="overview" id="creator-ai-summary-card">
+        <div class="section-card creator-ai-decision-card detail-panel" data-detail-panel="overview" id="creator-ai-decision-card">
           <div class="creator-ai-summary-heading">
             <div>
-              <div class="creator-ai-summary-title-row">
-                <h2 data-i18n="creatorAiSummary">本地资料摘要</h2>
-                <span class="creator-ai-mock-badge" id="creator-ai-mock-badge" data-i18n="creatorLocalRulesBadge">本地规则</span>
-              </div>
-              <p class="hint" id="creator-ai-summary-disclosure" data-i18n="creatorAiDisclosure">根据本地已有资料自动整理。</p>
+              <h2 data-i18n="creatorAiDecisionTitle">AI 合作判断</h2>
+              <p class="hint" data-i18n="creatorAiDecisionHint">仅在你点击后，向设置中选择的服务商发送最小化达人数据。结果不会修改业务状态。</p>
             </div>
-            <button class="soft-btn" type="button" id="creator-ai-summary-generate" data-i18n="creatorSummaryGenerate">刷新摘要</button>
+            <button class="primary-btn" type="button" id="creator-ai-decision-generate" data-i18n="creatorAiDecisionGenerate">生成 AI 判断</button>
           </div>
-          <p class="creator-ai-summary-status" id="creator-ai-summary-status" data-i18n="creatorSummaryPrompt">正在整理本地资料摘要...</p>
-          <div class="creator-ai-summary-content" id="creator-ai-summary-content" hidden>
-            <div class="creator-ai-summary-grid">
-              <section><h3 data-i18n="creatorBasicProfile">基础资料</h3><dl id="creator-ai-summary-profile"></dl></section>
-              <section>
-                <h3 data-i18n="creatorPerformanceData">表现数据</h3>
-                <dl id="creator-ai-summary-performance"></dl>
-              </section>
-              <section class="creator-ai-summary-pending">
-                <h3 data-i18n="creatorDataLimitations">待补资料</h3>
-                <ul id="creator-ai-summary-limitations"></ul>
-              </section>
-            </div>
-          </div>
-          <div class="creator-ai-decision-panel">
-            <div class="creator-ai-summary-heading">
-              <div>
-                <h3 data-i18n="creatorAiDecisionTitle">AI 合作判断</h3>
-                <p class="hint" data-i18n="creatorAiDecisionHint">仅在你点击后，向设置中选择的服务商发送最小化 Creator 数据。结果不会修改业务状态。</p>
-              </div>
-              <button class="primary-btn" type="button" id="creator-ai-decision-generate" data-i18n="creatorAiDecisionGenerate">生成 AI 判断</button>
-            </div>
-            <p class="creator-ai-summary-status" id="creator-ai-decision-status" data-i18n="creatorAiDecisionChecking">正在检查 AI 配置...</p>
+          <p class="creator-ai-summary-status" id="creator-ai-decision-status">正在检查 AI 配置...</p>
             <div class="creator-ai-decision-content" id="creator-ai-decision-content" hidden>
               <div class="creator-ai-summary-grid">
                 <section><h3 data-i18n="creatorAiRecommendation">建议</h3><p id="creator-ai-decision-recommendation">--</p></section>
@@ -734,7 +709,6 @@
               </div>
               <p class="hint" id="creator-ai-decision-meta">--</p>
             </div>
-          </div>
         </div>
 
         <div class="section-card creator-library-detail-card detail-panel" data-detail-panel="content">
@@ -824,7 +798,7 @@
               <div class="form-grid two-columns">
               <label class="field"><span data-i18n="creatorFieldName">达人名称</span><input id="creator-edit-name" required></label>
               <label class="field"><span data-i18n="creatorFieldCountry">国家/地区</span><input id="creator-edit-country"></label>
-              <label class="field"><span data-i18n="creatorFieldLanguage">语言</span><input id="creator-edit-language"></label>
+              <label class="field"><span data-i18n="creatorFieldLanguage">语言</span><select id="creator-edit-language"></select></label>
               <label class="field"><span>WhatsApp</span><input id="creator-edit-whatsapp" placeholder="可留空" data-i18n-placeholder="creatorWhatsAppOptional"></label>
               <label class="field"><span data-i18n="creatorFieldEmail">邮箱</span><input id="creator-edit-email" type="email" placeholder="可留空" data-i18n-placeholder="creatorWhatsAppOptional"></label>
               <label class="field"><span data-i18n="creatorFieldContentType">内容类型</span><input id="creator-edit-content-category"></label>
@@ -2088,7 +2062,7 @@
               <input id="debug-mode" type="checkbox">
               <span data-i18n="settingsEnableDebug">开启 Debug 模式</span>
             </label>
-            <p class="hint" data-i18n="settingsDebugHint">开启后显示本机运行信息，不会显示密码、Token 或邮件授权码。</p>
+            <p class="hint" data-i18n="settingsDebugHint">开启后显示更多运行信息，方便排查问题，不会显示密码或密钥。</p>
             <div id="debug-system-info" class="system-info" hidden></div>
           </section>
 
@@ -2119,12 +2093,12 @@
 
 
         <div class="section-card creator-library-backup-card" id="settings-backup-card">
-          <div class="section-title" data-i18n="settingsBackupTitle">Creator Library Backup</div>
+          <div class="section-title" data-i18n="settingsBackupTitle">达人库备份</div>
           <dl class="settings-backup-summary">
-            <div><dt data-i18n="settingsCurrentWorkbook">Current workbook</dt><dd id="creator-library-backup-workbook">--</dd></div>
-            <div><dt data-i18n="settingsLatestBackup">Latest created backup</dt><dd id="creator-library-backup-latest" data-i18n="settingsNoBackupThisSession">尚未在本次会话创建备份</dd></div>
+            <div><dt data-i18n="settingsCurrentWorkbook">当前达人库文件</dt><dd id="creator-library-backup-workbook">--</dd></div>
+            <div><dt data-i18n="settingsLatestBackup">Latest created backup</dt><dd id="creator-library-backup-latest" data-i18n="settingsNoBackupThisSession">这次打开软件后还没做过备份</dd></div>
           </dl>
-          <p class="hint" data-i18n="settingsBackupHint">备份将保存到当前工作簿目录下的 backups 文件夹。</p>
+          <p class="hint" data-i18n="settingsBackupHint">备份将保存到当前达人库文件所在目录下的 backups 文件夹。</p>
           <div class="action-row">
             <button class="secondary-btn" id="creator-library-backup-create" data-i18n="settingsCreateBackup">Create Backup</button>
           </div>
@@ -2151,16 +2125,16 @@
 
         <div class="section-card clean-reset-card" id="clean-reset-card">
           <div class="section-title" data-i18n="settingsResetTitle">高级 / 数据重置</div>
-          <p class="hint" data-i18n="settingsResetHint">此操作删除本地业务数据，但保留应用配置和数据结构。执行前会创建时间戳 Excel 备份，不会修改或同步飞书数据。</p>
-          <div class="danger-notice" data-i18n="settingsResetWarning">该操作会清空 Creator、Account、分析快照、Campaign 等本机历史业务记录。请先预览并核对数量。</div>
+          <p class="hint" data-i18n="settingsResetHint">会清空达人、账号、视频记录和活动这些记录，但保留 Chrome、邮箱和飞书设置，并且会先做备份。</p>
+          <div class="danger-notice" data-i18n="settingsResetWarning">该操作会清空达人、账号、视频记录和活动等本机记录。请先预览并核对数量。</div>
           <dl class="settings-backup-summary clean-reset-summary">
-            <div><dt>Creators</dt><dd id="clean-reset-creators">--</dd></div>
-            <div><dt>Accounts</dt><dd id="clean-reset-accounts">--</dd></div>
-            <div><dt>Videos</dt><dd id="clean-reset-videos">--</dd></div>
-            <div><dt>Snapshots</dt><dd id="clean-reset-snapshots">--</dd></div>
-            <div><dt>Campaigns</dt><dd id="clean-reset-campaigns">--</dd></div>
+            <div><dt data-i18n="settingsResetCreators">达人</dt><dd id="clean-reset-creators">--</dd></div>
+            <div><dt data-i18n="settingsResetAccounts">账号</dt><dd id="clean-reset-accounts">--</dd></div>
+            <div><dt data-i18n="settingsResetVideos">视频记录</dt><dd id="clean-reset-videos">--</dd></div>
+            <div><dt data-i18n="settingsResetSnapshots">分析快照</dt><dd id="clean-reset-snapshots">--</dd></div>
+            <div><dt data-i18n="settingsResetCampaigns">活动</dt><dd id="clean-reset-campaigns">--</dd></div>
           </dl>
-          <p class="hint" data-i18n="settingsResetRetained">Chrome 配置：保留 · 邮箱配置：保留 · 飞书配置：保留 · Schema：保留</p>
+          <p class="hint" data-i18n="settingsResetRetained">会保留 Chrome、邮箱和飞书设置。执行前会先做备份。</p>
           <div class="action-row">
             <button class="secondary-btn" id="clean-reset-preview" type="button" data-i18n="settingsPreviewReset">预览清空内容</button>
             <button class="danger-btn" id="clean-reset-execute" type="button" disabled data-i18n="settingsExecuteReset">清空本地业务数据</button>
@@ -2232,7 +2206,7 @@
 
         <div class="section-card" id="google-sheets-card">
           <div class="section-title" data-i18n="settingsGoogleTitle">Google Sheets 数据同步</div>
-          <p class="hint" data-i18n="settingsGoogleHint">手动将当前 SQLite 达人与账号数据同步到指定 Spreadsheet；Campaign 页面仍可单独导出 Campaign 报告。SQLite 始终是权威数据源，不会从 Google 回写。</p>
+          <p class="hint" data-i18n="settingsGoogleHint">把本机达人和账号同步到你指定的表格。某一场活动的报告仍在 Campaign 页单独导出；以本机数据为准，不会把表格里的修改写回本机。</p>
           <div class="form-grid two">
             <label class="field"><span>OAuth Client ID</span><input id="google-sheets-client-id" type="text"></label>
             <label class="field"><span>OAuth Client Secret</span><input id="google-sheets-client-secret" type="password" data-i18n-placeholder="settingsSecretPlaceholder" placeholder="留空表示不修改"></label>
@@ -2250,18 +2224,18 @@
 
         <div class="section-card feishu-sync-card" id="feishu-sync-card">
           <div class="section-title" data-i18n="settingsFeishuSyncTitle">飞书数据同步</div>
-          <p class="hint" data-i18n="settingsFeishuSyncHint">KOLConnect / Excel 始终是权威数据源。M7.1 仅手动创建或更新匹配记录，不会删除飞书记录，也不会读取飞书修改写回本地。</p>
+          <p class="hint" data-i18n="settingsFeishuSyncHint">仅在你手动操作时，把本机达人和账号创建或更新到飞书。不会删除飞书记录，也不会把飞书里的修改写回本机。</p>
           <div class="feishu-sync-state">
             <span data-i18n="settingsConnectionStatus">连接状态</span>
             <strong id="feishu-sync-connection" data-i18n="settingsNotValidated">未验证</strong>
           </div>
           <div class="action-row">
             <button class="secondary-btn" id="feishu-sync-validate" type="button" data-i18n="settingsValidateConnection">验证连接</button>
-            <button class="secondary-btn" id="feishu-sync-dry-run" type="button" data-i18n="settingsDryRun">预检查 / Dry Run</button>
+            <button class="secondary-btn" id="feishu-sync-dry-run" type="button" data-i18n="settingsDryRun">先预览再同步</button>
             <button class="primary-btn" id="feishu-sync-full" type="button" data-i18n="settingsSyncFeishu">同步到飞书</button>
           </div>
-          <dl class="settings-backup-summary feishu-sync-summary" id="feishu-sync-summary">
-            <div><dt data-i18n="settingsLocalCreators">本地达人</dt><dd id="feishu-sync-local-creators">--</dd></div><div><dt data-i18n="settingsRemoteCreators">飞书达人</dt><dd id="feishu-sync-remote-creators">--</dd></div><div><dt data-i18n="settingsToCreate">待新增</dt><dd id="feishu-sync-create">--</dd></div><div><dt data-i18n="settingsToUpdate">待更新</dt><dd id="feishu-sync-update">--</dd></div><div><dt data-i18n="settingsConflicts">冲突</dt><dd id="feishu-sync-conflicts">--</dd></div><div><dt data-i18n="settingsUnmanaged">未管理记录</dt><dd id="feishu-sync-unmanaged">--</dd></div><div><dt data-i18n="settingsRelationAdd">关系待建立</dt><dd id="feishu-sync-relation-add">--</dd></div><div><dt data-i18n="settingsRelationUpdate">关系待更新</dt><dd id="feishu-sync-relation-update">--</dd></div><div><dt data-i18n="settingsRelationRemove">关系待移除</dt><dd id="feishu-sync-relation-remove">--</dd></div><div><dt data-i18n="settingsRelationConflicts">关系冲突</dt><dd id="feishu-sync-relation-conflicts">--</dd></div>
+          <dl class="settings-backup-summary feishu-sync-summary" id="feishu-sync-summary" hidden>
+            <div><dt data-i18n="settingsLocalCreators">本地达人</dt><dd id="feishu-sync-local-creators">--</dd></div><div><dt data-i18n="settingsRemoteCreators">飞书达人</dt><dd id="feishu-sync-remote-creators">--</dd></div><div><dt data-i18n="settingsToCreate">将新增到飞书</dt><dd id="feishu-sync-create">--</dd></div><div><dt data-i18n="settingsToUpdate">待更新</dt><dd id="feishu-sync-update">--</dd></div><div><dt data-i18n="settingsConflicts">冲突</dt><dd id="feishu-sync-conflicts">--</dd></div><div><dt data-i18n="settingsUnmanaged">飞书里多出来的记录（不会自动删除）</dt><dd id="feishu-sync-unmanaged">--</dd></div><div><dt data-i18n="settingsRelationAdd">关系待建立</dt><dd id="feishu-sync-relation-add">--</dd></div><div><dt data-i18n="settingsRelationUpdate">关系待更新</dt><dd id="feishu-sync-relation-update">--</dd></div><div><dt data-i18n="settingsRelationRemove">关系待移除</dt><dd id="feishu-sync-relation-remove">--</dd></div><div><dt data-i18n="settingsRelationConflicts">关系冲突</dt><dd id="feishu-sync-relation-conflicts">--</dd></div>
           </dl>
           <p class="form-message" id="feishu-sync-result" hidden></p>
         </div>
@@ -2303,6 +2277,7 @@
   </div>
 
   <script src="core/compact-number.js"></script>
+  <script src="core/creator-language.js"></script>
   <script src="core/datetime.js"></script>
   <script src="core/observation-history.js"></script>
   <script src="services/api-client.js"></script>

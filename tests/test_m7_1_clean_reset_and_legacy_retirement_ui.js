@@ -66,7 +66,7 @@ async function run() {
     assert.match(html, new RegExp(`id="${id}"`), `${id} must render`);
   }
   assert.match(html, /clean-reset-execute[^>]*disabled/);
-  assert.match(html, /Chrome 配置：保留/);
+  assert.match(html, /会保留 Chrome、邮箱和飞书设置。执行前会先做备份。/);
 
   const ids = [
     "clean-reset-preview", "clean-reset-execute", "clean-reset-creators",
@@ -87,9 +87,9 @@ async function run() {
   ];
   const window = {
     confirm: message => {
-      assert.match(message, /Creators: 2453/);
-      assert.match(message, /Chrome 配置：保留/);
-      assert.match(message, /飞书配置：保留/);
+      assert.match(message, /达人: 2453/);
+      assert.match(message, /会保留 Chrome、邮箱和飞书设置/);
+      assert.match(message, /飞书设置/);
       return confirmations.shift();
     },
     KOLConnectAPI: {
@@ -113,7 +113,7 @@ async function run() {
         settingsResetDone: `本地业务数据已清空。备份文件：${values.backup || "--"}`,
         settingsOperationNotRun: `操作未执行：${values.reason || "--"}`,
         settingsListSeparator: "、",
-        settingsResetConfirm: `即将清空本地业务数据：\nCreators: ${values.creators}\nChrome 配置：保留\n飞书配置：保留`,
+        settingsResetConfirm: `将永久清空这些本机记录：\n达人: ${values.creators}\n账号: ${values.accounts}\n视频记录: ${values.videos}\n分析快照: ${values.snapshots}\n活动: ${values.campaigns}\n\n会保留 Chrome、邮箱和飞书设置。执行前会先做备份。确认继续吗？`,
       }[key] || key),
     },
   };

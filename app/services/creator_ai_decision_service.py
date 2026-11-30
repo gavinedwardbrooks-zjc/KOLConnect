@@ -142,17 +142,24 @@ class CreatorAIDecisionService:
     ) -> dict[str, Any]:
         normalized_id = self._creator_id(creator_id)
         context = self._decision_context(decision_context)
-        decision_input, deterministic = self._build_input(normalized_id, context)
+        decision_input = None
+        deterministic = {}
+        try:
+            decision_input, deterministic = self._build_input(normalized_id, context)
+        except (ValueError, RuntimeError, TypeError, KeyError):
+            decision_input = None
+            deterministic = {}
         configuration_error = None
         try:
             configuration = self._ai_configuration.client_configuration()
         except (ValueError, RuntimeError):
             configuration = {}
             configuration_error = AIProviderErrorCode.UNAVAILABLE.value
+        evidence_insufficient = decision_input is None or decision_input.evidence_level == "insufficient"
         return {
             "mode": "deterministic_preview",
             "schema_version": CREATOR_DECISION_OUTPUT_SCHEMA_VERSION,
-            "status": "ready" if decision_input.evidence_level != "insufficient" else "insufficient_data",
+            "status": "insufficient_data" if evidence_insufficient else "ready",
             "capability": {
                 "enabled": bool(configuration.get("enabled")),
                 "key_configured": bool(configuration.get("key_configured")),
@@ -163,8 +170,8 @@ class CreatorAIDecisionService:
                 "remote_request_performed": False,
                 "error_code": configuration_error,
             },
-            "input": decision_input.provider_data(),
-            "input_fingerprint": decision_input.fingerprint(),
+            "input": decision_input.provider_data() if decision_input is not None else {},
+            "input_fingerprint": decision_input.fingerprint() if decision_input is not None else "",
             "deterministic": deterministic,
             "decision": None,
         }

@@ -442,6 +442,7 @@ async function run() {
   for (const file of [
     "webapp/core/page-resources.js",
     "webapp/core/page-registry.js",
+    "webapp/core/creator-language.js",
     "webapp/pages/creator-library.js",
     "webapp/pages/creator-library-detail.js",
   ]) {
@@ -479,7 +480,7 @@ async function run() {
   assert.equal(elements.get("creator-library-refresh").listenerCount("click"), 1);
   const anaCard = elements.get("creator-library-cards").children[0];
   assert.ok(findNode(anaCard, node => node.dataset.creatorMetadata === "country" && node.textContent === "国家 Brazil"));
-  assert.ok(findNode(anaCard, node => node.dataset.creatorMetadata === "language" && node.textContent === "语言 Portuguese"));
+  assert.ok(findNode(anaCard, node => node.dataset.creatorMetadata === "language" && node.textContent === "语言 pt（葡萄牙语）"));
   assert.ok(findNode(anaCard, node => node.dataset.creatorMetadata === "content-category" && node.textContent === "分类 Gaming"));
   assert.equal(findNode(anaCard, node => node.textContent === "⚠ 数据不足"), null, "insufficient-data badge must stay out of the primary Creator card");
   const selectionControl = findNode(anaCard, node => node.dataset.creatorSelectId === "creator_a");
@@ -608,10 +609,10 @@ async function run() {
   assert.equal(elements.get("creator-edit-modal").hidden, false);
   assert.equal(elements.get("creator-edit-agency").children.length, 2);
   assert.equal(elements.get("creator-edit-country").value, "Brazil");
-  assert.equal(elements.get("creator-edit-language").value, "Portuguese");
+  assert.equal(elements.get("creator-edit-language").value, "pt");
   elements.get("creator-edit-name").value = "Bella Updated";
   elements.get("creator-edit-country").value = "Brazil";
-  elements.get("creator-edit-language").value = "Portuguese";
+  elements.get("creator-edit-language").value = "pt";
   elements.get("creator-edit-content-category").value = "Lifestyle";
   elements.get("creator-edit-bio").value = "Updated bio";
   elements.get("creator-edit-agency").value = "agency_new";
@@ -620,7 +621,7 @@ async function run() {
   assert.ok(profilePatch, "profile edit must use the Creator PATCH endpoint");
   assert.equal(profilePatch.payload.agency_id, "agency_new");
   assert.equal(profilePatch.payload.country, "Brazil");
-  assert.equal(profilePatch.payload.language, "Portuguese");
+  assert.equal(profilePatch.payload.language, "pt");
   assert.equal("profile_url" in profilePatch.payload, false, "Creator PATCH must not pretend one account is the Creator");
   assert.equal("followers" in profilePatch.payload, false, "account metrics must not be saved as Creator fields");
   assert.match(elements.get("creator-library-detail-summary").textContent, /Bella Updated/);

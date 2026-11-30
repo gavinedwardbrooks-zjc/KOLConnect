@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 """KOL联系助手抓取脚本。
 
@@ -30,6 +30,7 @@ from urllib.parse import unquote, urljoin, urlparse
 import requests
 
 from domain.creator_url_resolver import CreatorURLResolver
+from domain.creator_language import detect_from_profile_page, normalize_creator_language
 from bs4 import BeautifulSoup
 from chromedriver_resolver import ChromeDriverResolutionError, resolve_chromedriver
 from local_storage_lock import shared_storage_lock
@@ -87,7 +88,7 @@ LOW_VALUE_HOSTS = {
 EXTERNAL_PRIORITY_WORDS = ["contact", "contato", "about", "sobre", "business", "comercial", "parceria", "blog", "site"]
 REQUEST_TIMEOUT = 20
 PAGE_LOAD_TIMEOUT = 30
-REQUEST_DELAY = (8, 25)
+REQUEST_DELAY = (8, 15)
 MAX_RETRIES = 2
 MAX_EXTERNAL_LINKS = 3
 MAX_PRIORITY_LINKS = 4
@@ -107,6 +108,8 @@ FIELD_EXTERNAL_LINK = "外链"
 FIELD_EXTERNAL_SOURCE = "外链来源"
 FIELD_LATEST_DATE = "最近发布日期"
 FIELD_FOLLOWER_COUNT = "粉丝数"
+FIELD_BIO = "简介"
+FIELD_LANGUAGE = "语言"
 FIELD_STATUS = "状态"
 FIELD_SCRAPE_STATUS = "scrape_status"
 FIELD_STATUS_REASON = "status_reason"
@@ -137,6 +140,8 @@ PROGRESS_FIELDS = [
     FIELD_EXTERNAL_SOURCE,
     FIELD_LATEST_DATE,
     FIELD_FOLLOWER_COUNT,
+    FIELD_BIO,
+    FIELD_LANGUAGE,
     FIELD_STATUS,
     FIELD_SCRAPE_STATUS,
     FIELD_STATUS_REASON,
@@ -154,6 +159,8 @@ OUTPUT_FIELDS = [
     FIELD_EXTERNAL_SOURCE,
     FIELD_LATEST_DATE,
     FIELD_FOLLOWER_COUNT,
+    FIELD_BIO,
+    FIELD_LANGUAGE,
     FIELD_STATUS,
     *REVIEW_FIELDS,
 ]
@@ -1321,6 +1328,121 @@ def extract_latest_publish_date(_text: str) -> str:
     return ""
 
 
+
+def _unescape_json_text(value: str) -> str:
+    text = str(value or "")
+    try:
+        return json.loads(f'"{text}"')
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return html.unescape(text.replace("\\n", "\n").replace("\\/", "/"))
+
+
+def _observed_follower_count(value: object) -> str:
+    """Return a compact follower count, leaving missing or zero values empty."""
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+    cleaned = re.sub(
+        r"\b(followers?|subscribers?|inscritos?|suscriptores?|seguidores?|abonn[eé]s?|粉丝|订阅|位粉丝|位訂閱者)\b",
+        "",
+        raw,
+        flags=re.I,
+    ).strip()
+    compact = normalize_follower_count(cleaned.replace(",", "").replace(" ", ""))
+    if compact in {"", "0", "0K", "0M"}:
+        return ""
+    return compact
+
+
+def extract_profile_bio(platform: str, page: str) -> str:
+    """Parse a public profile bio/description from the already-loaded homepage."""
+    text = page or ""
+    patterns = {
+        "Instagram": [
+            r'"biography"\s*:\s*"((?:\\.|[^"\\])*)"',
+            r'"biography_with_entities"\s*:\s*\{.*?"raw_text"\s*:\s*"((?:\\.|[^"\\])*)"',
+        ],
+        "TikTok": [
+            r'"signature"\s*:\s*"((?:\\.|[^"\\])*)"',
+            r'"desc"\s*:\s*"((?:\\.|[^"\\])*)"',
+        ],
+        "YouTube": [
+            r'"description"\s*:\s*\{\s*"simpleText"\s*:\s*"((?:\\.|[^"\\])*)"',
+            r'"description"\s*:\s*\{\s*"runs"\s*:\s*\[\{\s*"text"\s*:\s*"((?:\\.|[^"\\])*)"',
+            r'<meta\s+name="description"\s+content="([^"]+)"',
+        ],
+    }.get(platform, [])
+    for pattern in patterns:
+        match = re.search(pattern, text, re.I | re.S)
+        if not match:
+            continue
+        bio = _unescape_json_text(match.group(1)).strip()
+        if bio:
+            return bio[:2000]
+    return ""
+
+
+def extract_profile_followers(platform: str, page: str) -> str:
+    """Parse follower/subscriber count from the already-loaded homepage."""
+    text = page or ""
+    if platform == "Instagram":
+        patterns = [
+            r'"edge_followed_by"\s*:\s*\{\s*"count"\s*:\s*([0-9]+)',
+            r'"follower_count"\s*:\s*([0-9]+)',
+            r'"fan_count"\s*:\s*([0-9]+)',
+            r'content="([0-9][0-9.,]*\s*[kKmM]?)\s+Followers?',
+        ]
+    elif platform == "TikTok":
+        patterns = [
+            r'"followerCount"\s*:\s*([0-9]+)',
+            r'"fans"\s*:\s*([0-9]+)',
+            r'"follower_count"\s*:\s*([0-9]+)',
+        ]
+    else:
+        if re.search(r'"hiddenSubscriberCount"\s*:\s*true', text, re.I):
+            return ""
+        patterns = [
+            r'"subscriberCountText"\s*:\s*\{\s*"simpleText"\s*:\s*"([^"]+)"',
+            r'"subscriberCountText"\s*:\s*\{\s*"accessibility"\s*:\s*\{[^}]*?"label"\s*:\s*"([^"]+)"',
+            r'"subscriberCount"\s*:\s*"?([0-9][0-9.,]*[kKmM]?)',
+            r'([0-9][0-9.,]*\s*[kKmM]?)\s+subscribers?',
+        ]
+    for pattern in patterns:
+        match = re.search(pattern, text, re.I)
+        if not match:
+            continue
+        compact = _observed_follower_count(match.group(1))
+        if compact:
+            return compact
+    return ""
+
+
+def extract_profile_language(page: str, bio: str = "") -> str:
+    """Prefer an official page language, otherwise detect from public text only when one language dominates."""
+    return detect_from_profile_page(page, bio) or ""
+
+
+def _with_profile_insights(result: dict, platform: str, page: str, extra_pages: list[str] | None = None) -> dict:
+    pages = [page, *(extra_pages or [])]
+    follower_count = ""
+    bio = ""
+    language = ""
+    for item in pages:
+        if not follower_count:
+            follower_count = extract_profile_followers(platform, item)
+        if not bio:
+            bio = extract_profile_bio(platform, item)
+        if not language:
+            language = extract_profile_language(item, bio)
+    if follower_count:
+        result["follower_count"] = follower_count
+    if bio:
+        result["bio"] = bio
+    if language:
+        result["language"] = language
+    return result
+
+
 def scrape_instagram(
     url: str,
     driver=None,
@@ -1387,6 +1509,8 @@ def scrape_instagram(
         ),
         last_scrape_time=datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
     )
+    if profile_confirmed:
+        _with_profile_insights(result, "Instagram", page)
     if not profile_confirmed:
         result["scrape_status"] = access_status
     return result
@@ -1407,7 +1531,7 @@ def scrape_tiktok(
     name = ""
     latest_publish_date = extract_latest_publish_date(page)
     access_status, access_reason = detect_scrape_access("TikTok", page, source)
-    return build_result(
+    result = build_result(
         url=url,
         platform="TikTok",
         name=name,
@@ -1437,6 +1561,9 @@ def scrape_tiktok(
         ),
         last_scrape_time=datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
     )
+    if access_status not in {"failed", "login_required", "platform_error"}:
+        _with_profile_insights(result, "TikTok", page)
+    return result
 
 
 def scrape_youtube(
@@ -1455,7 +1582,7 @@ def scrape_youtube(
     name = ""
     latest_publish_date = extract_latest_publish_date(page)
     access_status, access_reason = detect_scrape_access("YouTube", page, source)
-    return build_result(
+    result = build_result(
         url=url,
         platform="YouTube",
         name=name,
@@ -1485,6 +1612,16 @@ def scrape_youtube(
         ),
         last_scrape_time=datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
     )
+    extra_pages: list[str] = []
+    if access_status not in {"failed", "login_required", "platform_error"}:
+        if not extract_profile_followers("YouTube", page):
+            # Light homepage fallback used by the extension when /about hides
+            # the subscriber count. Do not add heavier navigation.
+            home_page, _home_source = load_page_source_with_context(url, driver, session)
+            if home_page:
+                extra_pages.append(home_page)
+        _with_profile_insights(result, "YouTube", page, extra_pages)
+    return result
 
 
 def capture_profile_email(platform: str, profile_url: str, driver=None, session=None) -> dict:
@@ -1585,7 +1722,7 @@ def account_name_from_url(url: str, platform: str = "") -> str:
     return ""
 
 
-def build_result(*, url: str, platform: str, name: str = "", account_name: str | None = None, emails: list[str] | None = None, email_source: str = "", external_link: str = "", external_source: str = "", latest_publish_date: str = "", follower_count: str = "", status: str = "ok", scrape_status: str = "success", status_reason: str = "", last_scrape_time: str = "", retry_count: int | str = 0, whatsapp: str = "", note: str = "", data_status: str = "待检查", last_modified_at: str = "") -> dict:
+def build_result(*, url: str, platform: str, name: str = "", account_name: str | None = None, emails: list[str] | None = None, email_source: str = "", external_link: str = "", external_source: str = "", latest_publish_date: str = "", follower_count: str = "", bio: str = "", language: str = "", status: str = "ok", scrape_status: str = "success", status_reason: str = "", last_scrape_time: str = "", retry_count: int | str = 0, whatsapp: str = "", note: str = "", data_status: str = "待检查", last_modified_at: str = "") -> dict:
     unique_emails = clean_email_candidates(emails or [])
     try:
         normalized_retry_count = max(0, int(retry_count or 0))
@@ -1605,6 +1742,8 @@ def build_result(*, url: str, platform: str, name: str = "", account_name: str |
         "external_source": external_source,
         "latest_publish_date": latest_publish_date,
         "follower_count": normalize_follower_count(follower_count),
+        "bio": str(bio or "").strip(),
+        "language": normalize_creator_language(language) or "",
         "status": status,
         "scrape_status": str(scrape_status or "success").strip() or "success",
         "status_reason": str(status_reason or "").strip()[:500],
@@ -1629,6 +1768,8 @@ def result_to_row(result: dict) -> dict:
         FIELD_EXTERNAL_SOURCE: result["external_source"],
         FIELD_LATEST_DATE: result["latest_publish_date"],
         FIELD_FOLLOWER_COUNT: result.get("follower_count", ""),
+        FIELD_BIO: result.get("bio", ""),
+        FIELD_LANGUAGE: result.get("language", ""),
         FIELD_STATUS: "完成" if result["status"] == "ok" else result["status"],
         FIELD_SCRAPE_STATUS: result.get("scrape_status", "success"),
         FIELD_STATUS_REASON: result.get("status_reason", ""),
@@ -1654,6 +1795,8 @@ def row_to_result(row: dict) -> dict:
         external_source=row.get(FIELD_EXTERNAL_SOURCE, ""),
         latest_publish_date=row.get(FIELD_LATEST_DATE, ""),
         follower_count=row.get(FIELD_FOLLOWER_COUNT, ""),
+        bio=row.get(FIELD_BIO, ""),
+        language=row.get(FIELD_LANGUAGE, ""),
         status=(
             "ok"
             if str(row.get(FIELD_STATUS, "") or "").strip() in {"完成", "ok"}
@@ -1713,6 +1856,8 @@ def ensure_progress_review_fields(progress_file: str) -> None:
                 row.setdefault(FIELD_WHATSAPP, "")
                 row.setdefault(FIELD_NOTE, "")
                 row.setdefault(FIELD_FOLLOWER_COUNT, "")
+                row.setdefault(FIELD_BIO, "")
+                row.setdefault(FIELD_LANGUAGE, "")
                 row.setdefault(FIELD_SCRAPE_STATUS, "success")
                 row.setdefault(FIELD_STATUS_REASON, "")
                 row.setdefault(FIELD_LAST_SCRAPE_TIME, "")
@@ -1780,7 +1925,7 @@ def load_manual_fields_by_uid(progress_file: str) -> dict[str, set[str]]:
         modified_fields = entry.get("modified_fields")
         if not account_uid or not isinstance(modified_fields, dict):
             continue
-        protected = {field for field in modified_fields if field in (FIELD_NAME, FIELD_EMAIL, FIELD_FOLLOWER_COUNT)}
+        protected = {field for field in modified_fields if field in (FIELD_NAME, FIELD_EMAIL, FIELD_FOLLOWER_COUNT, FIELD_BIO, FIELD_LANGUAGE)}
         if protected:
             manual_fields.setdefault(account_uid, set()).update(protected)
     return manual_fields
@@ -1815,6 +1960,14 @@ def merge_scrape_result_with_review(existing: dict | None, fresh: dict, manual_f
     old_follower_count = str(existing.get("follower_count") or "").strip()
     if FIELD_FOLLOWER_COUNT in manual_fields or (not merged.get("follower_count") and old_follower_count):
         merged["follower_count"] = old_follower_count
+
+    old_bio = str(existing.get("bio") or "").strip()
+    if FIELD_BIO in manual_fields or (not merged.get("bio") and old_bio):
+        merged["bio"] = old_bio
+
+    old_language = str(existing.get("language") or "").strip()
+    if FIELD_LANGUAGE in manual_fields or (old_language and not merged.get("language")):
+        merged["language"] = old_language
 
     if not merged.get("latest_publish_date") and existing.get("latest_publish_date"):
         merged["latest_publish_date"] = existing["latest_publish_date"]
