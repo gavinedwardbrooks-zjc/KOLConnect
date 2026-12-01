@@ -62,6 +62,7 @@
         "config.js",
         "core/compact_number.js",
         "core/creator_language.js",
+        "core/mail_template_select.js",
         "core/analysis_session.js",
         "core/page_support.js",
         "core/assistant_data.js",

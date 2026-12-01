@@ -978,6 +978,8 @@ class CreatorService:
             "account_uid": str(account.get("account_uid") or account_uid),
             "account_email": email,
             "email_state": "present" if email else "missing",
+            "language": str(creator.get("language") or ""),
+            "country": str(creator.get("country") or ""),
         }
 
     def lookup_extension_candidates(self, profile_urls: object) -> list[dict[str, Any]]:

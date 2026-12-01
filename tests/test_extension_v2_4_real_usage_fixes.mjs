@@ -201,7 +201,7 @@ try {
 const assistantSource = readFileSync(new URL("chrome_extension/content/floating_assistant.js", root), "utf8");
 for (const marker of [
   "采集最近30条", "发布时间未知", "采集详情", "覆盖不完整",
-  "KOLConnect 本地服务未运行，未打开无效模板页面", "请先启动 KOLConnect",
+  "请先打开 KOLConnect 桌面软件。", "请先启动 KOLConnect",
   "重试加载邮件配置", "Agency 暂不可用"
 ]) assert.ok(assistantSource.includes(marker), `missing real-usage UI contract: ${marker}`);
 assert.ok(!assistantSource.includes('create("button", "", "分析最近30条")'));
@@ -215,9 +215,15 @@ for (const marker of [
   "normalizeContentRange(request.range", "range: message.range",
   "exclude_pinned: message.exclude_pinned", "range.value + (excludePinned ? 3 : 0)"
 ]) assert.ok(backgroundSource.includes(marker), `background range contract missing: ${marker}`);
-const mailHandler = backgroundSource.slice(backgroundSource.indexOf('message?.type === MESSAGE.OPEN_MAIL_WORKSPACE'));
-assert.ok(mailHandler.indexOf("assertLocalApiAvailable()") < mailHandler.indexOf("chrome.storage.session.set"),
-  "local app preflight must happen before creating a handoff or opening a tab");
+const mailStart = backgroundSource.indexOf('message?.type === MESSAGE.OPEN_MAIL_WORKSPACE');
+const mailEnd = backgroundSource.indexOf('message?.type === MESSAGE.CONSUME_MAIL_HANDOFF');
+const mailHandler = backgroundSource.slice(mailStart, mailEnd > mailStart ? mailEnd : undefined);
+assert.ok(mailHandler.includes("openDesktopMailWorkspace"),
+  "mail handoff must wake the desktop workspace instead of opening a browser tab");
+assert.ok(!mailHandler.includes("chrome.tabs.create"),
+  "mail handoff must not open the web UI in a Chrome tab");
+assert.ok(!mailHandler.includes("chrome.storage.session.set"),
+  "mail handoff must not use a browser tab session token");
 
 const discoverySource = readFileSync(new URL("chrome_extension/content/similar_creator_discovery.js", root), "utf8");
 for (const marker of [

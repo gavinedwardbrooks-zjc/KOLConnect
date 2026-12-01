@@ -1,6 +1,7 @@
 """Settings, health, account, and mail HTTP endpoints."""
 
 import copy
+import re
 import sys
 import platform
 
@@ -9,7 +10,9 @@ from services.workbook_backup_service import (
     WorkbookBackupError,
     WorkbookBackupNotFoundError,
 )
+from services.mail_inbox_library import enrich_messages_from_creator_library
 from services.mail_secret_storage import MailSecretProtectionError
+from services.mail_send_service import MailSendError
 
 
 def _normalize_ui_language(value: object) -> str:
@@ -94,6 +97,15 @@ def handle(handler, request: dict, context: dict) -> bool:
         )
         return True
 
+    inbox_body = re.fullmatch(r"^/api/mail/inbox/messages/([^/]+)/body$", path)
+    if inbox_body and method in {"GET", "POST"}:
+        try:
+            message = services["mail_workspace"].read_body(inbox_body.group(1))
+            handler._json({"ok": True, "message": message})
+        except MailSendError as exc:
+            handler._api_error(exc.code, str(exc), status=exc.status)
+        return True
+
     # GET /api/mail/inbox/messages → 读取最近邮件；{"ok": true, "updated_at": "...", "summary": {...}, "messages": [...], "accounts": {...}}
     if method == "GET" and path == "/api/mail/inbox/messages":
         try:
@@ -105,6 +117,8 @@ def handle(handler, request: dict, context: dict) -> bool:
             modules["mail_sync"].reconcile_mail_cache(mail_factory)
         data = modules["mail_sync"].load_mail_messages()
         messages = data.get("messages") if isinstance(data.get("messages"), list) else []
+        if mail_factory is not None:
+            messages = enrich_messages_from_creator_library(mail_factory, messages)
         summary = {
             "total": len(messages),
             "unread": sum(1 for item in messages if isinstance(item, dict) and item.get("is_unread")),

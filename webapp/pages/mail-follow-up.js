@@ -36,8 +36,16 @@
 
   function historyLabel(value) {
     if (value === true) return t("mailFollowupHistoryPartial");
-    if (value === null || value === undefined) return t("mailFollowupHistoryUnknown");
+    if (value === null || value === undefined) return t("mailFollowupHistoryUnknown") || "--";
     return t("mailFollowupHistorySynced");
+  }
+  function formatMailTime(value) {
+    const raw = String(value ?? "").trim();
+    if (!raw) return "--";
+    return global.KOLConnectDateTime?.formatBeijingTime?.(raw, "--") || raw.replace("T", " ").replace(/Z$/, "");
+  }
+  function hasUnknownStatus() {
+    return groups.some(group => group.waiting_for === "unknown");
   }
 
   function historyHelp(value) {
@@ -135,7 +143,7 @@
       [text(group.correspondent_email)],
       [waitingLabel(group.waiting_for), waitingHelp(group.waiting_for)],
       [daysLabel(group.days_waiting)],
-      [text(group.last_mail_at)],
+      [formatMailTime(group.last_mail_at)],
     ];
     if (!queueOnly) cells.push(
       [text(group.synced_inbound_count, "0")],
@@ -155,6 +163,7 @@
   }
 
   function render() {
+    if (filter === "unknown" && !hasUnknownStatus()) filter = "actionable";
     const rows = visibleGroups();
     const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
     currentPage = Math.min(Math.max(1, currentPage), totalPages);
@@ -177,6 +186,11 @@
     element("mail-followup-previous").disabled = currentPage <= 1;
     element("mail-followup-next").disabled = currentPage >= totalPages;
     document.querySelectorAll("[data-followup-filter]").forEach(button => {
+      const name = button.dataset.followupFilter || "";
+      if (name === "unknown") {
+        button.hidden = !hasUnknownStatus();
+        if (button.hidden && filter === "unknown") filter = "actionable";
+      }
       button.classList.toggle("active", button.dataset.followupFilter === filter);
     });
   }

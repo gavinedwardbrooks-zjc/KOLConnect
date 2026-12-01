@@ -2,8 +2,13 @@
   "use strict";
 
   const $ = id => document.getElementById(id);
-  const state = { generation: 0, csrf: "", context: null, options: null, templates: [], draft: null, aiCandidate: null, preview: null, authorization: null, dirty: false, busy: false };
-  const t = (key, values) => global.KOLConnectApp?.t?.(key, values) || key;
+  const state = { generation: 0, csrf: "", context: null, options: null, templates: [], rankedTemplates: [], draft: null, aiCandidate: null, preview: null, authorization: null, dirty: false, busy: false, mode: "compose" };
+  const t = (key, values) => {
+    const translated = global.KOLConnectApp?.t?.(key, values);
+    const template = translated && translated !== key ? translated : key;
+    return String(template).replace(/\{(\w+)\}/g, (_, name) => String(values?.[name] ?? ""));
+  };
+  const selector = () => global.KOLConnectMailTemplateSelect;
 
   async function session() {
     const data = await global.KOLConnectAPI.get("/api/mail/send-security/session");
@@ -17,6 +22,42 @@
   }
 
   function setStatus(value) { $("mail-workspace-status").textContent = String(value || ""); }
+  function clearSendResult() {
+    const result = $("mail-workspace-result");
+    if (!result) return;
+    result.hidden = true;
+    result.dataset.tone = "";
+    $("mail-workspace-result-title").textContent = "";
+    $("mail-workspace-result-detail").textContent = "";
+  }
+  function setSendResult(tone, title, detail) {
+    const result = $("mail-workspace-result");
+    if (!result) { setStatus([title, detail].filter(Boolean).join(" ")); return; }
+    result.hidden = false;
+    result.dataset.tone = tone || "";
+    $("mail-workspace-result-title").textContent = String(title || "");
+    $("mail-workspace-result-detail").textContent = String(detail || "");
+    if (tone === "success") global.KOLConnectApp?.showSaved?.(title);
+  }
+  function isManageMode() { return state.mode === "manage_templates"; }
+  function profileFilters() {
+    const context = state.context || {};
+    const language = $("mail-workspace-language")?.value.trim() || context.language || "en";
+    const audience = String(context.creatorTier || context.audienceType || "").trim().toLowerCase();
+    return { language, audienceType: audience === "kol" || audience === "koc" ? audience : "", country: String(context.country || "").trim() };
+  }
+  function syncModeUi() {
+    const manage = isManageMode();
+    $("mail-workspace-modal")?.classList.toggle("is-manage", manage);
+    const managePanel = $("mail-workspace-manage-panel");
+    if (managePanel) managePanel.hidden = !manage;
+    const composeExtras = $("mail-workspace-compose-template");
+    if (composeExtras) composeExtras.hidden = manage;
+    const sendFooter = $("mail-workspace-footer");
+    if (sendFooter) sendFooter.hidden = manage;
+    const ai = document.querySelector(".mail-workspace-ai");
+    if (ai) ai.hidden = manage;
+  }
   function setBusy(value) {
     state.busy = value;
     $("mail-workspace-modal").querySelectorAll("button,select,input,textarea").forEach(node => {
@@ -41,6 +82,7 @@
     $("mail-workspace-preview").hidden = true;
     $("mail-workspace-confirm").checked = false;
     $("mail-workspace-send").disabled = true;
+    clearSendResult();
   }
 
   function clearAICandidate() {
@@ -79,20 +121,59 @@
   }
 
   async function loadTemplates(generation) {
-    const language = $("mail-workspace-language").value.trim().toLowerCase();
-    const tone = $("mail-workspace-template-tone").value.trim().toLowerCase();
-    const audience = $("mail-workspace-template-audience").value.trim().toLowerCase();
-    const data = await secure("GET", `/api/mail/templates?draft_type=${encodeURIComponent(draftType())}&audience_type=${encodeURIComponent(audience)}`, undefined);
+    const filters = profileFilters();
+    const manage = isManageMode();
+    const language = $("mail-workspace-language").value.trim().toLowerCase() || filters.language;
+    const tone = manage ? $("mail-workspace-template-tone").value.trim().toLowerCase() : "";
+    const audience = manage ? $("mail-workspace-template-audience").value.trim().toLowerCase() : "";
+    const query = new URLSearchParams({ draft_type: draftType() });
+    if (manage && audience) query.set("audience_type", audience);
+    const data = await global.KOLConnectAPI.get(`/api/mail/templates?${query.toString()}`);
     if (generation !== state.generation) return;
-    state.templates = (data.templates || []).filter(item => (!language || String(item.language).toLowerCase() === language)
-      && (!tone || String(item.tone).toLowerCase() === tone));
+    let templates = data.templates || [];
+    if (manage) {
+      templates = templates.filter(item => (!language || String(item.language).toLowerCase() === language)
+        && (!tone || String(item.tone).toLowerCase() === tone));
+      state.templates = templates;
+      state.rankedTemplates = templates;
+    } else {
+      state.templates = templates;
+      state.rankedTemplates = selector()?.rankMailTemplates(templates, filters) || templates;
+    }
     const select = $("mail-workspace-template");
     select.replaceChildren(new Option(t("mailWorkspaceChooseTemplate"), ""));
-    state.templates.forEach(item => select.add(new Option(`${item.name} · ${item.language} · ${item.tone}`, item.template_id)));
+    (manage ? state.templates : state.rankedTemplates).forEach(item => select.add(new Option(`${item.name} · ${item.language} · ${item.tone}`, item.template_id)));
+    updateSelectedTemplateLabel();
     updateTemplateActions();
   }
+  function updateSelectedTemplateLabel() {
+    const selected = selectedTemplate();
+    const label = $("mail-workspace-selected-template");
+    if (label) label.textContent = selected ? selected.name : t("mailWorkspaceChooseTemplate");
+    const switchButton = $("mail-workspace-switch-template");
+    if (switchButton) switchButton.disabled = (state.rankedTemplates || []).length < 2 || state.busy;
+  }
+  function autoSelectTemplate() {
+    const chosen = selector()?.selectMailTemplate(state.templates, profileFilters()) || state.rankedTemplates[0] || null;
+    if (chosen) $("mail-workspace-template").value = chosen.template_id;
+    updateSelectedTemplateLabel();
+    updateTemplateActions();
+    return chosen;
+  }
+  function switchTemplate() {
+    const next = selector()?.cycleMailTemplates(state.templates, $("mail-workspace-template").value, profileFilters());
+    if (!next) return Promise.resolve();
+    $("mail-workspace-template").value = next.template_id;
+    updateSelectedTemplateLabel();
+    updateTemplateActions();
+    return applyTemplate();
+  }
 
-  function selectedTemplate() { return state.templates.find(item => item.template_id === $("mail-workspace-template").value); }
+  function selectedTemplate() {
+    const id = $("mail-workspace-template").value;
+    return (state.rankedTemplates || []).find(item => item.template_id === id)
+      || state.templates.find(item => item.template_id === id);
+  }
   function requiredTemplateVariables(...values) {
     const names = new Set();
     const pattern = /{{\s*([a-z][a-z0-9_]*)\s*}}/g;
@@ -123,18 +204,22 @@
     state.generation += 1;
     const generation = state.generation;
     state.context = { ...context };
+    state.mode = context.mode === "manage_templates" ? "manage_templates"
+      : (context.draftType === "reply" || context.mode === "reply") ? "reply" : "compose";
     state.dirty = false;
     state.draft = null;
     clearAICandidate();
     state.preview = null;
     state.authorization = null;
     $("mail-workspace-modal").hidden = false;
+    syncModeUi();
     $("mail-workspace-context").textContent = context.creatorName || context.recipientEmail || t("mailWorkspaceNewMessage");
     $("mail-workspace-subject").value = context.subject ? `Re: ${context.subject}` : "";
     $("mail-workspace-body").value = "";
     $("mail-workspace-source").hidden = true;
     $("mail-workspace-source-body").textContent = "";
     $("mail-workspace-read-body").hidden = !context.mailMessageId;
+    if (context.language && $("mail-workspace-language")) $("mail-workspace-language").value = context.language;
     resetTransient();
     setStatus(t("mailWorkspaceLoading"));
     try {
@@ -162,8 +247,13 @@
         $("mail-workspace-context").textContent = context.templateName
           ? `${context.creatorName || recipient} · ${context.templateName}`
           : context.creatorName || recipient || t("mailWorkspaceNewMessage");
+      } else {
+        if (context.mailAccountId) $("mail-workspace-account").value = context.mailAccountId;
+        if (context.recipientEmail) $("mail-workspace-recipient").value = String(context.recipientEmail).trim().toLowerCase();
+        const chosen = autoSelectTemplate();
+        if (chosen && !isManageMode() && !context.mailMessageId) await applyTemplate();
       }
-      setStatus(t("mailWorkspaceReady"));
+      setStatus(isManageMode() ? t("mailWorkspaceManageReady") : t("mailWorkspaceReady"));
     } catch (error) {
       if (generation === state.generation) global.KOLConnectApp.showError(error);
     }
@@ -359,12 +449,27 @@
         idempotency_key: idempotency,
       });
       const attempt = data.attempt;
-      const recipients = (attempt.recipients || []).map(item => `${item.recipient_address}: ${item.outcome}`).join(" · ");
-      setStatus(t(`mailWorkspaceOutcome_${attempt.outcome}`) + (recipients ? ` · ${recipients}` : ""));
+      const recipient = ($("mail-workspace-recipient").value || attempt.recipients?.[0]?.recipient_address || "").trim();
+      const failed = (attempt.recipients || []).filter(item => item.outcome && item.outcome !== "accepted");
+      const reason = [attempt.safe_error_code, attempt.error_message, ...failed.map(item => item.safe_error_code || item.outcome)]
+        .filter(Boolean).join(" · ") || t("mailWorkspaceSendFailedFallback");
+      if (attempt.outcome === "accepted") {
+        setSendResult("success", t("mailWorkspaceSendSuccess", { recipient }), "");
+        setStatus("");
+      } else if (attempt.outcome === "failed") {
+        setSendResult("error", t("mailWorkspaceSendFailed"), reason);
+        setStatus("");
+      } else {
+        setSendResult("warning", t("mailWorkspaceSendUnknown"), reason);
+        setStatus("");
+      }
       state.dirty = false;
       state.preview = null;
       $("mail-workspace-confirm").checked = false;
       $("mail-workspace-send").disabled = true;
+    } catch (error) {
+      setSendResult("error", t("mailWorkspaceSendFailed"), error?.message || t("mailWorkspaceSendFailedFallback"));
+      throw error;
     } finally { setBusy(false); }
   }
 
@@ -379,6 +484,7 @@
     $("mail-workspace-ai-adopt")?.addEventListener("click", () => adoptAICandidate().catch(global.KOLConnectApp.showError));
     $("mail-workspace-preview-button")?.addEventListener("click", () => preview().catch(global.KOLConnectApp.showError));
     $("mail-workspace-send")?.addEventListener("click", () => send().catch(global.KOLConnectApp.showError));
+    $("mail-workspace-switch-template")?.addEventListener("click", () => switchTemplate().catch(global.KOLConnectApp.showError));
     $("mail-workspace-confirm")?.addEventListener("change", event => { $("mail-workspace-send").disabled = !state.preview || !event.target.checked; });
     ["mail-workspace-language", "mail-workspace-template-tone", "mail-workspace-template-audience"].forEach(id => $(id)?.addEventListener("change", () => loadTemplates(state.generation).catch(global.KOLConnectApp.showError)));
     $("mail-workspace-template")?.addEventListener("change", updateTemplateActions);
@@ -386,17 +492,31 @@
     global.addEventListener("beforeunload", event => { if (state.dirty && !$("mail-workspace-modal").hidden) { event.preventDefault(); event.returnValue = ""; } });
   }
 
+  async function consumeDesktopHandoff() {
+    try {
+      const data = await global.KOLConnectAPI.get("/api/extension/workspace/mail-handoff");
+      if (!data?.context || typeof data.context !== "object") return;
+      try { await global.KOLConnectPages?.navigate("mail"); } catch (_) {}
+      await open(data.context);
+    } catch (_) {}
+  }
+
+  function startDesktopHandoffPolling() {
+    if (state.handoffTimer) return;
+    const tick = () => {
+      if (document.visibilityState === "hidden") return;
+      consumeDesktopHandoff();
+    };
+    state.handoffTimer = setInterval(tick, 2000);
+    document.addEventListener("visibilitychange", tick);
+  }
+
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind, { once: true }); else bind();
-  global.KOLConnectMailWorkspace = Object.freeze({ open });
+  global.KOLConnectMailWorkspace = Object.freeze({ open, startDesktopHandoffPolling, consumeDesktopHandoff });
   document.addEventListener?.("kolconnect:mail-workspace-handoff", event => {
     const context = event.detail && typeof event.detail === "object" ? event.detail : null;
-    if (!context?.creatorName || (context.mode !== "manage_templates" && !context?.recipientEmail)) return;
-    open(context).then(() => {
-      if (context.language) {
-        $("mail-workspace-language").value = context.language;
-        return loadTemplates(state.generation);
-      }
-      return undefined;
-    }).catch(error => global.KOLConnectApp.showError(error));
+    if (!context) return;
+    if (context.mode !== "manage_templates" && !context.creatorName && !context.recipientEmail && !context.draftId && !context.mailMessageId) return;
+    open(context).catch(error => global.KOLConnectApp.showError(error));
   });
 })(window);

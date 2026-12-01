@@ -76,7 +76,7 @@ for (const [key, value] of Object.entries({
   navLogs: "日志", settingsTitle: "设置", uiSettingsTitle: "界面设置", uiLanguage: "界面语言",
   defaultProfile: "默认 Profile", saveUi: "保存界面设置", mailFollowupTitle: "邮件跟进",
   dashboardViewAll: "查看全部", mailFollowupWaitingMe: "待我回复",
-  mailFollowupWaitingCreator: "待对方回复", mailFollowupWaitingUnknown: "状态未知",
+  mailFollowupWaitingCreator: "待对方回复", mailFollowupWaitingUnknown: "暂无跟进状态",
   dashboardCreatorUnitLabel: "位达人", dashboardCreatorAccountUnitLabel: "个平台账号",
 })) assert.equal(runtime.window.KOLConnectI18n.t(key), value, `Chinese ${key} must not fall back to English`);
 
@@ -91,7 +91,7 @@ for (const [key, value] of Object.entries({
   settingsTitle: "Settings", uiSettingsTitle: "UI settings", uiLanguage: "Language",
   defaultProfile: "Default profile", saveUi: "Save UI settings", mailFollowupTitle: "Mail Follow-up",
   dashboardViewAll: "View all", mailFollowupWaitingMe: "Waiting for Me",
-  mailFollowupWaitingCreator: "Waiting for Creator", mailFollowupWaitingUnknown: "Status Unknown",
+  mailFollowupWaitingCreator: "Waiting for Creator", mailFollowupWaitingUnknown: "No follow-up status",
 })) assert.equal(runtime.window.KOLConnectI18n.t(key), value, `English ${key} must not fall back to Chinese`);
 testApi.renderSettingsState(statePayload("zh"));
 assert.equal(runtime.window.KOLConnectI18n.getLocale(), "en", "a stale settings response must not revert the active locale");

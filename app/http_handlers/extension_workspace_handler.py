@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from desktop_shell import DesktopShellError, consume_mail_handoff, request_mail_workspace
 from services.extension_workspace_service import ExtensionWorkspaceError
 from services.mail_send_service import MailSendError
 from services.mail_template_service import MailTemplateError
@@ -32,7 +33,17 @@ def handle(handler, request: dict, context: dict) -> bool:
             payload = request["get_payload"]()
             handler._json({"ok": True, "candidates": service.lookup_candidates(payload.get("profile_urls"))})
             return True
+        if method == "POST" and path == "/api/extension/workspace/open-mail":
+            payload = request["get_payload"]() or {}
+            context = payload.get("context") if isinstance(payload, dict) else None
+            if not isinstance(context, dict):
+                context = payload if isinstance(payload, dict) else {}
+            handler._json({"ok": True, **request_mail_workspace(context)})
+            return True
+        if method == "GET" and path == "/api/extension/workspace/mail-handoff":
+            handler._json({"ok": True, "context": consume_mail_handoff()})
+            return True
         return False
-    except (ExtensionWorkspaceError, MailTemplateError, MailSendError) as exc:
+    except (ExtensionWorkspaceError, MailTemplateError, MailSendError, DesktopShellError) as exc:
         handler._api_error(exc.code, str(exc), status=exc.status)
         return True

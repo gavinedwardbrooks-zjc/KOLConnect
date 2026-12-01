@@ -27,11 +27,13 @@ def handle(handler, request: dict, context: dict) -> bool:
     templates = context["services"]["mail_templates"]
     ai_drafts = context["services"]["mail_ai_drafts"]
     try:
-        _session(handler, context)
         template_match = TEMPLATE_PATH.fullmatch(path)
         render_match = RENDER_PATH.fullmatch(path)
         candidate_match = CANDIDATE_PATH.fullmatch(path)
         adopt_match = ADOPT_PATH.fullmatch(path)
+        template_read = method == "GET" and (path == "/api/mail/templates" or bool(template_match))
+        if not template_read:
+            _session(handler, context)
 
         if method == "GET" and path == "/api/mail/templates":
             query = request["query"]

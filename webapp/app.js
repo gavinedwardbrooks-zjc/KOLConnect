@@ -635,7 +635,9 @@ const state = {
   mailInbox: {
     messages: [],
     page: 1,
-    pageSize: 20
+    pageSize: 20,
+    selectedId: "",
+    accountEmails: []
   }
 };
 
@@ -2465,6 +2467,89 @@ function createTextElement(tagName, className, text) {
   return element;
 }
 
+function inboxReplyRecipient(message) {
+  const fromEmail = String(message.from_email || "").trim().toLowerCase();
+  const toEmail = String(message.to_email || "").trim().toLowerCase();
+  const accounts = state.mailInbox?.accountEmails || [];
+  if (fromEmail && !accounts.includes(fromEmail)) return fromEmail;
+  return toEmail || fromEmail;
+}
+
+function clearInboxDetail() {
+  const detail = $("mail-inbox-detail");
+  if (!detail) return;
+  detail.hidden = true;
+  state.mailInbox.selectedId = "";
+}
+
+function renderInboxDetail(message) {
+  const detail = $("mail-inbox-detail");
+  if (!detail || !message) return clearInboxDetail();
+  detail.hidden = false;
+  setText("mail-inbox-detail-subject", message.subject || "(No subject)");
+  setText("mail-inbox-detail-from", `${t("mailInboxFrom")}：${message.from_name || message.from_email || "--"}`);
+  setText("mail-inbox-detail-to", `${t("mailWorkspaceRecipient")}：${message.to_email || "--"}`);
+  setText("mail-inbox-detail-time", `${t("mailInboxReceivedAt")}：${formatMailSyncUpdatedAt(message.received_at || message.synced_at || "")}`);
+  const badges = $("mail-inbox-detail-badges");
+  badges.replaceChildren();
+  const match = createTextElement("span", "status-pill is-badge", message.reply_status === "matched" ? t("mailReplyMatched") : t("mailReplyUnmatched"));
+  const sync = createTextElement("span", "status-pill is-badge", crmSyncStatusLabel(message));
+  sync.dataset.status = crmSyncStatusTone(message);
+  badges.append(match, sync);
+  const bodyWrap = $("mail-inbox-detail-body");
+  bodyWrap.replaceChildren(createTextElement("div", "empty-note", t("mailWorkspaceLoading")));
+  const reply = $("mail-inbox-reply");
+  if (reply) {
+    reply.hidden = false;
+    reply.dataset.messageId = message.id || "";
+  }
+  loadInboxMessageBody(message);
+}
+
+async function loadInboxMessageBody(message) {
+  const bodyWrap = $("mail-inbox-detail-body");
+  if (!bodyWrap) return;
+  const renderBody = (text) => {
+    const parts = globalThis.KOLConnectMailBodyDisplay?.splitQuotedBody?.(text) || { main: text || "", quoted: "" };
+    bodyWrap.replaceChildren();
+    const main = createTextElement("pre", "mail-inbox-body-main", parts.main || "--");
+    bodyWrap.appendChild(main);
+    if (parts.quoted) {
+      const quoted = document.createElement("details");
+      quoted.className = "mail-inbox-quoted";
+      const summary = createTextElement("summary", "", t("mailInboxQuotedReply") || "引用回复");
+      const quote = createTextElement("pre", "mail-inbox-body-quoted", parts.quoted);
+      quoted.append(summary, quote);
+      bodyWrap.appendChild(quoted);
+    }
+  };
+  if (!message.id) {
+    renderBody(message.snippet || "");
+    return;
+  }
+  try {
+    const data = await apiGet(`/api/mail/inbox/messages/${encodeURIComponent(message.id)}/body`);
+    if (state.mailInbox.selectedId !== message.id) return;
+    renderBody(data.message?.body_text || message.snippet || "");
+  } catch (error) {
+    if (state.mailInbox.selectedId !== message.id) return;
+    renderBody(message.snippet || error.message || "--");
+  }
+}
+
+function openInboxReply(message) {
+  const recipient = inboxReplyRecipient(message);
+  window.KOLConnectMailWorkspace?.open({
+    creatorId: message.library_creator_id || message.matched_creator_id || "",
+    creatorName: message.matched_creator_name || message.from_name || recipient,
+    recipientEmail: recipient,
+    subject: message.subject || "",
+    mailMessageId: message.id || "",
+    draftType: "reply",
+    mode: "reply",
+  });
+}
+
 function renderMailMessages() {
   const wrap = $("mail-inbox-messages");
   if (!wrap) return;
@@ -2481,42 +2566,25 @@ function renderMailMessages() {
   const messages = filtered.slice(start, start + pageSize);
   if (filtered.length === 0) {
     wrap.appendChild(createTextElement("div", "empty-note", t("mailInboxNoMessages")));
+    clearInboxDetail();
   } else messages.forEach(message => {
-    const item = document.createElement("div");
+    const item = document.createElement("button");
+    item.type = "button";
     item.className = "mail-message-item";
-
-    const head = document.createElement("div");
-    head.className = "mail-message-head";
-    head.appendChild(createTextElement("strong", "", message.subject || "(No subject)"));
-
-    const actions = document.createElement("div");
-    actions.className = "action-row";
-    const readStatus = createTextElement(
-      "span",
-      "status-pill",
-      message.is_unread ? t("mailInboxUnread") : t("mailInboxRead"),
-    );
-    readStatus.dataset.status = message.is_unread ? "failed" : "success";
-    actions.appendChild(readStatus);
-
-    const syncStatus = createTextElement("span", "status-pill", crmSyncStatusLabel(message));
-    syncStatus.dataset.status = crmSyncStatusTone(message);
-    actions.appendChild(syncStatus);
-    head.appendChild(actions);
-    item.appendChild(head);
-
-    const metadata = [
-      [t("mailInboxFrom"), message.from_name || message.from_email || "--"],
-      [t("mailMatchedCreator"), message.matched_creator_name || "--"],
-      [t("mailMatchedPlatform"), message.matched_platform || "--"],
-      [t("mailReplyStatus"), message.reply_status === "matched" ? t("mailReplyMatched") : t("mailReplyUnmatched")],
-      [t("mailCrmSyncStatus"), crmSyncStatusLabel(message)],
-      [t("mailInboxReceivedAt"), formatMailSyncUpdatedAt(message.received_at || message.synced_at || "")],
-    ];
-    metadata.forEach(([label, value]) => {
-      item.appendChild(createTextElement("div", "mail-message-meta", `${label}：${value}`));
+    if (message.id && message.id === state.mailInbox.selectedId) item.classList.add("is-selected");
+    item.dataset.messageId = message.id || "";
+    const name = createTextElement("span", "mail-message-creator", message.matched_creator_name || "--");
+    const platform = createTextElement("span", "mail-message-platform", message.matched_platform || "--");
+    const subject = createTextElement("span", "mail-message-subject", message.subject || "(No subject)");
+    const time = createTextElement("span", "mail-message-time", formatMailSyncUpdatedAt(message.received_at || message.synced_at || ""));
+    const unread = createTextElement("span", "mail-message-unread", message.is_unread ? t("mailInboxUnread") : t("mailInboxRead"));
+    unread.dataset.status = message.is_unread ? "unread" : "read";
+    item.append(name, platform, subject, time, unread);
+    item.addEventListener("click", () => {
+      state.mailInbox.selectedId = message.id || "";
+      renderMailMessages();
+      renderInboxDetail(message);
     });
-    item.appendChild(createTextElement("div", "mail-message-snippet", message.snippet || "--"));
     wrap.appendChild(item);
   });
 
@@ -2539,6 +2607,9 @@ function renderMailInbox(data = {}) {
   setText("mail-summary-matched", String(summary.matched || data.matched_messages || 0));
   setText("mail-inbox-updated-at", `${t("mailInboxUpdatedAt")}：${formatMailSyncUpdatedAt(data.updated_at || "")}`);
   state.mailInbox.messages = Array.isArray(data.messages) ? data.messages : [];
+  state.mailInbox.accountEmails = Object.values(data.accounts || {})
+    .map(item => String(item.email || "").trim().toLowerCase())
+    .filter(Boolean);
   renderMailMessages();
 }
 
@@ -3066,6 +3137,13 @@ function bindEvents() {
   });
 
   $("mail-add-account").addEventListener("click", () => addMailAccount());
+  $("mail-manage-templates")?.addEventListener("click", () => {
+    window.KOLConnectMailWorkspace?.open({ creatorName: t("mailWorkspaceManageTemplates"), mode: "manage_templates" });
+  });
+  $("mail-inbox-reply")?.addEventListener("click", () => {
+    const selected = state.mailInbox.messages.find(item => item.id === state.mailInbox.selectedId);
+    if (selected) openInboxReply(selected);
+  });
   $("mail-matched-only").addEventListener("change", () => {
     state.mailInbox.page = 1;
     renderMailMessages();

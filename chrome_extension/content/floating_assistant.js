@@ -428,7 +428,14 @@
   const openMailButton = create("button", "kol-mail-action", "使用此模板创建邮件草稿");
   const manageTemplatesButton = create("button", "", "管理邮件模板");
   openMailButton.type = manageTemplatesButton.type = "button";
-  contactBusiness.append(tierField, templateField, mailAccountField, mailTemplatePreview, mailHint, retryMailOptionsButton, openMailButton, manageTemplatesButton);
+  tierField.hidden = true;
+  templateField.hidden = true;
+  const selectedTemplateRow = create("div", "kol-mail-selected-template");
+  const selectedTemplateLabel = create("p", "kol-mail-selected-template-name", "");
+  const switchTemplateButton = create("button", "", "换个模板");
+  switchTemplateButton.type = "button";
+  selectedTemplateRow.append(selectedTemplateLabel, switchTemplateButton);
+  contactBusiness.append(mailAccountField, selectedTemplateRow, mailTemplatePreview, mailHint, retryMailOptionsButton, openMailButton, manageTemplatesButton, tierField, templateField);
   const contactActions = create("div", "kol-button-grid");
   contactActions.append(refreshButton, importButton);
   const discoverySection = create("section", "kol-discovery");
@@ -1549,7 +1556,10 @@
     mailAccountSelect.disabled = loading || !(state.mailOptions?.mail_accounts || []).length;
     retryMailOptionsButton.hidden = !new Set(["offline", "error"]).has(state.mailOptionsState);
     openMailButton.disabled = state.mailDraftPending || !templateAuthoritySelect.value || !mailAccountSelect.value;
-    if (!(state.mailOptions?.templates || []).length) mailHint.textContent = "没有适用模板。请进入模板管理创建对应分级与语言的模板。";
+    const selected = selectedMailTemplate();
+    selectedTemplateLabel.textContent = selected ? `将使用模板：${selected.name}` : "尚未匹配到适用模板";
+    switchTemplateButton.disabled = (state.mailOptions?.templates || []).length < 2 || state.mailDraftPending;
+    if (!(state.mailOptions?.templates || []).length) mailHint.textContent = "没有适用模板。请进入模板管理创建对应语言的模板。";
   };
 
   const loadMailOptions = async () => {
@@ -1558,7 +1568,8 @@
     mailTemplatePreview.hidden = true;
     const audience = tierSelect.value.toLowerCase();
     const language = window.KOLConnectCreatorLanguage?.mailLanguageFromCreator?.(state.preview?.language) || String(state.preview?.language || "").trim();
-    if (!state.profile || !audience || !language || state.accountLookup?.state !== "ACCOUNT_EXISTS") {
+    const country = String(state.preview?.country || state.accountLookup?.creator?.country || "").trim();
+    if (!state.profile || !language || state.accountLookup?.state !== "ACCOUNT_EXISTS") {
       state.mailOptions = null;
       state.mailOptionsState = "idle";
       renderMailOptions();
@@ -1569,7 +1580,7 @@
     mailHint.textContent = "正在读取 KOLConnect 邮件模板…";
     const response = await sendMessage({
       type: MESSAGE.LOAD_MAIL_OPTIONS,
-      query: { platform: state.profile.platform, profile_url: state.profile.profile_url, audience_type: audience, language }
+      query: { platform: state.profile.platform, profile_url: state.profile.profile_url, audience_type: audience, language, country }
     });
     if (generation !== state.mailOptionsGeneration) return;
     if (!response?.ok) {
@@ -1583,6 +1594,13 @@
     }
     state.mailOptions = response.result;
     state.mailOptionsState = "ready";
+    const ranked = window.KOLConnectMailTemplateSelect?.rankMailTemplates?.(state.mailOptions.templates || [], {
+      language,
+      audienceType: audience,
+      country
+    }) || (state.mailOptions.templates || []);
+    const recommendedId = state.mailOptions.recommended_template_id || ranked[0]?.template_id || "";
+    if (recommendedId) templateAuthoritySelect.value = recommendedId;
     const authoritativeEmail = String(state.mailOptions?.identity?.account_email || "").trim();
     if (authoritativeEmail && !state.previewDirty.has("email")) {
       state.preview.email = authoritativeEmail;
@@ -1591,8 +1609,9 @@
     }
     renderMailOptions();
     mailHint.textContent = (state.mailOptions.templates || []).length
-      ? "请选择模板和发送邮箱。创建后只保存草稿，不会自动发送。"
-      : "没有适用模板。请进入模板管理创建对应分级与语言的模板。";
+      ? "请确认发送邮箱并预览模板。创建后只保存草稿，不会自动发送。"
+      : "没有适用模板。请进入模板管理创建对应语言的模板。";
+    if (templateAuthoritySelect.value) previewSelectedMailTemplate();
   };
 
   const previewSelectedMailTemplate = async () => {
@@ -1640,6 +1659,7 @@
           recipientEmail: email,
           language: window.KOLConnectCreatorLanguage?.mailLanguageFromCreator?.(state.preview?.language) || "en",
           creatorTier: tierSelect.value,
+          country: String(state.preview?.country || "").trim(),
           mode: "manage_templates"
         });
         setStatus("已打开 Mail Workspace 模板管理。模板 authority 仍由桌面应用维护。");
@@ -1653,18 +1673,19 @@
       await handoffMailWorkspace({
         creatorId: response.result.identity?.creator_id || "", creatorName,
         recipientEmail: email, language: payload.language, creatorTier: tierSelect.value,
+        country: String(state.preview?.country || "").trim(),
         mode: "draft", draftId: response.result.draft.draft_id,
         templateName: selectedMailTemplate()?.name || ""
       });
       setStatus("邮件草稿已持久化并在 Mail Workspace 打开；不会自动发送。");
     } catch (error) {
       const message = error?.message === "MAIL_SELECTION_REQUIRED"
-        ? "请先选择邮件模板和发送邮箱。"
-        : error?.message === "APP_OFFLINE"
-          ? "KOLConnect 本地服务未运行，未打开无效模板页面。请启动应用后重试。"
+        ? "请先确认发送邮箱，并确保已自动匹配到邮件模板。"
+        : (error?.message === "APP_OFFLINE" || error?.message === "DESKTOP_APP_NOT_RUNNING")
+          ? "请先打开 KOLConnect 桌面软件。"
           : manageOnly
-            ? "模板管理暂不可用，未打开无效页面。请检查 KOLConnect 本地服务。"
-            : "草稿创建失败，当前 Contact 输入已保留，请检查账号、模板版本和本地服务。";
+            ? "无法打开模板管理。请先打开 KOLConnect 桌面软件。"
+            : "草稿创建失败，当前联系信息已保留。请先打开 KOLConnect 桌面软件后重试。";
       setStatus(message, "error");
     } finally {
       state.mailDraftPending = false;
@@ -1903,6 +1924,21 @@
     cancelContentAnalysis(false).catch(() => {});
     state.contentAnalysis = state.contentAnalysisCache.get(contentCacheKey()) || null;
     renderContent();
+  });
+  switchTemplateButton.addEventListener("click", () => {
+    const next = window.KOLConnectMailTemplateSelect?.cycleMailTemplates?.(
+      state.mailOptions?.templates || [],
+      templateAuthoritySelect.value,
+      {
+        language: window.KOLConnectCreatorLanguage?.mailLanguageFromCreator?.(state.preview?.language) || String(state.preview?.language || "").trim(),
+        audienceType: tierSelect.value.toLowerCase(),
+        country: String(state.preview?.country || "").trim()
+      }
+    );
+    if (!next?.template_id) return;
+    templateAuthoritySelect.value = next.template_id;
+    renderMailOptions();
+    previewSelectedMailTemplate();
   });
   tierSelect.addEventListener("change", () => {
     state.creatorTier = tierSelect.value;

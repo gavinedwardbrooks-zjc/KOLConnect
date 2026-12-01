@@ -17,6 +17,8 @@ class FakeElement {
     this.textContent = "";
     this.listeners = new Map();
     this.options = [];
+    this.classList = { toggle() {}, add() {}, remove() {} };
+    this.dataset = {};
   }
   addEventListener(type, listener) { this.listeners.set(type, listener); }
   querySelectorAll() { return []; }
@@ -42,8 +44,10 @@ function createHarness() {
   let nextVersion = 2;
   const api = {
     async get(url) {
-      assert.equal(url, "/api/mail/send-security/session");
-      return { csrf_token: "csrf" };
+      if (url === "/api/mail/send-security/session") return { csrf_token: "csrf" };
+      if (url.startsWith("/api/mail/templates")) return { templates };
+      if (url === "/api/extension/workspace/mail-handoff") return { context: null };
+      throw new Error(`unexpected GET ${url}`);
     },
     async request(method, url, options = {}) {
       requests.push({ method, url, payload: options.payload });
@@ -55,6 +59,9 @@ function createHarness() {
         };
       }
       if (method === "GET" && url.startsWith("/api/mail/templates?")) return { templates };
+      if (method === "POST" && url.endsWith("/render")) {
+        return { rendered: { subject: "Rendered subject", body: "Rendered body" } };
+      }
       if (method === "POST" && url === "/api/mail/templates") {
         if (failCreate) throw new Error("create failed");
         const template = {
@@ -101,7 +108,7 @@ function createHarness() {
     addEventListener() {},
     crypto: { randomUUID: () => "00000000-0000-4000-8000-000000000000" },
   };
-  const document = { readyState: "complete", getElementById: element };
+  const document = { readyState: "complete", getElementById: element, querySelector() { return null; }, querySelectorAll() { return []; } };
   window.document = document;
   vm.runInNewContext(source, {
     window,
@@ -110,6 +117,7 @@ function createHarness() {
     console,
     setTimeout,
     clearTimeout,
+    URLSearchParams,
   });
   element("mail-workspace-language").value = "pt-BR";
   element("mail-workspace-tone").value = "friendly";
@@ -165,6 +173,7 @@ async function run() {
   assert.deepEqual(Array.from(update.payload.required_variables), ["brand_name", "creator_name"]);
   assert.equal(harness.element("mail-workspace-template").value, "template-updated-2");
 
+  await harness.window.KOLConnectMailWorkspace.open({ mode: "manage_templates", draftType: "initial_outreach" });
   harness.setTemplates([
     { template_id: "tone-professional", template_source: "user", template_version: 1, draft_type: "initial_outreach", language: "pt-BR", tone: "professional", name: "Professional", required_variables: [] },
     { template_id: "tone-friendly", template_source: "user", template_version: 1, draft_type: "initial_outreach", language: "pt-BR", tone: "friendly", name: "Friendly", required_variables: [] },

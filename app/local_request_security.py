@@ -11,6 +11,7 @@ EXTENSION_MUTATION_PATHS = frozenset({
     "/api/extension/accounts/link-existing-creator",
     "/api/extension/workspace/template-preview",
     "/api/extension/workspace/drafts",
+    "/api/extension/workspace/open-mail",
     "/api/extension/discovery/candidates/lookup",
     "/api/extension/publication-capture/result",
     "/api/tasks",

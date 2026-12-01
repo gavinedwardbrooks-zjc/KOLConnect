@@ -322,6 +322,7 @@ def run_desktop() -> None:
 
     import webview
     from desktop_file_bridge import DesktopFileBridge
+    from desktop_shell import bind_window as bind_desktop_shell, unbind_window as unbind_desktop_shell
 
     width, height = load_window_size()
     desktop_file_bridge = DesktopFileBridge(
@@ -341,7 +342,11 @@ def run_desktop() -> None:
         js_api=desktop_file_bridge,
     )
     desktop_file_bridge.bind_window(window)
-    install_window_state_handlers(window, on_close=runtime.shutdown)
+    bind_desktop_shell(window)
+    def shutdown_desktop() -> None:
+        unbind_desktop_shell(window)
+        runtime.shutdown()
+    install_window_state_handlers(window, on_close=shutdown_desktop)
     try:
         webview.start(icon=str(get_resource_dir() / "assets" / "KOLConnect.ico"))
     finally:

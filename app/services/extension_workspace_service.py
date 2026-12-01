@@ -11,6 +11,7 @@ from typing import Any, Callable, Mapping
 
 from services.mail_inbox_facts import mail_account_identity
 from services.mail_send_service import MailSendError
+from services.mail_template_select import select_mail_template
 from services.mail_template_service import MailTemplateError, normalize_language_tag
 
 
@@ -47,14 +48,24 @@ class ExtensionWorkspaceService:
         identity = self._identity(platform, profile_url)
         normalized_audience = str(audience_type or "").strip().casefold()
         if normalized_audience not in {"kol", "koc"}:
-            raise ExtensionWorkspaceError("EXTENSION_AUDIENCE_REQUIRED", "请选择 KOL 或 KOC。")
-        normalized_language = normalize_language_tag(language)
+            normalized_audience = ""
+        raw_language = str(language or identity.get("language") or "").strip()
+        normalized_language = normalize_language_tag(raw_language) if raw_language else ""
         templates = self._template_service_provider().list_templates(
-            draft_type="initial_outreach", language=normalized_language, audience_type=normalized_audience
+            draft_type="initial_outreach",
+            language=normalized_language or None,
+            audience_type=normalized_audience or None,
+        )
+        recommended = select_mail_template(
+            templates,
+            language=normalized_language,
+            audience_type=normalized_audience,
+            country=identity.get("country"),
         )
         return {
             "identity": identity,
             "templates": [self._safe_template(item) for item in templates],
+            "recommended_template_id": str((recommended or {}).get("template_id") or ""),
             "mail_accounts": self._safe_mail_accounts(),
         }
 
@@ -118,13 +129,13 @@ class ExtensionWorkspaceService:
         if not creator_name:
             raise ExtensionWorkspaceError("EXTENSION_CREATOR_NAME_REQUIRED", "达人称呼不能为空。")
         audience = str(payload.get("audience_type") or "").strip().casefold()
-        if audience not in {"kol", "koc"}:
-            raise ExtensionWorkspaceError("EXTENSION_AUDIENCE_REQUIRED", "请选择 KOL 或 KOC。")
+        if audience and audience not in {"kol", "koc"}:
+            raise ExtensionWorkspaceError("EXTENSION_AUDIENCE_INVALID", "达人分级无效。")
         language = normalize_language_tag(payload.get("language"))
         template = self._template_service_provider().get_template(payload.get("template_id"))
         if template["draft_type"] != "initial_outreach" or template["language"] != language:
             raise ExtensionWorkspaceError("EXTENSION_TEMPLATE_MISMATCH", "模板用途或语言与当前选择不一致。", status=409)
-        if template.get("audience_type", "all") not in {"all", audience}:
+        if audience and template.get("audience_type", "all") not in {"all", audience}:
             raise ExtensionWorkspaceError("EXTENSION_TEMPLATE_MISMATCH", "模板不适用于当前达人分级。", status=409)
         version = payload.get("template_version")
         if not isinstance(version, int) or version != template["template_version"]:
@@ -140,7 +151,7 @@ class ExtensionWorkspaceService:
             "creator_name": creator_name,
             "sender_name": sender_name,
             "brand_name": "KOLConnect",
-            "collaboration_type": audience.upper(),
+            "collaboration_type": audience.upper() if audience else "creator",
         }
         unsupported = set(template["required_variables"]) - set(variables)
         if unsupported:

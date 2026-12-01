@@ -3908,3 +3908,137 @@ button {
   margin: 0 0 12px;
 }
 
+/* Batch 19: mail compose, send result, inbox list/detail */
+.mail-workspace-selected-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.mail-workspace-result {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: #f8fafc;
+}
+.mail-workspace-result[data-tone="success"] {
+  border-color: #86efac;
+  background: #f0fdf4;
+}
+.mail-workspace-result[data-tone="error"] {
+  border-color: #fca5a5;
+  background: #fef2f2;
+}
+.mail-workspace-result[data-tone="warning"] {
+  border-color: #fcd34d;
+  background: #fffbeb;
+}
+.mail-workspace-result p {
+  margin: 0;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#mail-workspace-result-title {
+  font-weight: 700;
+  font-size: 16px;
+}
+#mail-workspace-result-detail {
+  margin-top: 6px;
+  color: #334155;
+}
+.mail-inbox-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr);
+  gap: 16px;
+  align-items: start;
+}
+.mail-message-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+button.mail-message-item {
+  display: grid;
+  grid-template-columns: minmax(80px, 1.1fr) minmax(70px, 0.8fr) minmax(0, 1.8fr) auto auto;
+  gap: 10px 12px;
+  width: 100%;
+  text-align: left;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: #fff;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+button.mail-message-item.is-selected,
+button.mail-message-item:hover {
+  border-color: #93c5fd;
+  background: #f8fbff;
+}
+.mail-message-creator,
+.mail-message-subject {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mail-message-platform,
+.mail-message-time,
+.mail-message-unread {
+  color: #475569;
+  font-size: 13px;
+}
+.mail-inbox-detail {
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 12px;
+  padding: 16px;
+  background: #fff;
+  min-height: 220px;
+}
+.mail-inbox-detail h3 {
+  margin: 0 0 8px;
+}
+.mail-inbox-detail-meta,
+.mail-inbox-detail-badges {
+  margin: 0 0 6px;
+  color: #475569;
+}
+.mail-inbox-detail-badges {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mail-inbox-detail-body,
+.mail-inbox-body-main,
+.mail-inbox-body-quoted {
+  user-select: text;
+  -webkit-user-select: text;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font: inherit;
+  margin: 0;
+}
+.mail-inbox-detail-body {
+  margin: 12px 0;
+  max-height: 420px;
+  overflow: auto;
+}
+.mail-inbox-quoted {
+  margin-top: 12px;
+  color: #64748b;
+}
+.mail-inbox-quoted summary {
+  cursor: pointer;
+  user-select: none;
+}
+.status-pill.is-badge {
+  font-size: 12px;
+}
+@media (max-width: 900px) {
+  .mail-inbox-layout {
+    grid-template-columns: 1fr;
+  }
+}
+

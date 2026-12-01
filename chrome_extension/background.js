@@ -13,6 +13,7 @@ import { failedProfile, finalizeProfile } from "./core/schema.js";
 import {
   addAccount, assertLocalApiAvailable, createDiscoveryTask, createExtensionMailDraft, linkExistingCreator, loadAgencies,
   loadExtensionMailOptions, loadLocalApiUrl, lookupAccount, lookupDiscoveryCandidates,
+  openDesktopMailWorkspace,
   previewExtensionMailTemplate, searchCreators, submitPublicationCapture, updateAccount
 } from "./services/local_api.js";
 import { claimAndRunPublicationBatch, resumePublicationBatch } from "./services/publication_batch.js";
@@ -452,27 +453,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ ok: false, code: "MAIL_CONTEXT_INVALID" });
       return false;
     }
-    const token = crypto.randomUUID();
-    const handoff = {
-      expires_at: Date.now() + MAIL_HANDOFF_TTL_MS,
-      context: {
-        creatorId: String(context.creatorId || ""), creatorName, recipientEmail,
-        draftType: "initial_outreach", language: String(context.language || "en"),
-        creatorTier: ["KOL", "KOC"].includes(context.creatorTier) ? context.creatorTier : "",
-        mode: manageOnly ? "manage_templates" : "draft",
-        draftId: manageOnly ? "" : draftId,
-        templateName: String(context.templateName || "")
-      }
+    const handoffContext = {
+      creatorId: String(context.creatorId || ""), creatorName, recipientEmail,
+      draftType: String(context.draftType || "initial_outreach"),
+      language: String(context.language || "en"),
+      creatorTier: ["KOL", "KOC", "kol", "koc"].includes(context.creatorTier) ? String(context.creatorTier).toUpperCase() : "",
+      country: String(context.country || ""),
+      mode: manageOnly ? "manage_templates" : (context.mode || "draft"),
+      draftId: manageOnly ? "" : draftId,
+      templateName: String(context.templateName || ""),
+      mailMessageId: String(context.mailMessageId || ""),
+      subject: String(context.subject || ""),
+      mailAccountId: String(context.mailAccountId || "")
     };
-    assertLocalApiAvailable()
-      .then(() => chrome.storage.session.set({ [mailHandoffKey(token)]: handoff }))
-      .then(() => loadLocalApiUrl())
-      .then((apiUrl) => chrome.tabs.create({
-      url: `${String(apiUrl).replace(/\/$/, "")}/#mail-handoff=${encodeURIComponent(token)}`
-    })).then(() => sendResponse({ ok: true })).catch(() => {
-      chrome.storage.session.remove(mailHandoffKey(token)).catch(() => {});
-      sendResponse({ ok: false, code: "APP_OFFLINE" });
-    });
+    openDesktopMailWorkspace(handoffContext)
+      .then(() => sendResponse({ ok: true }))
+      .catch((error) => sendResponse({
+        ok: false,
+        code: error?.code || "DESKTOP_APP_NOT_RUNNING"
+      }));
     return true;
   }
   if (message?.type === MESSAGE.CONSUME_MAIL_HANDOFF) {

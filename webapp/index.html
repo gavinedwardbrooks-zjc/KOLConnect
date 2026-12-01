@@ -73,7 +73,7 @@
 
             <section class="section-card dashboard-v2-module" data-dashboard-v2-module="mail_follow_up" aria-label="邮件跟进" data-i18n-aria-label="mailFollowupTitle">
               <div class="dashboard-v2-module-heading"><div><p class="eyebrow" data-i18n="dashboardMailEyebrow">MAIL FOLLOW-UP</p><h2 data-i18n="mailFollowupTitle">邮件跟进</h2></div><button type="button" class="text-btn" data-dashboard-v2-open="mail-follow-up" data-i18n="dashboardViewAll">查看全部</button></div>
-              <div class="dashboard-v2-mail-metrics" aria-label="邮件跟进摘要" data-i18n-aria-label="dashboardMailSummary"><div><span data-i18n="mailFollowupWaitingMe">待我回复</span><strong id="dashboard-v2-mail-waiting-me">--</strong></div><div><span data-i18n="mailFollowupWaitingCreator">待对方回复</span><strong id="dashboard-v2-mail-waiting-creator">--</strong></div><div><span data-i18n="mailFollowupWaitingUnknown">状态未知</span><strong id="dashboard-v2-mail-waiting-unknown">--</strong></div><div><span data-i18n="dashboardActionableTotal">待处理总数</span><strong id="dashboard-v2-mail-actionable-total">--</strong></div></div>
+              <div class="dashboard-v2-mail-metrics" aria-label="邮件跟进摘要" data-i18n-aria-label="dashboardMailSummary"><div><span data-i18n="mailFollowupWaitingMe">待我回复</span><strong id="dashboard-v2-mail-waiting-me">--</strong></div><div><span data-i18n="mailFollowupWaitingCreator">待对方回复</span><strong id="dashboard-v2-mail-waiting-creator">--</strong></div><div><span data-i18n="mailFollowupWaitingUnknown">暂无跟进状态</span><strong id="dashboard-v2-mail-waiting-unknown">--</strong></div><div><span data-i18n="dashboardActionableTotal">待处理总数</span><strong id="dashboard-v2-mail-actionable-total">--</strong></div></div>
               <div id="dashboard-v2-mail-followup-list" class="dashboard-v2-mail-list"></div>
               <p id="dashboard-v2-mail-followup-empty" class="hint" hidden data-i18n="dashboardNoActionableMail">暂无待处理邮件跟进。</p>
               <p id="dashboard-v2-mail-followup-error" class="hint" hidden data-i18n="dashboardMailUnavailable">邮件跟进数据暂不可用。</p>
@@ -748,6 +748,16 @@
           <div class="mail-workspace-grid">
             <label class="field"><span data-i18n="mailWorkspaceAccount">发件邮箱</span><select id="mail-workspace-account"><option value="" data-i18n="mailWorkspaceChooseAccount">请选择邮箱账户</option></select></label>
             <label class="field"><span data-i18n="mailWorkspaceRecipient">Creator 联系邮箱</span><select id="mail-workspace-recipient"><option value="" data-i18n="mailWorkspaceChooseRecipient">请选择联系邮箱</option></select></label>
+            <div class="field mail-workspace-compose-template" id="mail-workspace-compose-template">
+              <span data-i18n="mailWorkspaceTemplate">邮件模板</span>
+              <div class="mail-workspace-selected-row">
+                <strong id="mail-workspace-selected-template" data-i18n="mailWorkspaceChooseTemplate">不使用模板</strong>
+                <button class="soft-btn compact-btn" id="mail-workspace-switch-template" type="button" data-i18n="mailWorkspaceSwitchTemplate">换个模板</button>
+              </div>
+            </div>
+          </div>
+          <div id="mail-workspace-manage-panel" class="mail-workspace-manage-panel" hidden>
+          <div class="mail-workspace-grid">
             <label class="field"><span data-i18n="mailWorkspaceLanguage">模板 / AI 目标语言</span><select id="mail-workspace-language"><option value="en" data-i18n="mailWorkspaceLanguageEnglish">英语</option><option value="pt-BR" data-i18n="mailWorkspaceLanguagePortuguese">葡萄牙语（巴西）</option><option value="zh-CN" data-i18n="mailWorkspaceLanguageChinese">中文（简体）</option></select></label>
             <label class="field"><span data-i18n="mailWorkspaceTemplateTone">模板语气筛选</span><select id="mail-workspace-template-tone"><option value="" data-i18n="mailWorkspaceTemplateToneAll">全部语气</option><option value="professional" data-i18n="mailWorkspaceToneProfessional">专业</option><option value="friendly" data-i18n="mailWorkspaceToneFriendly">友好</option><option value="concise" data-i18n="mailWorkspaceToneConcise">简洁</option><option value="formal" data-i18n="mailWorkspaceToneFormal">正式</option></select></label>
             <label class="field"><span data-i18n="mailWorkspaceTemplateAudience">适用达人分级</span><select id="mail-workspace-template-audience"><option value="all" data-i18n="mailWorkspaceAudienceAll">KOL / KOC 通用</option><option value="kol">KOL</option><option value="koc">KOC</option></select></label>
@@ -759,6 +769,7 @@
             <button class="soft-btn compact-btn" id="mail-workspace-update-template" type="button" data-i18n="mailWorkspaceUpdateTemplate">更新所选模板</button>
             <button class="soft-btn compact-btn danger" id="mail-workspace-deactivate-template" type="button" data-i18n="mailWorkspaceDeactivateTemplate">停用所选模板</button>
             <button class="soft-btn compact-btn" id="mail-workspace-read-body" type="button" data-i18n="mailWorkspaceReadBody">读取所选邮件正文</button>
+          </div>
           </div>
           <div id="mail-workspace-source" class="mail-workspace-source" hidden><strong data-i18n="mailWorkspaceSourceBody">所选邮件正文（仅内存）</strong><pre id="mail-workspace-source-body"></pre></div>
           <label class="field"><span data-i18n="mailWorkspaceSubject">主题</span><input id="mail-workspace-subject" maxlength="998"></label>
@@ -779,8 +790,12 @@
             </div>
           </section>
           <div class="mail-workspace-preview" id="mail-workspace-preview" hidden><strong data-i18n="mailWorkspaceFinalPreview">最终发送预览</strong><p id="mail-workspace-preview-envelope"></p><h3 id="mail-workspace-preview-subject"></h3><pre id="mail-workspace-preview-body"></pre><label class="checkbox-line"><input id="mail-workspace-confirm" type="checkbox"><span data-i18n="mailWorkspaceConfirm">我已核对收件人、主题和正文，并明确确认发送。</span></label></div>
+          <div class="mail-workspace-result" id="mail-workspace-result" hidden>
+            <p id="mail-workspace-result-title"></p>
+            <p id="mail-workspace-result-detail"></p>
+          </div>
           <p class="hint" id="mail-workspace-status" aria-live="polite"></p>
-          <div class="action-row mail-workspace-footer"><button class="soft-btn" id="mail-workspace-preview-button" type="button" data-i18n="mailWorkspacePreview">生成最终预览</button><button class="primary-btn" id="mail-workspace-send" type="button" disabled data-i18n="mailWorkspaceSend">确认并发送</button></div>
+          <div class="action-row mail-workspace-footer" id="mail-workspace-footer"><button class="soft-btn" id="mail-workspace-preview-button" type="button" data-i18n="mailWorkspacePreview">生成最终预览</button><button class="primary-btn" id="mail-workspace-send" type="button" disabled data-i18n="mailWorkspaceSend">确认并发送</button></div>
         </div>
       </div>
 
@@ -1895,6 +1910,7 @@
         <div class="page-header">
           <h1 data-i18n="mailTitle">邮件</h1>
           <p data-i18n="mailSubtitle">同步达人回复并维护合作邮件模板。</p>
+          <button class="soft-btn" id="mail-manage-templates" type="button" data-i18n="mailWorkspaceManageTemplates">管理邮件模板</button>
         </div>
 
         <div class="section-card">
@@ -1938,7 +1954,18 @@
               <label class="field-inline"><span data-i18n="mailPageSize">每页</span><select id="mail-page-size"><option value="10">10</option><option value="20" selected>20</option><option value="50">50</option></select></label>
             </div>
           </div>
-          <div id="mail-inbox-messages" class="mail-message-list"></div>
+          <div class="mail-inbox-layout">
+            <div id="mail-inbox-messages" class="mail-message-list"></div>
+            <aside id="mail-inbox-detail" class="mail-inbox-detail" hidden>
+              <h3 id="mail-inbox-detail-subject"></h3>
+              <p class="mail-inbox-detail-meta" id="mail-inbox-detail-from"></p>
+              <p class="mail-inbox-detail-meta" id="mail-inbox-detail-to"></p>
+              <p class="mail-inbox-detail-meta" id="mail-inbox-detail-time"></p>
+              <p class="mail-inbox-detail-badges" id="mail-inbox-detail-badges"></p>
+              <div class="mail-inbox-detail-body" id="mail-inbox-detail-body"></div>
+              <button class="primary-btn compact-btn" id="mail-inbox-reply" type="button" hidden data-i18n="mailWorkspaceReply">回复</button>
+            </aside>
+          </div>
           <div class="mail-pagination" id="mail-pagination" hidden>
             <span id="mail-page-total" data-i18n="mailPageCount">共 0 封</span>
             <div class="mail-page-actions"><button class="soft-btn compact-btn" id="mail-page-previous" data-i18n="mailPrevious">上一页</button><span id="mail-page-summary" data-i18n="mailPageSummary">第 1 / 1 页</span><button class="soft-btn compact-btn" id="mail-page-next" data-i18n="mailNext">下一页</button></div>
@@ -1985,7 +2012,7 @@
               <button class="soft-btn compact-btn" data-followup-filter="all" type="button" data-i18n="mailFollowupFilterAll">全部</button>
               <button class="soft-btn compact-btn" data-followup-filter="me" type="button" data-i18n="mailFollowupWaitingMe">待我回复</button>
               <button class="soft-btn compact-btn" data-followup-filter="creator" type="button" data-i18n="mailFollowupWaitingCreator">待对方回复</button>
-              <button class="soft-btn compact-btn" data-followup-filter="unknown" type="button" data-i18n="mailFollowupWaitingUnknown">状态未知</button>
+              <button class="soft-btn compact-btn" data-followup-filter="unknown" type="button" data-i18n="mailFollowupWaitingUnknown">暂无跟进状态</button>
             </div>
             <div class="action-row">
               <button class="secondary-btn compact-btn" id="mail-followup-show-export" type="button" data-i18n="mailFollowupExportQueue">导出队列</button>
@@ -2279,6 +2306,8 @@
   <script src="core/compact-number.js"></script>
   <script src="core/creator-language.js"></script>
   <script src="core/datetime.js"></script>
+  <script src="services/mail-template-select.js"></script>
+  <script src="services/mail-body-display.js"></script>
   <script src="core/observation-history.js"></script>
   <script src="services/api-client.js"></script>
   <script src="core/page-resources.js"></script>

@@ -11,6 +11,20 @@ class FakeElement {
     this.dataset = {};
     this.checked = false;
     this.textContent = "";
+    this.hidden = false;
+    this.classList = {
+      add: name => {
+        const parts = new Set(String(this.className || "").split(/\s+/).filter(Boolean));
+        parts.add(name);
+        this.className = [...parts].join(" ");
+      },
+    };
+  }
+
+  addEventListener() {}
+
+  append(...children) {
+    children.forEach(child => this.appendChild(child));
   }
 
   appendChild(child) {
@@ -41,6 +55,14 @@ for (const id of [
   "mail-inbox-updated-at",
   "mail-inbox-messages",
   "mail-matched-only",
+  "mail-inbox-detail",
+  "mail-inbox-detail-subject",
+  "mail-inbox-detail-from",
+  "mail-inbox-detail-to",
+  "mail-inbox-detail-time",
+  "mail-inbox-detail-badges",
+  "mail-inbox-detail-body",
+  "mail-inbox-reply",
 ]) {
   elements.set(id, new FakeElement());
 }

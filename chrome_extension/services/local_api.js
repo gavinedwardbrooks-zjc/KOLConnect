@@ -112,6 +112,13 @@ export function createExtensionMailDraft(payload) {
   return extensionWorkspaceRequest("/api/extension/workspace/drafts", { method: "POST", payload });
 }
 
+export function openDesktopMailWorkspace(context) {
+  return extensionWorkspaceRequest("/api/extension/workspace/open-mail", {
+    method: "POST",
+    payload: { context: context && typeof context === "object" ? context : {} }
+  });
+}
+
 export function lookupDiscoveryCandidates(profileUrls) {
   return extensionWorkspaceRequest("/api/extension/discovery/candidates/lookup", {
     method: "POST", payload: { profile_urls: [...new Set((profileUrls || []).map(clean).filter(Boolean))] }

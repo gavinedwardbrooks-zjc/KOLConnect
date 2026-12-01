@@ -91,8 +91,8 @@ function harness({ groups, queue, prompt = () => "", postFailure = null, postGat
   };
   const calls = { gets: [], posts: [], fetches: [], saved: [], errors: [] };
   const translations = {
-    mailFollowupWaitingMe: "待我回复", mailFollowupWaitingCreator: "待对方回复", mailFollowupWaitingUnknown: "状态未知",
-    mailFollowupHistoryPartial: "部分历史", mailFollowupHistoryUnknown: "历史范围未知", mailFollowupHistorySynced: "已同步范围内",
+    mailFollowupWaitingMe: "待我回复", mailFollowupWaitingCreator: "待对方回复", mailFollowupWaitingUnknown: "暂无跟进状态",
+    mailFollowupHistoryPartial: "部分历史", mailFollowupHistoryUnknown: "暂无记录", mailFollowupHistorySynced: "已同步范围内",
     mailFollowupDays: "{days} 天", mailFollowupResume: "恢复跟进", mailFollowupSnooze: "稍后处理 ▼", mailFollowupTomorrow: "明天再处理", mailFollowupThreeDays: "3 天后再处理", mailFollowupChooseDate: "选择日期…", mailFollowupClearSnooze: "取消稍后处理", mailFollowupStop: "停止跟进", mailFollowupExportAdd: "加入导出队列", mailFollowupExportRemove: "移出导出队列", unnamedCreator: "未命名达人", mailFollowupUnknownHelp: "当前邮件时间或联系人归属证据不足，暂时无法可靠判断由谁继续回复。", mailFollowupHistoryHelp: "当前同步的数据无法确认是否包含该联系人全部历史邮件，但不影响系统基于已同步邮件判断当前跟进状态。", mailFollowupUpdated: "邮件跟进状态已更新。",
     mailFollowupRange: "显示 {start}–{end}，共 {total} 条", mailFollowupPage: "第 {page} / {total} 页",
   };
@@ -102,6 +102,20 @@ function harness({ groups, queue, prompt = () => "", postFailure = null, postGat
     prompt,
     btoa: value => Buffer.from(value, "binary").toString("base64"),
     URL: { createObjectURL: () => "blob:test", revokeObjectURL() {} },
+    KOLConnectDateTime: {
+      formatBeijingTime(value, fallback = "") {
+        if (!value) return fallback;
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return fallback || String(value);
+        const parts = new Intl.DateTimeFormat("en-GB", {
+          timeZone: "Asia/Shanghai",
+          year: "numeric", month: "2-digit", day: "2-digit",
+          hour: "2-digit", minute: "2-digit", hour12: false,
+        }).formatToParts(date);
+        const get = type => parts.find(part => part.type === type)?.value || "";
+        return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}`;
+      },
+    },
     KOLConnectPageResources: { create: () => ({ signal: undefined, cleanup() {}, listen(element, event, listener) { element.listeners.set(event, listener); } }) },
     KOLConnectApp: {
       t(key, values) {
@@ -142,7 +156,7 @@ async function loadPage(harnessResult) {
 
 const alpha = {
   creator_id: "creator-a", creator_name: "Creator <script>Alpha</script>", correspondent_email: "a@example.com",
-  waiting_for: "me", days_waiting: 2, last_mail_at: "2026-09-20T10:00:00Z", synced_inbound_count: 1,
+  waiting_for: "me", days_waiting: 2, last_mail_at: "2026-12-01T08:08:59Z", synced_inbound_count: 1,
   synced_outbound_count: 0, partial_history: true, actionability: "normal", export_queue_added_at: null,
 };
 const beta = {
@@ -161,11 +175,16 @@ async function run() {
   assert.match(h.get("mail-followup-list").text, /Creator <script>Alpha<\/script>/);
   assert.match(h.get("mail-followup-list").text, /a@example.com/);
   assert.match(h.get("mail-followup-list").text, /待我回复/);
-  assert.match(h.get("mail-followup-list").text, /状态未知/);
+  assert.match(h.get("mail-followup-list").text, /暂无跟进状态/);
+  assert.doesNotMatch(h.get("mail-followup-list").text, /状态未知/);
+  assert.match(h.get("mail-followup-list").text, /2026-12-01 16:08/);
+  assert.doesNotMatch(h.get("mail-followup-list").text, /2026-12-01T08:08:59Z/);
   assert.match(h.get("mail-followup-list").text, /2 天/);
   assert.match(h.get("mail-followup-list").text, /未命名达人/);
   assert.doesNotMatch(h.get("mail-followup-list").text, /creator_123/);
-  assert.match(h.get("mail-followup-list").text, /历史范围未知/);
+  assert.match(h.get("mail-followup-list").text, /暂无记录/);
+  assert.doesNotMatch(h.get("mail-followup-list").text, /历史范围未知/);
+  assert.equal(h.filters.find(button => button.dataset.followupFilter === "unknown").hidden, false);
   assert.doesNotMatch(h.get("mail-followup-list").text, /历史完整性未知/);
   assert.match(h.get("mail-followup-list").text, /部分历史/);
   const unnamedRow = h.get("mail-followup-list").children[1];
@@ -228,6 +247,11 @@ async function run() {
   assert.equal(paginated.get("mail-followup-list").children.length, 5);
   await paginated.get("mail-followup-export-csv").click();
   assert.equal(paginated.calls.fetches.at(-1), "/api/mail/follow-up/export?format=csv", "export remains server-side and independent of the visible page slice");
+
+  const noUnknown = harness({ groups: [[alpha]], queue: [] });
+  await loadPage(noUnknown);
+  assert.equal(noUnknown.filters.find(button => button.dataset.followupFilter === "unknown").hidden, true);
+  assert.doesNotMatch(noUnknown.get("mail-followup-list").text, /暂无跟进状态|状态未知/);
 
   const failing = harness({ groups: [[alpha]], queue: [], postFailure: "persistence unavailable" });
   await loadPage(failing);
