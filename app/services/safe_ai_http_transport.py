@@ -23,6 +23,74 @@ import requests
 MAX_RESPONSE_BYTES = 1_000_000
 NETWORK_MODES = frozenset({"auto", "direct", "system", "custom"})
 DEFAULT_NETWORK_MODE = "auto"
+DEFAULT_CONNECT_TIMEOUT = 10.0
+REASONING_READ_TIMEOUT = 90.0
+
+
+class AIConnectTimeout(requests.Timeout):
+    """Timed out while opening a connection to the AI endpoint or proxy."""
+
+    phase = "connect"
+
+
+class AIReadTimeout(requests.Timeout):
+    """Timed out while waiting for a response after the connection succeeded."""
+
+    phase = "read"
+
+
+def normalize_request_timeout(timeout: object) -> tuple[float, float]:
+    """Return (connect_timeout, read_timeout) from a float or a 2-tuple."""
+    if isinstance(timeout, (tuple, list)) and len(timeout) == 2:
+        connect_timeout, read_timeout = float(timeout[0]), float(timeout[1])
+    else:
+        value = float(timeout)
+        connect_timeout, read_timeout = value, value
+    if connect_timeout <= 0 or read_timeout <= 0:
+        raise ValueError("AI request timeout must be positive.")
+    return connect_timeout, read_timeout
+
+
+def is_reasoning_model(model: object, provider: object = "") -> bool:
+    """Return whether the selected model is expected to take longer to generate."""
+    name = str(model or "").strip().casefold()
+    provider_name = str(provider or "").strip().casefold()
+    if not name:
+        return False
+    if "reason" in name:
+        return True
+    if provider_name == "grok" or "grok" in name:
+        if "grok-3" in name or "grok-4" in name or "grok-5" in name or "grok-6" in name or "grok-7" in name:
+            return True
+        if name.startswith("grok-") and any(ch.isdigit() and ch not in {"1", "2"} for ch in name.split("grok-", 1)[-1][:1]):
+            return True
+        # grok-4.7 and later official IDs
+        if name.startswith("grok-"):
+            rest = name.split("grok-", 1)[1]
+            major = ""
+            for char in rest:
+                if char.isdigit():
+                    major += char
+                else:
+                    break
+            if major.isdigit() and int(major) >= 4:
+                return True
+    tokens = set(__import__("re").findall(r"[a-z0-9.]+", name))
+    if tokens & {"o1", "o3", "o4"}:
+        return True
+    return False
+
+
+def request_timeouts(timeout: object, *, model: object = "", provider: object = "") -> tuple[float, float]:
+    """Shorter connect timeout, longer read timeout for reasoning models."""
+    configured = float(timeout)
+    connect_timeout = min(DEFAULT_CONNECT_TIMEOUT, configured) if configured > 0 else DEFAULT_CONNECT_TIMEOUT
+    read_timeout = configured
+    if is_reasoning_model(model, provider):
+        read_timeout = max(configured, REASONING_READ_TIMEOUT)
+        if connect_timeout >= read_timeout:
+            connect_timeout = min(DEFAULT_CONNECT_TIMEOUT, read_timeout)
+    return connect_timeout, read_timeout
 
 
 def _public_ip(value: str) -> bool:
@@ -104,7 +172,10 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
         self._pinned_ip = pinned_ip
 
     def connect(self) -> None:
-        raw = socket.create_connection((self._pinned_ip, self.port), self.timeout)
+        try:
+            raw = socket.create_connection((self._pinned_ip, self.port), self.timeout)
+        except (socket.timeout, TimeoutError) as exc:
+            raise AIConnectTimeout("AI endpoint connection timed out.") from exc
         self.sock = self._context.wrap_socket(raw, server_hostname=self.host)
 
 
@@ -162,8 +233,8 @@ class SafePinnedHTTPSession:
         if parsed.query:
             path = f"{path}?{parsed.query}"
         body = json_module_dumps(json)
-        timeout = float(timeout)
-        return self._dispatch(hostname, port, path, body, headers, timeout)
+        connect_timeout, read_timeout = normalize_request_timeout(timeout)
+        return self._dispatch(hostname, port, path, body, headers, connect_timeout, read_timeout)
 
     def _dispatch(
         self,
@@ -172,22 +243,33 @@ class SafePinnedHTTPSession:
         path: str,
         body: bytes,
         headers: dict[str, str],
-        timeout: float,
+        connect_timeout: float,
+        read_timeout: float,
     ) -> SafeHTTPResponse:
         mode = self.network_mode
         if mode == "direct":
-            return self._post_direct(hostname, port, path, body, headers, timeout)
+            return self._post_direct(hostname, port, path, body, headers, connect_timeout, read_timeout)
         if mode == "system":
-            return self._post_via_proxy(self._require_system_proxy(), hostname, port, path, body, headers, timeout)
+            return self._post_via_proxy(
+                self._require_system_proxy(), hostname, port, path, body, headers, connect_timeout, read_timeout
+            )
         if mode == "custom":
-            return self._post_via_proxy(self._require_custom_proxy(), hostname, port, path, body, headers, timeout)
+            return self._post_via_proxy(
+                self._require_custom_proxy(), hostname, port, path, body, headers, connect_timeout, read_timeout
+            )
         try:
-            return self._post_direct(hostname, port, path, body, headers, timeout)
+            return self._post_direct(hostname, port, path, body, headers, connect_timeout, read_timeout)
+        except AIReadTimeout:
+            # The model is still generating, or the read timed out after a live connection.
+            # That is not a direct-network failure, so auto mode must not fail over to a proxy.
+            raise
         except (requests.Timeout, requests.ConnectionError):
             proxy = self._system_proxy_resolver()
             if not proxy:
                 raise
-            return self._post_via_proxy(proxy, hostname, port, path, body, headers, timeout)
+            return self._post_via_proxy(
+                proxy, hostname, port, path, body, headers, connect_timeout, read_timeout
+            )
 
     def _require_system_proxy(self) -> tuple[str, int]:
         proxy = self._system_proxy_resolver()
@@ -211,17 +293,28 @@ class SafePinnedHTTPSession:
         path: str,
         body: bytes,
         headers: dict[str, str],
-        timeout: float,
+        connect_timeout: float,
+        read_timeout: float,
     ) -> SafeHTTPResponse:
         pinned_ip = resolve_public_endpoint(hostname, port, resolver=self._resolver)
-        connection = self._connection_factory(
-            hostname,
-            port,
-            pinned_ip,
-            timeout,
-            self._ssl_context,
-        )
-        return self._send(connection, path, body, headers, timeout)
+        try:
+            connection = self._connection_factory(
+                hostname,
+                port,
+                pinned_ip,
+                connect_timeout,
+                self._ssl_context,
+            )
+            if getattr(connection, "sock", None) is None and hasattr(connection, "connect"):
+                connection.connect()
+            if getattr(connection, "sock", None) is not None:
+                connection.sock.settimeout(read_timeout)
+            connection.timeout = read_timeout
+        except AIConnectTimeout:
+            raise
+        except (socket.timeout, TimeoutError) as exc:
+            raise AIConnectTimeout("AI endpoint connection timed out.") from exc
+        return self._send(connection, path, body, headers, read_timeout)
 
     def _post_via_proxy(
         self,
@@ -231,13 +324,14 @@ class SafePinnedHTTPSession:
         path: str,
         body: bytes,
         headers: dict[str, str],
-        timeout: float,
+        connect_timeout: float,
+        read_timeout: float,
     ) -> SafeHTTPResponse:
         raw = None
         sock = None
         try:
-            raw = self._proxy_connector((proxy[0], proxy[1]), timeout)
-            raw.settimeout(timeout)
+            raw = self._proxy_connector((proxy[0], proxy[1]), connect_timeout)
+            raw.settimeout(connect_timeout)
             connect_request = (
                 f"CONNECT {hostname}:{port} HTTP/1.1\r\n"
                 f"Host: {hostname}:{port}\r\n"
@@ -257,12 +351,15 @@ class SafePinnedHTTPSession:
                 raise requests.ConnectionError("AI endpoint proxy CONNECT failed.")
             sock = self._ssl_context.wrap_socket(raw, server_hostname=hostname)
             raw = None
-            connection = http.client.HTTPSConnection(hostname, port=port, timeout=timeout, context=self._ssl_context)
+            sock.settimeout(read_timeout)
+            connection = http.client.HTTPSConnection(hostname, port=port, timeout=read_timeout, context=self._ssl_context)
             connection.sock = sock
             sock = None
-            return self._send(connection, path, body, headers, timeout)
+            return self._send(connection, path, body, headers, read_timeout)
+        except AIReadTimeout:
+            raise
         except (socket.timeout, TimeoutError) as exc:
-            raise requests.Timeout("AI endpoint request timed out.") from exc
+            raise AIConnectTimeout("AI endpoint proxy connection timed out.") from exc
         except requests.RequestException:
             raise
         except (OSError, ssl.SSLError, http.client.HTTPException, UnicodeError) as exc:
@@ -289,12 +386,14 @@ class SafePinnedHTTPSession:
     ) -> SafeHTTPResponse:
         try:
             connection.timeout = timeout
+            if getattr(connection, "sock", None) is not None:
+                connection.sock.settimeout(timeout)
             connection.request("POST", path, body=body, headers=headers)
             response = connection.getresponse()
             content = response.read(MAX_RESPONSE_BYTES + 1)
             return SafeHTTPResponse(int(response.status), content)
         except (socket.timeout, TimeoutError) as exc:
-            raise requests.Timeout("AI endpoint request timed out.") from exc
+            raise AIReadTimeout("AI endpoint read timed out.") from exc
         except requests.RequestException:
             raise
         except (OSError, ssl.SSLError, http.client.HTTPException) as exc:

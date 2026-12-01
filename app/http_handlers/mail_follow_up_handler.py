@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 from services import mail_follow_up_preferences as preferences
 from services.mail_inbox_facts import reconcile_creator_matches
 from services.mail_follow_up_google_sheets_replica_service import MailFollowUpGoogleSheetsReplicaService
+from services.mail_collaboration import group_follow_up_by_creator, is_non_collaboration_sender, load_preferences
 from google_sheets_client import GoogleSheetsError
 
 
@@ -81,12 +82,18 @@ def handle(handler, request: dict, context: dict) -> bool:
         factory = _factory(context)
         reconcile_creator_matches(factory)
         if method == "GET" and path == "/api/mail/follow-up":
-            groups = preferences.follow_up_state(factory)
-            actionable_groups = preferences.actionable_follow_up_queue(factory)
+            prefs = load_preferences()
+            groups = [
+                item for item in preferences.follow_up_state(factory)
+                if not is_non_collaboration_sender(prefs, item.get("correspondent_email"))
+            ]
+            actionable_groups = [item for item in groups if item.get("actionability") == "normal"]
+            named = _with_creator_names(factory, groups)
             handler._json({
                 "ok": True,
-                "groups": _with_creator_names(factory, groups),
+                "groups": named,
                 "actionable_groups": _with_creator_names(factory, actionable_groups),
+                "creator_groups": group_follow_up_by_creator(named),
             })
             return True
         if method == "GET" and path == "/api/mail/follow-up/export-queue":

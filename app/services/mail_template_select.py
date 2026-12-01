@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from typing import Any, Iterable, Mapping, Sequence
 
+from domain.creator_language import CREATOR_LANGUAGE_CODES, normalize_creator_language
 
-MAIL_LANGUAGES = ("en", "pt-BR", "zh-CN")
+
+MAIL_LANGUAGES = CREATOR_LANGUAGE_CODES
 _COUNTRY_ALIASES: dict[str, frozenset[str]] = {
     "br": frozenset({"br", "bra", "brazil", "brasil", "brazilian", "巴西", "巴西联邦共和国"}),
     "cn": frozenset({"cn", "chn", "china", "prc", "中国", "中华人民共和国"}),
@@ -33,23 +35,33 @@ _COUNTRY_ALIASES: dict[str, frozenset[str]] = {
 }
 
 _LANGUAGE_COUNTRY = {
+    "pt": "br",
     "pt-br": "br",
+    "zh": "cn",
     "zh-cn": "cn",
 }
 
 
+def canonical_mail_language(value: object) -> str:
+    """Map template or creator languages onto the library ISO 639-1 list.
+
+    Existing saved templates may still store pt-BR or zh-CN; those remain
+    equivalent to pt and zh for matching and are not rewritten here.
+    """
+    mapped = normalize_creator_language(value)
+    if mapped:
+        return mapped
+    return str(value or "").strip()
+
+
+def languages_match(left: object, right: object) -> bool:
+    first = canonical_mail_language(left)
+    second = canonical_mail_language(right)
+    return bool(first and second and first == second)
+
+
 def normalize_mail_language(value: object) -> str:
-    raw = str(value or "").strip()
-    lowered = raw.replace("_", "-").casefold()
-    if lowered in {"en", "eng", "english"}:
-        return "en"
-    if lowered in {"pt", "pt-br", "pt-pt", "por", "portuguese"}:
-        return "pt-BR"
-    if lowered in {"zh", "zh-cn", "zh-hans", "zh-tw", "zh-hant", "chi", "chinese"}:
-        return "zh-CN" if lowered in {"zh", "zh-cn", "zh-hans", "chi", "chinese"} else "zh-CN"
-    if raw in MAIL_LANGUAGES:
-        return raw
-    return raw
+    return canonical_mail_language(value)
 
 
 def normalize_audience(value: object) -> str:
@@ -117,7 +129,7 @@ def rank_mail_templates(
     def language_ok(item: Mapping[str, Any]) -> bool:
         if not wanted_language:
             return True
-        return _language_of(item) == wanted_language
+        return languages_match(_language_of(item), wanted_language)
 
     candidates = [item for item in items if language_ok(item)]
     if wanted_audience:

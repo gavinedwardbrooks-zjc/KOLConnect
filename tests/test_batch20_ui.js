@@ -175,7 +175,6 @@ async function runBehavior() {
         settingsAiKeyReady: "API Key 已配置",
         settingsAiKeyConfigured: "已安全保存；留空表示不修改",
         settingsAiKeyMissing: "请输入此服务商的 API Key",
-        settingsAiPresetEndpointHint: "preset",
         settingsAiCustomEndpointHint: "custom",
         settingsTitle: "设置",
         settingsAvailable: "可用",

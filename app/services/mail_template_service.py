@@ -3,6 +3,7 @@ from __future__ import annotations
 """Versioned multilingual mail templates with deterministic safe rendering."""
 
 from datetime import datetime, timezone
+from services.mail_template_select import languages_match
 import json
 import re
 from typing import Any, Callable, Mapping
@@ -105,13 +106,16 @@ class MailTemplateService:
         normalized_type = self._draft_type(draft_type) if draft_type not in (None, "") else None
         normalized_language = normalize_language_tag(language) if language not in (None, "") else None
         normalized_audience = self._audience_type(audience_type) if audience_type not in (None, "") else None
-        builtins = [self._builtin(item) for item in BUILTIN_TEMPLATES]
+        builtins = [
+            self._builtin(item) for item in BUILTIN_TEMPLATES
+            if str(item.get("language") or "").strip().casefold() in {"en", "eng", "english"}
+        ]
         with self._factory_provider().read_connection() as connection:
             rows = connection.execute("SELECT * FROM mail_templates ORDER BY template_group_id,template_version DESC").fetchall()
         users = [self._row(row) for row in rows]
         result = builtins + users
         return [item for item in result if (not normalized_type or item["draft_type"] == normalized_type)
-                and (not normalized_language or item["language"] == normalized_language)
+                and (not normalized_language or languages_match(item["language"], normalized_language))
                 and (not normalized_audience or item.get("audience_type", "all") in {"all", normalized_audience})
                 and (include_inactive or item["active"])]
 

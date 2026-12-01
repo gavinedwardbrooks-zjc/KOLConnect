@@ -178,9 +178,9 @@ async function run() {
     { template_id: "tone-professional", template_source: "user", template_version: 1, draft_type: "initial_outreach", language: "pt-BR", tone: "professional", name: "Professional", required_variables: [] },
     { template_id: "tone-friendly", template_source: "user", template_version: 1, draft_type: "initial_outreach", language: "pt-BR", tone: "friendly", name: "Friendly", required_variables: [] },
   ]);
-  harness.element("mail-workspace-template-tone").value = "friendly";
-  await harness.element("mail-workspace-template-tone").fire("change");
-  assert.deepEqual(harness.element("mail-workspace-template").options.map(item => item.value), ["", "tone-friendly"]);
+  await harness.window.KOLConnectMailWorkspace.open({ mode: "manage_templates", draftType: "initial_outreach" });
+  assert.deepEqual(harness.element("mail-workspace-template").options.map(item => item.value).sort(), ["", "tone-friendly", "tone-professional"].sort());
+  assert.equal(Boolean(harness.element("mail-workspace-template-tone").listeners.get("change")), false, "template management no longer filters by tone");
 
   harness.setTemplates([{
     template_id: "builtin-en-initial",

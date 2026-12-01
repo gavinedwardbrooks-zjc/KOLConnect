@@ -373,6 +373,9 @@ class AIProviderConfigurationService:
                     "default_model": str(preset.get("default_model") or ""),
                 }
                 for provider_id, preset in PROVIDER_PRESETS.items()
+                if provider_id != "qwen"
+                or config.provider == "qwen"
+                or profile_states["qwen"]["key_configured"]
             ],
             "network_mode": network_mode,
             "proxy_address": proxy_address,

@@ -4097,3 +4097,19 @@ button.mail-message-item:hover {
   }
 }
 
+
+
+.mail-history-list {
+  display: grid;
+  gap: 12px;
+}
+.mail-history-item {
+  padding: 12px 14px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 10px;
+  background: var(--card-bg, #fff);
+}
+.mail-history-item h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}

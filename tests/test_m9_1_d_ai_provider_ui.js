@@ -96,7 +96,6 @@ async function run() {
         settingsAiKeyReady: "已配置",
         settingsNotConfigured: "未配置",
         settingsAiCustomEndpointHint: "custom",
-        settingsAiPresetEndpointHint: "preset",
       }[key] || key),
     },
   };

@@ -2,10 +2,10 @@ from __future__ import annotations
 
 """Creator-profile language codes, labels, aliases, and local auto-detection.
 
-Storage is always an ISO 639-1 two-letter code.  Email template languages
-(en / pt-BR / zh-CN) are a separate contract and must not be changed here.
-Portuguese is stored as "pt"; pt-BR is only an alias that normalizes to pt.
-This module never infers country from language.
+Storage is always an ISO 639-1 two-letter code. Email templates use the same
+catalog, with a display-time mapping of pt-BR↔pt and zh-CN↔zh so existing
+saved templates keep working. Portuguese is stored as "pt"; pt-BR is only an
+alias that normalizes to pt. This module never infers country from language.
 """
 
 import re

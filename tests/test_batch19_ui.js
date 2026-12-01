@@ -50,7 +50,7 @@ assert.match(i18n, /mailWorkspaceSendFailed: "邮件发送失败"/);
 assert.doesNotMatch(workspace, /SMTP已接件|SMTP 已接受|请等待 Sent 同步对照/);
 assert.match(workspace, /setSendResult\("success", t\("mailWorkspaceSendSuccess"/);
 
-assert.match(app, /matched_creator_name \|\| "--"/);
+assert.match(app, /matched_creator_name \|\| message\.from_name \|\| message\.from_email \|\| "--"/);
 assert.match(app, /matched_platform \|\| "--"/);
 assert.match(html, /id="mail-inbox-detail"/);
 assert.match(html, /id="mail-inbox-reply"/);

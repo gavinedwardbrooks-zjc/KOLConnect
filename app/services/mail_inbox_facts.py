@@ -13,7 +13,6 @@ from email.utils import getaddresses, parsedate_to_datetime
 
 from services.mail_connection_service import open_imap_connection
 
-
 LOOKBACK_DAYS = 30
 MAX_FIRST_SYNC_MESSAGES = 200
 HEADER_FETCH = "(BODY.PEEK[HEADER.FIELDS (DATE MESSAGE-ID IN-REPLY-TO REFERENCES FROM TO CC SUBJECT)] INTERNALDATE)"
@@ -316,6 +315,13 @@ def _persist_observation(factory, account_id: str, mailbox_id: str, uidvalidity:
     sender = addresses["from"][0][1] if len(addresses["from"]) == 1 else ""
     to_addresses = [address for address, _normalized in addresses["to"]]
     cc_addresses = [address for address, _normalized in addresses["cc"]]
+    with factory.read_connection() as connection:
+        existing = connection.execute(
+            "SELECT mail_message_id FROM mail_message_observations WHERE mailbox_id=? AND uidvalidity=? AND imap_uid=?",
+            (mailbox_id, uidvalidity, uid),
+        ).fetchone()
+    if existing:
+        return False, {"mail_message_id": existing[0]}
     with factory.write_transaction() as connection:
         existing = connection.execute(
             "SELECT mail_message_id FROM mail_message_observations WHERE mailbox_id=? AND uidvalidity=? AND imap_uid=?",
@@ -410,7 +416,7 @@ def _sync_mailbox(account: dict, factory, *, folder_name: str, role: str, direct
         for uid in selected:
             raw, _metadata = _fetch_payload(mailbox, uid, "(BODY.PEEK[])")
             created, fact = _persist_observation(
-                factory, account_id, mailbox_id, validity, uid, raw, observed_at, own_addresses, direction
+                factory, account_id, mailbox_id, validity, uid, raw, observed_at, own_addresses, direction,
             )
             if created:
                 fresh.append({"uid": uid, **fact, "raw": raw})

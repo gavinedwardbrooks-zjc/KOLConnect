@@ -30,10 +30,12 @@ class AIProviderError(RuntimeError):
         message: str,
         *,
         retryable: bool = False,
+        details: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message)
         self.code = code
         self.retryable = retryable
+        self.details = dict(details or {})
 
 
 @dataclass(frozen=True)

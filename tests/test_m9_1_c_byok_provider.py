@@ -99,7 +99,7 @@ class ByokProviderTests(unittest.TestCase):
         self.assertEqual("gemini-4-hydrogen", catalog["gemini"]["default_model"])
         self.assertEqual("https://api.deepseek.com", catalog["deepseek"]["base_url"])
         self.assertEqual("deepseek-flash", catalog["deepseek"]["default_model"])
-        self.assertEqual("https://dashscope.aliyuncs.com/compatible-mode/v1", catalog["qwen"]["base_url"])
+        self.assertNotIn("qwen", catalog)
         self.assertTrue(catalog["custom"]["custom_endpoint"])
         self.assertEqual([], catalog["custom"]["model_suggestions"])
         self.assertEqual("auto", config["network_mode"])

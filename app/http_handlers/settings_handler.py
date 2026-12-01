@@ -11,6 +11,13 @@ from services.workbook_backup_service import (
     WorkbookBackupNotFoundError,
 )
 from services.mail_inbox_library import enrich_messages_from_creator_library
+from services.mail_collaboration import (
+    apply_collaboration_action,
+    creator_history,
+    possible_inbound_messages,
+    visible_message,
+    load_preferences,
+)
 from services.mail_secret_storage import MailSecretProtectionError
 from services.mail_send_service import MailSendError
 
@@ -119,20 +126,38 @@ def handle(handler, request: dict, context: dict) -> bool:
         messages = data.get("messages") if isinstance(data.get("messages"), list) else []
         if mail_factory is not None:
             messages = enrich_messages_from_creator_library(mail_factory, messages)
+        preferences = load_preferences()
+        messages = [item for item in messages if isinstance(item, dict) and visible_message(preferences, item)]
+        possible = possible_inbound_messages(mail_factory, messages)
         summary = {
-            "total": len(messages),
-            "unread": sum(1 for item in messages if isinstance(item, dict) and item.get("is_unread")),
-            "matched": sum(
-                1 for item in messages
-                if isinstance(item, dict) and item.get("reply_status") == "matched"
-            ),
+            "total": len(possible),
+            "unread": sum(1 for item in possible if item.get("is_unread")),
+            "matched": sum(1 for item in possible if item.get("reply_status") == "matched"),
+            "possible": len(possible),
         }
         handler._ok(
             updated_at=str(data.get("updated_at") or ""),
             summary=summary,
-            messages=messages[:50],
+            messages=possible[:50],
+            possible_messages=possible[:50],
             accounts=data.get("accounts") if isinstance(data.get("accounts"), dict) else {},
+            selection_mode="collaboration",
         )
+        return True
+
+    history_match = re.fullmatch(r"^/api/mail/follow-up/history$", path)
+    if method == "GET" and history_match:
+        try:
+            mail_factory = services["get_mail_connection_factory"]()
+        except RuntimeError as exc:
+            handler._error(str(exc) or "邮件存储不可用。")
+            return True
+        raw = (request.get("query") or {}).get("creator_id") or ""
+        creator_id = str(raw[0] if isinstance(raw, list) else raw).strip()
+        messages = creator_history(mail_factory, creator_id)
+        if mail_factory is not None:
+            messages = enrich_messages_from_creator_library(mail_factory, messages)
+        handler._ok(creator_id=creator_id, messages=messages)
         return True
 
     if method != "POST":
@@ -148,7 +173,7 @@ def handle(handler, request: dict, context: dict) -> bool:
         "/api/settings/fx",
         "/api/settings/creator-library", "/api/settings/creator-library/backup",
         "/api/mail/test", "/api/mail/inbox/sync", "/api/mail/sent/sync",
-        "/api/mail/inbox/sync-crm-replies",
+        "/api/mail/inbox/sync-crm-replies", "/api/mail/collaboration/actions",
     }
     if path not in settings_paths:
         return False
@@ -365,10 +390,11 @@ def handle(handler, request: dict, context: dict) -> bool:
         if not enabled_accounts:
             handler._error("没有启用的邮箱账户。")
             return True
-        result = modules["mail_sync"].sync_enabled_mail_accounts(
-            enabled_accounts,
-            {"connection_factory": services["get_mail_connection_factory"]()},
-        )
+        factory = services["get_mail_connection_factory"]()
+        options = {"connection_factory": factory}
+        # Collaboration checks need Sent observations first so replies can be correlated.
+        sent = modules["mail_sync"].sync_enabled_sent_mail_accounts(enabled_accounts, options)
+        result = modules["mail_sync"].sync_enabled_mail_accounts(enabled_accounts, options)
         handler._ok(
             updated_at=str(result.get("updated_at") or ""),
             accounts_checked=int(result.get("accounts_checked") or 0),
@@ -377,7 +403,27 @@ def handle(handler, request: dict, context: dict) -> bool:
             matched_messages=int(result.get("matched_messages") or 0),
             messages_total=int(result.get("messages_total") or 0),
             errors=result.get("errors") if isinstance(result.get("errors"), list) else [],
+            sent_accounts_checked=int(sent.get("accounts_checked") or 0),
+            sent_messages_new=int(sent.get("messages_new") or 0),
+            selection_mode="collaboration",
+            limit_per_account_ignored=True,
         )
+        return True
+
+    if path == "/api/mail/collaboration/actions":
+        try:
+            factory = services["get_mail_connection_factory"]()
+            result = apply_collaboration_action(factory, payload if isinstance(payload, dict) else {})
+        except ValueError as exc:
+            code = str(exc)
+            if code == "MAIL_MESSAGE_NOT_FOUND":
+                handler._api_error(code, "工具里找不到这封邮件。", status=404)
+            elif code == "MAIL_SENDER_REQUIRED":
+                handler._api_error(code, "请选择发件人。", status=400)
+            else:
+                handler._api_error("MAIL_ACTION_INVALID", "不支持的合作来信操作。", status=400)
+            return True
+        handler._ok(**{key: value for key, value in result.items() if key != "preferences"})
         return True
 
     # POST /api/mail/sent/sync → 发现并同步已发送邮件；仅观察，不发送邮件。

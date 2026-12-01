@@ -1,7 +1,7 @@
 (function createMailTemplateSelect(global) {
   "use strict";
 
-  const MAIL_LANGUAGES = ["en", "pt-BR", "zh-CN"];
+  const MAIL_LANGUAGES = ["en", "pt", "es", "zh", "ja", "ko", "id", "th", "vi", "fr", "de", "it", "ar", "hi", "ru", "tr", "ms"];
   const COUNTRY_ALIASES = {
     br: ["br", "bra", "brazil", "brasil", "brazilian", "巴西", "巴西联邦共和国"],
     cn: ["cn", "chn", "china", "prc", "中国", "中华人民共和国"],
@@ -27,16 +27,33 @@
     ar: ["ar", "arg", "argentina", "阿根廷"],
     co: ["co", "col", "colombia", "哥伦比亚", "哥倫比亞"],
   };
-  const LANGUAGE_COUNTRY = { "pt-br": "br", "zh-cn": "cn" };
+  const LANGUAGE_COUNTRY = { pt: "br", "pt-br": "br", zh: "cn", "zh-cn": "cn" };
 
-  function normalizeMailLanguage(value) {
+  function canonicalMailLanguage(value) {
+    const catalog = (typeof global !== "undefined" && global.KOLConnectCreatorLanguage)
+      || (typeof globalThis !== "undefined" && globalThis.KOLConnectCreatorLanguage)
+      || null;
+    const mapped = catalog && typeof catalog.normalizeCreatorLanguage === "function"
+      ? catalog.normalizeCreatorLanguage(value)
+      : "";
+    if (mapped) return mapped;
     const raw = String(value || "").trim();
     const lowered = raw.replace(/_/g, "-").toLowerCase();
     if (["en", "eng", "english"].includes(lowered)) return "en";
-    if (["pt", "pt-br", "pt-pt", "por", "portuguese"].includes(lowered)) return "pt-BR";
-    if (["zh", "zh-cn", "zh-hans", "chi", "chinese"].includes(lowered)) return "zh-CN";
-    if (MAIL_LANGUAGES.includes(raw)) return raw;
+    if (["pt", "pt-br", "pt-pt", "por", "portuguese"].includes(lowered)) return "pt";
+    if (["zh", "zh-cn", "zh-hans", "zh-tw", "zh-hant", "chi", "chinese"].includes(lowered)) return "zh";
+    if (MAIL_LANGUAGES.includes(lowered)) return lowered;
     return raw;
+  }
+
+  function languagesMatch(left, right) {
+    const first = canonicalMailLanguage(left);
+    const second = canonicalMailLanguage(right);
+    return Boolean(first && second && first === second);
+  }
+
+  function normalizeMailLanguage(value) {
+    return canonicalMailLanguage(value);
   }
 
   function normalizeAudience(value) {
@@ -85,7 +102,7 @@
     const wantedAudience = normalizeAudience(audienceType);
     const wantedCountry = normalizeCountry(country);
     let candidates = wantedLanguage
-      ? items.filter(item => languageOf(item) === wantedLanguage)
+      ? items.filter(item => languagesMatch(languageOf(item), wantedLanguage))
       : items.slice();
     if (wantedAudience) {
       const tiered = candidates.filter(item => ["all", wantedAudience].includes(audienceOf(item)));
@@ -123,6 +140,9 @@
   }
 
   const api = {
+    MAIL_LANGUAGES,
+    canonicalMailLanguage,
+    languagesMatch,
     normalizeMailLanguage,
     normalizeAudience,
     normalizeCountry,

@@ -74,6 +74,12 @@
     if (element) element.textContent = value ?? "--";
   }
 
+  function syncAiProxyFieldVisibility() {
+    const field = document.getElementById("ai-proxy-field");
+    const mode = document.getElementById("ai-network-mode");
+    if (field) field.hidden = (mode?.value || "auto") !== "custom";
+  }
+
   function selectedAiProfile(providerId) {
     return aiConfiguration?.profiles?.[providerId] || {};
   }
@@ -127,6 +133,7 @@
     if (nameInput) nameInput.value = catalog.custom_endpoint ? (profile.display_name || "") : "";
     if (networkMode) networkMode.value = aiConfiguration?.network_mode || "auto";
     if (proxyAddress) proxyAddress.value = aiConfiguration?.proxy_address || "";
+    syncAiProxyFieldVisibility();
     if (suggestions) {
       suggestions.replaceChildren();
       (catalog.model_suggestions || []).forEach(value => {
@@ -136,7 +143,13 @@
       });
     }
     const hint = document.getElementById("ai-endpoint-hint");
-    if (hint) hint.textContent = t(catalog.custom_endpoint ? "settingsAiCustomEndpointHint" : "settingsAiPresetEndpointHint");
+    if (hint) {
+      hint.hidden = !catalog.custom_endpoint;
+      if (catalog.custom_endpoint) {
+        if (typeof hint.setAttribute === "function") hint.setAttribute("data-i18n", "settingsAiCustomEndpointHint");
+        hint.textContent = t("settingsAiCustomEndpointHint");
+      }
+    }
     const status = document.getElementById("ai-provider-status");
     if (status) {
       if (typeof status.removeAttribute === "function") status.removeAttribute("data-i18n");
@@ -742,6 +755,7 @@
       listen("settings-open-logs", "click", () => global.KOLConnectPages.navigate("logs"));
 
       listen("ai-provider", "change", () => renderAiProfile(app.valueOf("ai-provider")));
+      listen("ai-network-mode", "change", () => syncAiProxyFieldVisibility());
       listen("ai-provider-save", "click", async () => {
         const button = document.getElementById("ai-provider-save");
         if (button?.disabled) return;

@@ -257,22 +257,26 @@ Object.assign(I18N.zh, {
   mailProtocolFail: "失败",
   mailProtocolNotConfigured: "未配置",
   mailSaveSuccess: "邮箱配置保存成功。连接验证需单独执行。",
-  mailInboxSyncTitle: "收件箱同步",
-  mailInboxSyncHint: "仅手动同步启用邮箱的 INBOX，默认每个账户最近 20 封，不下载附件。",
-  mailInboxSyncButton: "同步收件箱",
+  mailInboxSyncTitle: "检查新的合作来信",
+  mailInboxSyncHint: "只检查与合作相关的邮件：从 KOLConnect 发出的合作邮件及其回复、达人库已有邮箱的来信，以及很窄的可能合作来信。不会按账户拉取固定数量的最近邮件，也不会下载附件。",
+  mailInboxSyncButton: "检查新的合作来信",
   mailInboxSummaryAccounts: "已检查账户",
   mailInboxSummaryFetched: "本次读取邮件",
-  mailInboxSummaryNew: "新增邮件",
+  mailInboxSummaryNew: "新增合作相关",
   mailInboxSummaryUnread: "未读邮件",
   mailInboxSummaryMatched: "已匹配达人回复",
-  mailInboxMessagesTitle: "最近邮件",
+  mailInboxMessagesTitle: "可能的合作来信",
   mailInboxUpdatedAt: "最近同步时间",
-  mailInboxNoMessages: "还没有同步到邮件。",
+  mailInboxNoMessages: "暂时没有可能的合作来信。",
   mailInboxFrom: "发件人",
   mailInboxReceivedAt: "时间",
   mailInboxUnread: "未读",
   mailInboxRead: "已读",
-  mailInboxSyncSuccess: "收件箱同步完成。",
+  mailInboxSyncSuccess: "已检查新的合作来信。",
+  mailInboxConfirmCollaboration: "确认是合作",
+  mailInboxIgnore: "忽略",
+  mailInboxNotCollaboration: "不是合作",
+  mailInboxSummaryPossible: "可能的合作来信",
   mailMatchedOnly: "仅看达人回复",
   mailMatchedCreator: "达人名称",
   mailMatchedPlatform: "平台",
@@ -319,22 +323,26 @@ Object.assign(I18N.en, {
   mailProtocolFail: "Failed",
   mailProtocolNotConfigured: "Not configured",
   mailSaveSuccess: "Mail configuration saved. Connection validation is a separate step.",
-  mailInboxSyncTitle: "Inbox Sync",
-  mailInboxSyncHint: "Manual sync only. Reads up to 20 recent INBOX messages per enabled account and skips attachments.",
-  mailInboxSyncButton: "Sync inbox",
+  mailInboxSyncTitle: "Check for new collaboration mail",
+  mailInboxSyncHint: "Only collaboration-related mail is checked: outreach sent from KOLConnect and its replies, mail from addresses already in the creator library, and a narrow possible-collaboration bucket. The tool does not pull a fixed number of recent messages per account and does not download attachments.",
+  mailInboxSyncButton: "Check for new collaboration mail",
   mailInboxSummaryAccounts: "Accounts checked",
   mailInboxSummaryFetched: "Fetched this run",
-  mailInboxSummaryNew: "New messages",
+  mailInboxSummaryNew: "New collaboration mail",
   mailInboxSummaryUnread: "Unread",
   mailInboxSummaryMatched: "Matched creator replies",
-  mailInboxMessagesTitle: "Recent Messages",
+  mailInboxMessagesTitle: "Possible collaboration inbound",
   mailInboxUpdatedAt: "Last sync",
-  mailInboxNoMessages: "No messages have been synced yet.",
+  mailInboxNoMessages: "There is no possible collaboration inbound right now.",
   mailInboxFrom: "From",
   mailInboxReceivedAt: "Received",
   mailInboxUnread: "Unread",
   mailInboxRead: "Read",
-  mailInboxSyncSuccess: "Inbox sync finished.",
+  mailInboxSyncSuccess: "Finished checking for new collaboration mail.",
+  mailInboxConfirmCollaboration: "Confirm as collaboration",
+  mailInboxIgnore: "Ignore",
+  mailInboxNotCollaboration: "Not collaboration",
+  mailInboxSummaryPossible: "Possible collaboration inbound",
   mailMatchedOnly: "Matched creator replies only",
   mailMatchedCreator: "Creator",
   mailMatchedPlatform: "Platform",
@@ -2503,6 +2511,13 @@ function renderInboxDetail(message) {
     reply.hidden = false;
     reply.dataset.messageId = message.id || "";
   }
+  ["mail-inbox-confirm", "mail-inbox-ignore", "mail-inbox-not-collab"].forEach(id => {
+    const button = $(id);
+    if (!button) return;
+    button.hidden = false;
+    button.dataset.messageId = message.id || "";
+    button.dataset.senderEmail = inboxReplyRecipient(message);
+  });
   loadInboxMessageBody(message);
 }
 
@@ -2554,10 +2569,7 @@ function renderMailMessages() {
   const wrap = $("mail-inbox-messages");
   if (!wrap) return;
   wrap.replaceChildren();
-  const matchedOnly = checkedOf("mail-matched-only");
-  const filtered = matchedOnly
-    ? state.mailInbox.messages.filter(message => message.reply_status === "matched")
-    : state.mailInbox.messages;
+  const filtered = state.mailInbox.messages;
   const pageSize = Number(valueOf("mail-page-size", state.mailInbox.pageSize)) || 20;
   state.mailInbox.pageSize = pageSize;
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
@@ -2573,7 +2585,7 @@ function renderMailMessages() {
     item.className = "mail-message-item";
     if (message.id && message.id === state.mailInbox.selectedId) item.classList.add("is-selected");
     item.dataset.messageId = message.id || "";
-    const name = createTextElement("span", "mail-message-creator", message.matched_creator_name || "--");
+    const name = createTextElement("span", "mail-message-creator", message.matched_creator_name || message.from_name || message.from_email || "--");
     const platform = createTextElement("span", "mail-message-platform", message.matched_platform || "--");
     const subject = createTextElement("span", "mail-message-subject", message.subject || "(No subject)");
     const time = createTextElement("span", "mail-message-time", formatMailSyncUpdatedAt(message.received_at || message.synced_at || ""));
@@ -2603,8 +2615,8 @@ function renderMailInbox(data = {}) {
   setText("mail-summary-accounts", String(data.accounts_checked || Object.keys(data.accounts || {}).length || 0));
   setText("mail-summary-fetched", String(data.messages_fetched || 0));
   setText("mail-summary-new", String(data.messages_new || 0));
-  setText("mail-summary-unread", String(summary.unread || 0));
-  setText("mail-summary-matched", String(summary.matched || data.matched_messages || 0));
+  setText("mail-summary-unread", String(summary.possible || summary.unread || 0));
+  if ($("mail-summary-matched")) setText("mail-summary-matched", String(summary.matched || data.matched_messages || 0));
   setText("mail-inbox-updated-at", `${t("mailInboxUpdatedAt")}：${formatMailSyncUpdatedAt(data.updated_at || "")}`);
   state.mailInbox.messages = Array.isArray(data.messages) ? data.messages : [];
   state.mailInbox.accountEmails = Object.values(data.accounts || {})
@@ -3144,7 +3156,20 @@ function bindEvents() {
     const selected = state.mailInbox.messages.find(item => item.id === state.mailInbox.selectedId);
     if (selected) openInboxReply(selected);
   });
-  $("mail-matched-only").addEventListener("change", () => {
+  async function runCollaborationAction(action) {
+    const selected = state.mailInbox.messages.find(item => item.id === state.mailInbox.selectedId);
+    if (!selected) return;
+    await apiPost("/api/mail/collaboration/actions", {
+      action,
+      message_id: selected.id,
+      sender_email: inboxReplyRecipient(selected),
+    });
+    await loadMailInbox();
+  }
+  $("mail-inbox-confirm")?.addEventListener("click", () => runCollaborationAction("confirm").catch(showError));
+  $("mail-inbox-ignore")?.addEventListener("click", () => runCollaborationAction("ignore").catch(showError));
+  $("mail-inbox-not-collab")?.addEventListener("click", () => runCollaborationAction("not_collaboration").catch(showError));
+  $("mail-matched-only")?.addEventListener("change", () => {
     state.mailInbox.page = 1;
     renderMailMessages();
   });
@@ -3162,7 +3187,7 @@ function bindEvents() {
   });
   $("mail-inbox-sync").addEventListener("click", async () => {
     try {
-      const data = await apiPost("/api/mail/inbox/sync", { limit_per_account: 20 });
+      const data = await apiPost("/api/mail/inbox/sync", {});
       renderMailInbox({
         updated_at: data.updated_at || "",
         accounts_checked: data.accounts_checked || 0,

@@ -95,6 +95,9 @@
     compose.dataset.creatorName = group.creator_name || "";
     compose.dataset.draftType = group.latest_direction === "inbound" ? "reply" : "follow_up";
     actions.appendChild(compose);
+    const history = actionButton(t("mailFollowupViewHistory"), "history", group, "soft-btn");
+    history.dataset.followupHistory = "1";
+    actions.appendChild(history);
     if (group.actionability === "stopped") {
       actions.appendChild(actionButton(t("mailFollowupResume"), "resume", group, "secondary-btn"));
     } else {
@@ -195,6 +198,40 @@
     });
   }
 
+  async function openCreatorHistory(group) {
+    const panel = element("mail-followup-history-panel");
+    const list = element("mail-followup-history-list");
+    const title = element("mail-followup-history-title");
+    const meta = element("mail-followup-history-meta");
+    if (!panel || !list) return;
+    panel.hidden = false;
+    if (title) title.textContent = t("mailFollowupHistoryTitleWithName", { name: text(group.creator_name, t("unnamedCreator")) });
+    if (meta) meta.textContent = text(group.correspondent_email);
+    list.replaceChildren(document.createTextNode(t("mailFollowupLoading")));
+    const data = await global.KOLConnectAPI.get(
+      `/api/mail/follow-up/history?creator_id=${encodeURIComponent(group.creator_id || "")}`,
+      { signal: resources?.signal },
+    );
+    const messages = Array.isArray(data.messages) ? data.messages : [];
+    list.replaceChildren();
+    if (!messages.length) {
+      list.appendChild(document.createTextNode(t("mailFollowupHistoryEmpty")));
+      return;
+    }
+    messages.forEach(message => {
+      const item = document.createElement("article");
+      item.className = "mail-history-item";
+      const heading = document.createElement("h3");
+      heading.textContent = message.subject || "(No subject)";
+      const details = document.createElement("p");
+      details.className = "hint";
+      const direction = message.direction === "outbound" ? t("mailFollowupOutbound") : t("mailFollowupInbound");
+      details.textContent = `${direction} · ${text(message.from_email)} → ${text(message.to_email)} · ${formatMailTime(message.message_at || message.observed_at)}`;
+      item.append(heading, details);
+      list.appendChild(item);
+    });
+  }
+
   function renderExportQueue() {
     const body = element("mail-followup-export-list");
     const empty = element("mail-followup-export-empty");
@@ -205,7 +242,10 @@
 
   async function load() {
     const data = await global.KOLConnectAPI.get("/api/mail/follow-up", { signal: resources?.signal });
-    groups = Array.isArray(data.groups) ? data.groups : [];
+    const rawGroups = Array.isArray(data.groups) ? data.groups : [];
+    groups = Array.isArray(data.creator_groups) && data.creator_groups.length
+      ? data.creator_groups
+      : rawGroups;
     render();
   }
 
@@ -308,13 +348,23 @@
     bind() {
       resources.listen(element("mail-followup-refresh"), "click", () => load().catch(app().showError));
       resources.listen(element("mail-followup-list"), "click", event => {
+        const actionButton = event.target.closest("[data-followup-action]");
+        if (actionButton?.dataset.followupAction === "history") {
+          const creatorId = actionButton.dataset.creatorId || "";
+          const group = groups.find(item => String(item.creator_id || "") === String(creatorId)) || { creator_id: creatorId };
+          openCreatorHistory(group).catch(app().showError);
+          return;
+        }
         const creatorLink = event.target.closest("[data-followup-creator-id]");
         if (creatorLink?.dataset.followupCreatorId) {
           global.KOLConnectApp.navigate("creator-library-detail", { creatorId: creatorLink.dataset.followupCreatorId });
           return;
         }
-        const button = event.target.closest("[data-followup-action]");
-        if (button) performAction(button);
+        if (actionButton) performAction(actionButton);
+      });
+      resources.listen(element("mail-followup-history-close"), "click", () => {
+        const panel = element("mail-followup-history-panel");
+        if (panel) panel.hidden = true;
       });
       resources.listen(element("mail-followup-export-list"), "click", event => {
         const creatorLink = event.target.closest("[data-followup-creator-id]");
