@@ -753,6 +753,7 @@
               <div class="mail-workspace-selected-row">
                 <strong id="mail-workspace-selected-template" data-i18n="mailWorkspaceChooseTemplate">不使用模板</strong>
                 <button class="soft-btn compact-btn" id="mail-workspace-switch-template" type="button" data-i18n="mailWorkspaceSwitchTemplate">换个模板</button>
+                <button class="soft-btn compact-btn" id="mail-workspace-open-manage-templates" type="button" data-i18n="mailWorkspaceManageTemplates">管理邮件模板</button>
               </div>
             </div>
           </div>
@@ -771,7 +772,7 @@
             <button class="soft-btn compact-btn" id="mail-workspace-read-body" type="button" data-i18n="mailWorkspaceReadBody">读取所选邮件正文</button>
           </div>
           </div>
-          <div id="mail-workspace-source" class="mail-workspace-source" hidden><strong data-i18n="mailWorkspaceSourceBody">所选邮件正文（仅内存）</strong><pre id="mail-workspace-source-body"></pre></div>
+          <div id="mail-workspace-source" class="mail-workspace-source" hidden><strong data-i18n="mailWorkspaceSourceBody">所选邮件正文</strong><pre id="mail-workspace-source-body"></pre></div>
           <label class="field"><span data-i18n="mailWorkspaceSubject">主题</span><input id="mail-workspace-subject" maxlength="998"></label>
           <label class="field"><span data-i18n="mailWorkspaceBody">正文</span><textarea id="mail-workspace-body" rows="12" maxlength="100000"></textarea></label>
           <section class="mail-workspace-ai">
@@ -2182,11 +2183,31 @@
               <datalist id="ai-model-suggestions"></datalist>
             </label>
           </div>
+          <label class="field" id="ai-provider-name-field" hidden>
+            <span data-i18n="settingsAiProviderName">显示名称</span>
+            <input id="ai-provider-name" type="text" maxlength="80" autocomplete="off" data-i18n-placeholder="settingsAiProviderNamePlaceholder" placeholder="例如：我的中转服务">
+          </label>
           <label class="field">
             <span data-i18n="settingsAiEndpoint">API Endpoint</span>
             <input id="ai-endpoint" type="url" spellcheck="false" autocomplete="off">
           </label>
           <p class="hint" id="ai-endpoint-hint" data-i18n="settingsAiPresetEndpointHint">官方预设 endpoint 已锁定，避免凭据发送到错误地址。</p>
+          <div class="form-grid two">
+            <label class="field">
+              <span data-i18n="settingsAiNetwork">网络</span>
+              <select id="ai-network-mode">
+                <option value="auto" data-i18n="settingsAiNetworkAuto">自动</option>
+                <option value="direct" data-i18n="settingsAiNetworkDirect">始终直连</option>
+                <option value="system" data-i18n="settingsAiNetworkSystem">始终使用系统代理</option>
+                <option value="custom" data-i18n="settingsAiNetworkCustom">使用自定义代理</option>
+              </select>
+            </label>
+            <label class="field">
+              <span data-i18n="settingsAiProxyAddress">自定义代理地址</span>
+              <input id="ai-proxy-address" type="text" spellcheck="false" autocomplete="off" placeholder="127.0.0.1:7897" data-i18n-placeholder="settingsAiProxyPlaceholder">
+            </label>
+          </div>
+          <p class="hint" data-i18n="settingsAiNetworkHint">默认先尝试直连，失败后再使用 Windows 系统代理。若梯子没有设成系统代理，可填写本地代理地址。</p>
           <div class="form-grid two">
             <label class="field">
               <span>API Key</span>
@@ -2203,9 +2224,8 @@
           </label>
           <div class="feishu-sync-state">
             <span data-i18n="settingsConnectionStatus">连接状态</span>
-            <strong id="ai-provider-status" data-i18n="settingsNotConfigured">未配置</strong>
+            <strong id="ai-provider-status">未配置</strong>
           </div>
-          <p class="hint" data-i18n="settingsAiModelHint">模型建议不是完整列表；你可以输入服务商支持的文本模型 ID。模型必须兼容 OpenAI Chat Completions 与 JSON object 输出。</p>
           <div class="action-row">
             <button class="primary-btn" id="ai-provider-save" type="button" data-i18n="settingsAiSave">保存 AI 配置</button>
             <button class="secondary-btn" id="ai-provider-test" type="button" data-i18n="settingsAiTest">测试连接（可能计费）</button>
@@ -2262,7 +2282,16 @@
             <button class="primary-btn" id="feishu-sync-full" type="button" data-i18n="settingsSyncFeishu">同步到飞书</button>
           </div>
           <dl class="settings-backup-summary feishu-sync-summary" id="feishu-sync-summary" hidden>
-            <div><dt data-i18n="settingsLocalCreators">本地达人</dt><dd id="feishu-sync-local-creators">--</dd></div><div><dt data-i18n="settingsRemoteCreators">飞书达人</dt><dd id="feishu-sync-remote-creators">--</dd></div><div><dt data-i18n="settingsToCreate">将新增到飞书</dt><dd id="feishu-sync-create">--</dd></div><div><dt data-i18n="settingsToUpdate">待更新</dt><dd id="feishu-sync-update">--</dd></div><div><dt data-i18n="settingsConflicts">冲突</dt><dd id="feishu-sync-conflicts">--</dd></div><div><dt data-i18n="settingsUnmanaged">飞书里多出来的记录（不会自动删除）</dt><dd id="feishu-sync-unmanaged">--</dd></div><div><dt data-i18n="settingsRelationAdd">关系待建立</dt><dd id="feishu-sync-relation-add">--</dd></div><div><dt data-i18n="settingsRelationUpdate">关系待更新</dt><dd id="feishu-sync-relation-update">--</dd></div><div><dt data-i18n="settingsRelationRemove">关系待移除</dt><dd id="feishu-sync-relation-remove">--</dd></div><div><dt data-i18n="settingsRelationConflicts">关系冲突</dt><dd id="feishu-sync-relation-conflicts">--</dd></div>
+            <div class="feishu-sync-row"><div class="feishu-sync-row-main"><dt data-i18n="settingsLocalCreators">本地达人</dt><dd class="feishu-sync-count" id="feishu-sync-local-creators">--</dd></div><p class="feishu-sync-help" data-i18n="settingsLocalCreatorsHelp">本机达人库里已有的达人数量。</p></div>
+            <div class="feishu-sync-row"><div class="feishu-sync-row-main"><dt data-i18n="settingsRemoteCreators">飞书达人</dt><dd class="feishu-sync-count" id="feishu-sync-remote-creators">--</dd></div><p class="feishu-sync-help" data-i18n="settingsRemoteCreatorsHelp">飞书达人表里目前能读到的达人数量。</p></div>
+            <div class="feishu-sync-row"><div class="feishu-sync-row-main"><dt data-i18n="settingsToCreate">将新增到飞书</dt><dd class="feishu-sync-count" id="feishu-sync-create">--</dd></div><p class="feishu-sync-help" data-i18n="settingsToCreateHelp">本机有、飞书还没有，这次会新建的记录。</p></div>
+            <div class="feishu-sync-row"><div class="feishu-sync-row-main"><dt data-i18n="settingsToUpdate">待更新</dt><dd class="feishu-sync-count" id="feishu-sync-update">--</dd></div><p class="feishu-sync-help" data-i18n="settingsToUpdateHelp">两边都有、这次会按本机数据更新的记录。</p></div>
+            <div class="feishu-sync-row"><div class="feishu-sync-row-main"><dt data-i18n="settingsConflicts">冲突</dt><dd class="feishu-sync-count" id="feishu-sync-conflicts">--</dd></div><p class="feishu-sync-help" data-i18n="settingsConflictsHelp">两边对不上、需要你先确认的记录。</p></div>
+            <div class="feishu-sync-row"><div class="feishu-sync-row-main"><dt><span data-i18n="settingsUnmanagedLead">飞书里多出来的记录</span><span class="feishu-sync-nowrap" data-i18n="settingsUnmanagedNote">（不会自动删除）</span></dt><dd class="feishu-sync-count" id="feishu-sync-unmanaged">--</dd></div><p class="feishu-sync-help" data-i18n="settingsUnmanagedHelp">只在飞书里出现的记录，同步时不会自动删除。</p></div>
+            <div class="feishu-sync-row"><div class="feishu-sync-row-main"><dt data-i18n="settingsRelationAdd">关系待建立</dt><dd class="feishu-sync-count" id="feishu-sync-relation-add">--</dd></div><p class="feishu-sync-help" data-i18n="settingsRelationAddHelp">本机已有、飞书里还没建好的达人与账号关系。</p></div>
+            <div class="feishu-sync-row"><div class="feishu-sync-row-main"><dt data-i18n="settingsRelationUpdate">关系待更新</dt><dd class="feishu-sync-count" id="feishu-sync-relation-update">--</dd></div><p class="feishu-sync-help" data-i18n="settingsRelationUpdateHelp">已有关系需要按本机数据更新。</p></div>
+            <div class="feishu-sync-row"><div class="feishu-sync-row-main"><dt data-i18n="settingsRelationRemove">关系待移除</dt><dd class="feishu-sync-count" id="feishu-sync-relation-remove">--</dd></div><p class="feishu-sync-help" data-i18n="settingsRelationRemoveHelp">本机已不再对应、同步时会从飞书关系字段里拿掉的关联。</p></div>
+            <div class="feishu-sync-row"><div class="feishu-sync-row-main"><dt data-i18n="settingsRelationConflicts">关系冲突</dt><dd class="feishu-sync-count" id="feishu-sync-relation-conflicts">--</dd></div><p class="feishu-sync-help" data-i18n="settingsRelationConflictsHelp">达人与账号关系对不上、需要你先确认的条目。</p></div>
           </dl>
           <p class="form-message" id="feishu-sync-result" hidden></p>
         </div>

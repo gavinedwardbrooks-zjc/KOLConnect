@@ -74,7 +74,7 @@ assert.match(i18n, /settingsUnmanaged: "飞书里多出来的记录（不会自�
 assert.match(i18n, /settingsGoogleHint: "把本机达人和账号同步到你指定的表格。某一场活动的报告仍在 Campaign 页单独导出；以本机数据为准，不会把表格里的修改写回本机。"/);
 assert.match(html, /data-i18n="settingsGoogleHint">把本机达人和账号同步到你指定的表格。某一场活动的报告仍在 Campaign 页单独导出；以本机数据为准，不会把表格里的修改写回本机。</);
 assert.match(settings, /feishu-sync-summary/);
-assert.match(settings, /operation === "dry-run" \|\| operation === "full" \|\| operation === "full-sync"/);
+assert.match(settings, /operation === "validate" \|\| operation === "dry-run" \|\| operation === "full" \|\| operation === "full-sync"/);
 
 assert.match(html, /<select id="creator-edit-language"><\/select>/);
 assert.match(html, /core\/creator-language\.js/);

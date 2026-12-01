@@ -9,6 +9,9 @@
   const storageMigrationSession = `settings-${global.crypto?.randomUUID?.() || Math.random().toString(36).slice(2)}`;
   let aiConfiguration = null;
   let aiSaveSequence = 0;
+  let settingsTitleShowsAuthor = false;
+  const AUTHOR_HOMEPAGE_URL = "https://github.com/gavinedwardbrooks-zjc";
+  const AUTHOR_DISPLAY_NAME = "Gavin Edward Brooks";
 
   function getApp() {
     if (!global.KOLConnectApp) throw new Error("KOLConnect application helpers are unavailable.");
@@ -102,11 +105,15 @@
     const key = document.getElementById("ai-api-key");
     const clear = document.getElementById("ai-clear-key");
     const suggestions = document.getElementById("ai-model-suggestions");
+    const nameField = document.getElementById("ai-provider-name-field");
+    const nameInput = document.getElementById("ai-provider-name");
+    const networkMode = document.getElementById("ai-network-mode");
+    const proxyAddress = document.getElementById("ai-proxy-address");
     if (endpoint) {
       endpoint.value = profile.base_url || catalog.base_url || "";
       endpoint.readOnly = !catalog.custom_endpoint;
     }
-    if (model) model.value = profile.model || "";
+    if (model) model.value = profile.model || catalog.default_model || "";
     if (enabled) enabled.checked = Boolean(profile.enabled);
     if (key) {
       key.value = "";
@@ -116,6 +123,10 @@
       clear.checked = false;
       clear.disabled = !profile.key_configured;
     }
+    if (nameField) nameField.hidden = !catalog.custom_endpoint;
+    if (nameInput) nameInput.value = catalog.custom_endpoint ? (profile.display_name || "") : "";
+    if (networkMode) networkMode.value = aiConfiguration?.network_mode || "auto";
+    if (proxyAddress) proxyAddress.value = aiConfiguration?.proxy_address || "";
     if (suggestions) {
       suggestions.replaceChildren();
       (catalog.model_suggestions || []).forEach(value => {
@@ -126,7 +137,11 @@
     }
     const hint = document.getElementById("ai-endpoint-hint");
     if (hint) hint.textContent = t(catalog.custom_endpoint ? "settingsAiCustomEndpointHint" : "settingsAiPresetEndpointHint");
-    setSyncText("ai-provider-status", profile.key_configured ? t("settingsAiKeyReady") : t("settingsNotConfigured"));
+    const status = document.getElementById("ai-provider-status");
+    if (status) {
+      if (typeof status.removeAttribute === "function") status.removeAttribute("data-i18n");
+      status.textContent = profile.key_configured ? t("settingsAiKeyReady") : t("settingsNotConfigured");
+    }
   }
 
   async function loadAiProvider(api, options = {}) {
@@ -383,7 +398,7 @@
     setSyncText("feishu-sync-relation-conflicts", data?.relation_conflict_count ?? 0);
     const summary = document.getElementById("feishu-sync-summary");
     if (summary) {
-      const previewed = operation === "dry-run" || operation === "full" || operation === "full-sync";
+      const previewed = operation === "validate" || operation === "dry-run" || operation === "full" || operation === "full-sync";
       summary.hidden = !previewed;
     }
     const message = document.getElementById("feishu-sync-result");
@@ -540,7 +555,86 @@
     });
   }
 
+
+  function querySettingsNode(selector) {
+    return typeof document !== "undefined" && typeof document.querySelector === "function"
+      ? document.querySelector(selector)
+      : null;
+  }
+
+  function getSettingsTitleNode() {
+    const byId = typeof document !== "undefined" && typeof document.getElementById === "function"
+      ? document.getElementById("settings-title-text")
+      : null;
+    return byId
+      || querySettingsNode(".settings-page-title [data-i18n='settingsTitle']")
+      || querySettingsNode("#settings-page-title");
+  }
+
+  function applySettingsTitleState() {
+    const title = getSettingsTitleNode();
+    if (!title) return;
+    if (settingsTitleShowsAuthor) {
+      title.removeAttribute("data-i18n");
+      title.textContent = AUTHOR_DISPLAY_NAME;
+      title.classList.add("is-author-link");
+    } else {
+      title.setAttribute("data-i18n", "settingsTitle");
+      title.textContent = t("settingsTitle");
+      title.classList.remove("is-author-link");
+    }
+  }
+
+  async function openAuthorHomepage() {
+    const desktopApi = global.pywebview?.api;
+    if (desktopApi && typeof desktopApi.open_external_url === "function") {
+      await desktopApi.open_external_url(AUTHOR_HOMEPAGE_URL);
+    }
+  }
+
+  function bindSettingsTitleEasterEgg() {
+    const title = getSettingsTitleNode();
+    const version = typeof document !== "undefined" && typeof document.getElementById === "function"
+      ? document.getElementById("settings-app-version")
+      : null;
+    if (title && !title.dataset.easterBound) {
+      title.dataset.easterBound = "1";
+      title.id = title.id || "settings-title-text";
+      title.setAttribute("role", "button");
+      title.tabIndex = 0;
+      const activateTitle = event => {
+        event.preventDefault();
+        if (!settingsTitleShowsAuthor) {
+          settingsTitleShowsAuthor = true;
+          applySettingsTitleState();
+          return;
+        }
+        openAuthorHomepage().catch(handleError);
+      };
+      title.addEventListener("click", activateTitle);
+      title.addEventListener("keydown", event => {
+        if (event.key === "Enter" || event.key === " ") activateTitle(event);
+      });
+    }
+    if (version && !version.dataset.easterBound) {
+      version.dataset.easterBound = "1";
+      version.setAttribute("role", "button");
+      version.tabIndex = 0;
+      const restoreTitle = event => {
+        event.preventDefault();
+        event.stopPropagation();
+        settingsTitleShowsAuthor = false;
+        applySettingsTitleState();
+      };
+      version.addEventListener("click", restoreTitle);
+      version.addEventListener("keydown", event => {
+        if (event.key === "Enter" || event.key === " ") restoreTitle(event);
+      });
+    }
+  }
+
   function organizeSettings() {
+
     const page = document.querySelector?.('section.page[data-page="settings"]');
     if (!page) return;
     const existingCategories = page.querySelector?.('.settings-categories');
@@ -615,11 +709,13 @@
       renderWorkbookPathCapability();
       const resetExecute = document.getElementById("clean-reset-execute");
       if (resetExecute) resetExecute.disabled = true;
+      applySettingsTitleState();
     },
 
     bind() {
       const app = getApp();
       const api = global.KOLConnectAPI;
+      bindSettingsTitleEasterEgg();
 
       listen("save-ui-settings", "click", async () => {
         const language = app.valueOf("ui-language");
@@ -657,7 +753,10 @@
           base_url: app.valueOf("ai-endpoint").trim(),
           enabled: app.checkedOf("ai-enabled"),
           clear_api_key: app.checkedOf("ai-clear-key"),
+          network_mode: app.valueOf("ai-network-mode").trim() || "auto",
+          proxy_address: app.valueOf("ai-proxy-address").trim(),
         };
+        if (provider === "custom") payload.display_name = app.valueOf("ai-provider-name").trim();
         const key = app.valueOf("ai-api-key").trim();
         if (key) payload.api_key = key;
         if (button) button.disabled = true;

@@ -1,6 +1,12 @@
 from __future__ import annotations
 
-"""HTTPS transport for user-approved AI endpoints with SSRF-safe DNS pinning."""
+"""HTTPS transport for user-approved AI endpoints with SSRF-safe DNS pinning.
+
+Direct connections resolve once and pin to a public IP. Proxy modes open a
+TLS tunnel through an HTTP CONNECT proxy and still verify the destination
+certificate against the original hostname. Auto mode tries a direct pinned
+connection first, then falls back to the Windows system proxy.
+"""
 
 import http.client
 import ipaddress
@@ -9,11 +15,14 @@ import socket
 import ssl
 from typing import Any, Callable
 from urllib.parse import urlparse
+from urllib.request import getproxies
 
 import requests
 
 
 MAX_RESPONSE_BYTES = 1_000_000
+NETWORK_MODES = frozenset({"auto", "direct", "system", "custom"})
+DEFAULT_NETWORK_MODE = "auto"
 
 
 def _public_ip(value: str) -> bool:
@@ -47,6 +56,48 @@ def resolve_public_endpoint(
     return addresses[0]
 
 
+def parse_proxy_address(value: object) -> tuple[str, int] | None:
+    """Parse a user or system HTTP proxy such as 127.0.0.1:7897."""
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    if "://" not in raw:
+        raw = f"http://{raw}"
+    parsed = urlparse(raw)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("AI proxy address is invalid.")
+    if parsed.path not in {"", "/"} or parsed.query or parsed.fragment:
+        raise ValueError("AI proxy address is invalid.")
+    host = parsed.hostname.casefold()
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    if not 1 <= port <= 65535:
+        raise ValueError("AI proxy address is invalid.")
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        if host == "localhost":
+            host = "127.0.0.1"
+        elif not host or any(ch not in "abcdefghijklmnopqrstuvwxyz0123456789.-" for ch in host):
+            raise ValueError("AI proxy address is invalid.")
+    return host, int(port)
+
+
+def resolve_system_https_proxy(
+    *,
+    proxies: dict[str, str] | None = None,
+) -> tuple[str, int] | None:
+    """Return the HTTPS or HTTP system proxy, including the Windows registry proxy."""
+    found = proxies if proxies is not None else getproxies()
+    for key in ("https", "http"):
+        raw = str(found.get(key) or "").strip()
+        if not raw:
+            continue
+        parsed = parse_proxy_address(raw)
+        if parsed:
+            return parsed
+    return None
+
+
 class _PinnedHTTPSConnection(http.client.HTTPSConnection):
     def __init__(self, hostname: str, port: int, pinned_ip: str, timeout: float, context: ssl.SSLContext) -> None:
         super().__init__(hostname, port=port, timeout=timeout, context=context)
@@ -75,10 +126,21 @@ class SafePinnedHTTPSession:
         resolver: Callable[..., list[tuple[Any, ...]]] = socket.getaddrinfo,
         ssl_context: ssl.SSLContext | None = None,
         connection_factory: Callable[..., http.client.HTTPSConnection] = _PinnedHTTPSConnection,
+        network_mode: str = "direct",
+        proxy_address: str = "",
+        system_proxy_resolver: Callable[[], tuple[str, int] | None] | None = None,
+        proxy_connector: Callable[..., socket.socket] | None = None,
     ) -> None:
         self._resolver = resolver
         self._ssl_context = ssl_context or ssl.create_default_context()
         self._connection_factory = connection_factory
+        mode = str(network_mode or "direct").strip().casefold()
+        if mode not in NETWORK_MODES:
+            raise ValueError("AI network mode is invalid.")
+        self.network_mode = mode
+        self.proxy_address = str(proxy_address or "").strip()
+        self._system_proxy_resolver = system_proxy_resolver or resolve_system_https_proxy
+        self._proxy_connector = proxy_connector or socket.create_connection
 
     def post(
         self,
@@ -94,19 +156,139 @@ class SafePinnedHTTPSession:
         parsed = urlparse(url)
         if parsed.scheme != "https" or not parsed.hostname or parsed.port not in (None, 443):
             raise requests.ConnectionError("AI endpoint is not a supported HTTPS endpoint.")
-        pinned_ip = resolve_public_endpoint(parsed.hostname, parsed.port or 443, resolver=self._resolver)
-        connection = self._connection_factory(
-            parsed.hostname,
-            parsed.port or 443,
-            pinned_ip,
-            float(timeout),
-            self._ssl_context,
-        )
-        body = json_module_dumps(json)
+        hostname = parsed.hostname
+        port = parsed.port or 443
         path = parsed.path or "/"
         if parsed.query:
             path = f"{path}?{parsed.query}"
+        body = json_module_dumps(json)
+        timeout = float(timeout)
+        return self._dispatch(hostname, port, path, body, headers, timeout)
+
+    def _dispatch(
+        self,
+        hostname: str,
+        port: int,
+        path: str,
+        body: bytes,
+        headers: dict[str, str],
+        timeout: float,
+    ) -> SafeHTTPResponse:
+        mode = self.network_mode
+        if mode == "direct":
+            return self._post_direct(hostname, port, path, body, headers, timeout)
+        if mode == "system":
+            return self._post_via_proxy(self._require_system_proxy(), hostname, port, path, body, headers, timeout)
+        if mode == "custom":
+            return self._post_via_proxy(self._require_custom_proxy(), hostname, port, path, body, headers, timeout)
         try:
+            return self._post_direct(hostname, port, path, body, headers, timeout)
+        except (requests.Timeout, requests.ConnectionError):
+            proxy = self._system_proxy_resolver()
+            if not proxy:
+                raise
+            return self._post_via_proxy(proxy, hostname, port, path, body, headers, timeout)
+
+    def _require_system_proxy(self) -> tuple[str, int]:
+        proxy = self._system_proxy_resolver()
+        if not proxy:
+            raise requests.ConnectionError("No Windows system proxy is configured.")
+        return proxy
+
+    def _require_custom_proxy(self) -> tuple[str, int]:
+        try:
+            parsed = parse_proxy_address(self.proxy_address)
+        except ValueError as exc:
+            raise requests.ConnectionError("AI custom proxy address is invalid.") from exc
+        if not parsed:
+            raise requests.ConnectionError("AI custom proxy address is missing.")
+        return parsed
+
+    def _post_direct(
+        self,
+        hostname: str,
+        port: int,
+        path: str,
+        body: bytes,
+        headers: dict[str, str],
+        timeout: float,
+    ) -> SafeHTTPResponse:
+        pinned_ip = resolve_public_endpoint(hostname, port, resolver=self._resolver)
+        connection = self._connection_factory(
+            hostname,
+            port,
+            pinned_ip,
+            timeout,
+            self._ssl_context,
+        )
+        return self._send(connection, path, body, headers, timeout)
+
+    def _post_via_proxy(
+        self,
+        proxy: tuple[str, int],
+        hostname: str,
+        port: int,
+        path: str,
+        body: bytes,
+        headers: dict[str, str],
+        timeout: float,
+    ) -> SafeHTTPResponse:
+        raw = None
+        sock = None
+        try:
+            raw = self._proxy_connector((proxy[0], proxy[1]), timeout)
+            raw.settimeout(timeout)
+            connect_request = (
+                f"CONNECT {hostname}:{port} HTTP/1.1\r\n"
+                f"Host: {hostname}:{port}\r\n"
+                "Proxy-Connection: keep-alive\r\n"
+                "\r\n"
+            ).encode("ascii")
+            raw.sendall(connect_request)
+            buffer = b""
+            while b"\r\n\r\n" not in buffer and len(buffer) < 65536:
+                chunk = raw.recv(4096)
+                if not chunk:
+                    break
+                buffer += chunk
+            status_line = buffer.split(b"\r\n", 1)[0].decode("iso-8859-1", "replace")
+            parts = status_line.split()
+            if len(parts) < 2 or parts[1] != "200":
+                raise requests.ConnectionError("AI endpoint proxy CONNECT failed.")
+            sock = self._ssl_context.wrap_socket(raw, server_hostname=hostname)
+            raw = None
+            connection = http.client.HTTPSConnection(hostname, port=port, timeout=timeout, context=self._ssl_context)
+            connection.sock = sock
+            sock = None
+            return self._send(connection, path, body, headers, timeout)
+        except (socket.timeout, TimeoutError) as exc:
+            raise requests.Timeout("AI endpoint request timed out.") from exc
+        except requests.RequestException:
+            raise
+        except (OSError, ssl.SSLError, http.client.HTTPException, UnicodeError) as exc:
+            raise requests.ConnectionError("AI endpoint connection failed.") from exc
+        finally:
+            if sock is not None:
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+            if raw is not None:
+                try:
+                    raw.close()
+                except OSError:
+                    pass
+
+    def _send(
+        self,
+        connection: http.client.HTTPSConnection,
+        path: str,
+        body: bytes,
+        headers: dict[str, str],
+        timeout: float,
+    ) -> SafeHTTPResponse:
+        try:
+            connection.timeout = timeout
             connection.request("POST", path, body=body, headers=headers)
             response = connection.getresponse()
             content = response.read(MAX_RESPONSE_BYTES + 1)

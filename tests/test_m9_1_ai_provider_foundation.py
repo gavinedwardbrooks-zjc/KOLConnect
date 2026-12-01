@@ -187,6 +187,12 @@ class AIProviderFoundationTests(unittest.TestCase):
     def test_url_policy_is_https_allowlisted_and_rejects_ssrf_targets(self):
         self.assertEqual("https://api.openai.com/v1", validate_provider_base_url("https://api.openai.com/v1"))
         self.assertEqual("https://api.deepseek.com", validate_provider_base_url("https://api.deepseek.com"))
+        self.assertEqual("https://api.anthropic.com/v1", validate_provider_base_url("https://api.anthropic.com/v1"))
+        self.assertEqual("https://api.x.ai/v1", validate_provider_base_url("https://api.x.ai/v1"))
+        self.assertEqual(
+            "https://generativelanguage.googleapis.com/v1beta/openai",
+            validate_provider_base_url("https://generativelanguage.googleapis.com/v1beta/openai"),
+        )
         self.assertEqual(
             "https://dashscope.aliyuncs.com/compatible-mode/v1",
             validate_provider_base_url("https://dashscope.aliyuncs.com/compatible-mode/v1"),

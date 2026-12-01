@@ -27,14 +27,23 @@ from services.ai_provider import (
 
 DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
 PRODUCTION_PROVIDER_HOSTS = frozenset({
+    "api.anthropic.com",
+    "api.x.ai",
     "api.openai.com",
+    "generativelanguage.googleapis.com",
     "api.deepseek.com",
     "dashscope.aliyuncs.com",
 })
 PRODUCTION_PROVIDER_PATHS = {
+    "api.anthropic.com": frozenset({"/v1"}),
+    "api.x.ai": frozenset({"/v1"}),
     "api.openai.com": frozenset({"/v1"}),
+    "generativelanguage.googleapis.com": frozenset({"/v1beta/openai"}),
     "api.deepseek.com": frozenset({"", "/v1"}),
     "dashscope.aliyuncs.com": frozenset({"/compatible-mode/v1"}),
+}
+PROVIDER_REQUEST_HEADERS = {
+    "claude": {"anthropic-version": "2023-06-01"},
 }
 MAX_RESPONSE_BYTES = 1_000_000
 SYSTEM_BOUNDARY = (
@@ -167,7 +176,7 @@ class OpenAICompatibleAIProvider:
         if not 1 <= self.timeout <= 120 or not 0 <= self.max_retries <= 3:
             raise AIProviderError(AIProviderErrorCode.UNAVAILABLE, "AI provider retry configuration is invalid.")
         self.provider_name = str(provider_name or "openai_compatible")[:40]
-        self._session = session or (SafePinnedHTTPSession() if custom_endpoint else requests.Session())
+        self._session = session or SafePinnedHTTPSession()
         self._sleep = sleep
         self._monotonic = monotonic
         self._observer = observer or (lambda _event: None)
@@ -257,6 +266,7 @@ class OpenAICompatibleAIProvider:
 
     def _request(self, payload: dict[str, Any]) -> dict[str, Any]:
         headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
+        headers.update(PROVIDER_REQUEST_HEADERS.get(self.provider_name, {}))
         for attempt in range(self.max_retries + 1):
             try:
                 response = self._session.post(

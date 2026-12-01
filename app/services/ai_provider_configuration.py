@@ -13,6 +13,12 @@ from runtime_paths import atomic_write_json, load_json_with_backup
 from services.ai_provider import AIProvider, AIProviderError, UnavailableAIProvider
 from services.ai_secret_storage import AISecretStorage, AISecretStorageError
 from services.openai_compatible_ai_provider import OpenAICompatibleAIProvider, validate_provider_base_url
+from services.safe_ai_http_transport import (
+    DEFAULT_NETWORK_MODE,
+    NETWORK_MODES,
+    SafePinnedHTTPSession,
+    parse_proxy_address,
+)
 
 
 AI_CONFIGURATION_SCHEMA_VERSION = "m9.1-d-profiles-v2"
@@ -20,22 +26,54 @@ LEGACY_PROFILE_SCHEMA_VERSION = "m9.1-c-profiles-v1"
 DEFAULT_PROVIDER = "openai"
 PROVIDER_ALIASES = {"openai_compatible": "openai"}
 PROVIDER_PRESETS: dict[str, dict[str, Any]] = {
+    "claude": {
+        "label": "Claude",
+        "base_url": "https://api.anthropic.com/v1",
+        "model_suggestions": ["claude-opus-5-5"],
+        "default_model": "claude-opus-5-5",
+        "custom_endpoint": False,
+    },
+    "grok": {
+        "label": "Grok",
+        "base_url": "https://api.x.ai/v1",
+        "model_suggestions": ["grok-4.7"],
+        "default_model": "grok-4.7",
+        "custom_endpoint": False,
+    },
     "openai": {
-        "label": "OpenAI", "base_url": "https://api.openai.com/v1",
-        "model_suggestions": ["gpt-4.1-mini", "gpt-4.1"], "custom_endpoint": False,
+        "label": "GPT",
+        "base_url": "https://api.openai.com/v1",
+        "model_suggestions": ["gpt-6.2-astra"],
+        "default_model": "gpt-6.2-astra",
+        "custom_endpoint": False,
+    },
+    "gemini": {
+        "label": "Gemini",
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "model_suggestions": ["gemini-4-hydrogen"],
+        "default_model": "gemini-4-hydrogen",
+        "custom_endpoint": False,
     },
     "deepseek": {
-        "label": "DeepSeek", "base_url": "https://api.deepseek.com",
-        "model_suggestions": ["deepseek-flash", "deepseek-v4-pro"], "custom_endpoint": False,
+        "label": "DeepSeek",
+        "base_url": "https://api.deepseek.com",
+        "model_suggestions": ["deepseek-flash", "deepseek-v4-pro"],
+        "default_model": "deepseek-flash",
+        "custom_endpoint": False,
     },
     "qwen": {
         "label": "阿里云百炼 / 通义千问",
         "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-        "model_suggestions": ["qwen-plus", "qwen-max"], "custom_endpoint": False,
+        "model_suggestions": ["qwen-plus", "qwen-max"],
+        "default_model": "qwen-plus",
+        "custom_endpoint": False,
     },
     "custom": {
-        "label": "自定义 OpenAI-compatible", "base_url": "",
-        "model_suggestions": [], "custom_endpoint": True,
+        "label": "自定义服务商",
+        "base_url": "",
+        "model_suggestions": [],
+        "default_model": "",
+        "custom_endpoint": True,
     },
 }
 
@@ -98,7 +136,10 @@ class AIProviderConfigurationService:
     def update(self, payload: Mapping[str, Any]) -> dict[str, Any]:
         if not isinstance(payload, Mapping):
             raise AIProviderConfigurationError("AI provider configuration payload must be an object.")
-        allowed = {"provider", "base_url", "model", "timeout", "max_retries", "enabled", "api_key", "clear_api_key"}
+        allowed = {
+            "provider", "base_url", "model", "timeout", "max_retries", "enabled",
+            "api_key", "clear_api_key", "display_name", "network_mode", "proxy_address",
+        }
         if set(payload) - allowed:
             raise AIProviderConfigurationError("AI provider configuration contains unsupported fields.")
         try:
@@ -115,9 +156,10 @@ class AIProviderConfigurationService:
         current_profile = dict(profiles.get(provider_id) or {})
         config_fields = {
             key: payload[key]
-            for key in ("base_url", "model", "timeout", "max_retries", "enabled")
+            for key in ("base_url", "model", "timeout", "max_retries", "enabled", "display_name")
             if key in payload
         }
+        network_mode, proxy_address = self._network_settings(document, payload)
         desired_profile = {"provider": provider_id, **current_profile, **config_fields}
         if "base_url" in payload:
             desired_profile.pop("endpoint_identity", None)
@@ -145,13 +187,23 @@ class AIProviderConfigurationService:
         old_secret = storage.read() if storage.is_configured() else None
         old_binding = storage.binding_identity()
         secret_changed = api_key_supplied or clear_api_key
-        profiles[provider_id] = {
+        stored_profile = {
             key: value for key, value in asdict(updated).items() if key not in {"provider", "custom_endpoint"}
         }
+        if provider_id == "custom":
+            display_name = str(payload.get("display_name", current_profile.get("display_name") or "")).strip()
+            if len(display_name) > 80:
+                raise AIProviderConfigurationError("AI provider display name is invalid.")
+            stored_profile["display_name"] = display_name
+        else:
+            stored_profile.pop("display_name", None)
+        profiles[provider_id] = stored_profile
         next_document = {
             "schema_version": AI_CONFIGURATION_SCHEMA_VERSION,
             "selected_provider": provider_id,
             "profiles": profiles,
+            "network_mode": network_mode,
+            "proxy_address": proxy_address,
         }
         try:
             if api_key_supplied:
@@ -193,6 +245,7 @@ class AIProviderConfigurationService:
                 builder = self._builders.get(config.provider) or self._builders.get("openai_compatible")
                 if builder is None:
                     return UnavailableAIProvider(reason="unavailable")
+                network_mode, proxy_address = self._network_settings(self._load_document(), {})
                 arguments = {
                     "api_key": storage.read(
                         expected_endpoint_identity=config.endpoint_identity,
@@ -201,6 +254,10 @@ class AIProviderConfigurationService:
                     "base_url": config.base_url, "model": config.model,
                     "timeout": config.timeout, "max_retries": config.max_retries, "observer": self._observer,
                     "custom_endpoint": config.custom_endpoint, "provider_name": config.provider,
+                    "session": SafePinnedHTTPSession(
+                        network_mode=network_mode,
+                        proxy_address=proxy_address,
+                    ),
                 }
                 return builder(**arguments)
         except (AISecretStorageError, AIProviderError, AIProviderConfigurationError, SharedStorageLockTimeout, TypeError):
@@ -280,6 +337,7 @@ class AIProviderConfigurationService:
         config = self._load_locked()
         document = self._load_document()
         profiles = document.get("profiles") if isinstance(document.get("profiles"), dict) else {}
+        network_mode, proxy_address = self._network_settings(document, {})
         profile_states = {}
         for provider_id in PROVIDER_PRESETS:
             profile = self._normalize({"provider": provider_id, **dict(profiles.get(provider_id) or {})})
@@ -289,9 +347,13 @@ class AIProviderConfigurationService:
                 expected_endpoint_identity=profile.endpoint_identity,
                 allow_legacy_unbound=not profile.custom_endpoint,
             )
+            if provider_id == "custom":
+                state["display_name"] = str((profiles.get(provider_id) or {}).get("display_name") or "")
             profile_states[provider_id] = state
         selected_state = asdict(config)
         selected_state.pop("endpoint_identity", None)
+        if config.provider == "custom":
+            selected_state["display_name"] = str((profiles.get("custom") or {}).get("display_name") or "")
         return {
             **selected_state,
             "schema_version": AI_CONFIGURATION_SCHEMA_VERSION,
@@ -299,13 +361,41 @@ class AIProviderConfigurationService:
             "profiles": profile_states,
             "provider_catalog": [
                 {
-                    "id": provider_id, "label": preset["label"], "base_url": preset["base_url"],
+                    "id": provider_id,
+                    "label": (
+                        str((profiles.get(provider_id) or {}).get("display_name") or "") or preset["label"]
+                        if provider_id == "custom"
+                        else preset["label"]
+                    ),
+                    "base_url": preset["base_url"],
                     "custom_endpoint": preset["custom_endpoint"],
                     "model_suggestions": list(preset["model_suggestions"]),
+                    "default_model": str(preset.get("default_model") or ""),
                 }
                 for provider_id, preset in PROVIDER_PRESETS.items()
             ],
+            "network_mode": network_mode,
+            "proxy_address": proxy_address,
         }
+
+    def _network_settings(self, document: Mapping[str, Any], payload: Mapping[str, Any]) -> tuple[str, str]:
+        mode = str(payload.get("network_mode", document.get("network_mode") or DEFAULT_NETWORK_MODE)).strip().casefold()
+        if mode not in NETWORK_MODES:
+            raise AIProviderConfigurationError("AI network mode is invalid.")
+        raw_proxy = payload.get("proxy_address", document.get("proxy_address") or "")
+        proxy_address = str(raw_proxy or "").strip()
+        if proxy_address:
+            try:
+                parsed = parse_proxy_address(proxy_address)
+            except ValueError as exc:
+                raise AIProviderConfigurationError("AI proxy address is invalid.") from exc
+            if parsed is None:
+                raise AIProviderConfigurationError("AI proxy address is invalid.")
+            host, port = parsed
+            proxy_address = f"{host}:{port}"
+        if mode == "custom" and not proxy_address:
+            raise AIProviderConfigurationError("A custom proxy address is required.")
+        return mode, proxy_address
 
     @staticmethod
     def _validated_identity(stored: object, base_url: str) -> str:

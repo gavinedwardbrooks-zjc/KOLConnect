@@ -57,6 +57,8 @@
     if (sendFooter) sendFooter.hidden = manage;
     const ai = document.querySelector(".mail-workspace-ai");
     if (ai) ai.hidden = manage;
+    const title = $("mail-workspace-title");
+    if (title) title.textContent = manage ? t("mailWorkspaceManageTemplates") : t("mailWorkspaceTitle");
   }
   function setBusy(value) {
     state.busy = value;
@@ -146,12 +148,31 @@
     updateSelectedTemplateLabel();
     updateTemplateActions();
   }
+  function templateLanguageLabel(language) {
+    const value = String(language || "").trim();
+    if (value === "pt-BR") return t("mailWorkspaceLanguagePortuguese");
+    if (value === "zh-CN") return t("mailWorkspaceLanguageChinese");
+    if (value === "en") return t("mailWorkspaceLanguageEnglish");
+    return value || t("mailWorkspaceLanguageEnglish");
+  }
   function updateSelectedTemplateLabel() {
     const selected = selectedTemplate();
     const label = $("mail-workspace-selected-template");
-    if (label) label.textContent = selected ? selected.name : t("mailWorkspaceChooseTemplate");
+    if (label) {
+      label.textContent = selected
+        ? t("mailWorkspaceCurrentTemplate", { name: selected.name, language: templateLanguageLabel(selected.language) })
+        : t("mailWorkspaceChooseTemplate");
+    }
     const switchButton = $("mail-workspace-switch-template");
     if (switchButton) switchButton.disabled = (state.rankedTemplates || []).length < 2 || state.busy;
+  }
+  function openManageTemplates() {
+    state.mode = "manage_templates";
+    syncModeUi();
+    const title = $("mail-workspace-title");
+    if (title) title.textContent = t("mailWorkspaceManageTemplates");
+    setStatus(t("mailWorkspaceManageReady"));
+    return loadTemplates(state.generation);
   }
   function autoSelectTemplate() {
     const chosen = selector()?.selectMailTemplate(state.templates, profileFilters()) || state.rankedTemplates[0] || null;
@@ -485,6 +506,7 @@
     $("mail-workspace-preview-button")?.addEventListener("click", () => preview().catch(global.KOLConnectApp.showError));
     $("mail-workspace-send")?.addEventListener("click", () => send().catch(global.KOLConnectApp.showError));
     $("mail-workspace-switch-template")?.addEventListener("click", () => switchTemplate().catch(global.KOLConnectApp.showError));
+    $("mail-workspace-open-manage-templates")?.addEventListener("click", () => openManageTemplates().catch(global.KOLConnectApp.showError));
     $("mail-workspace-confirm")?.addEventListener("change", event => { $("mail-workspace-send").disabled = !state.preview || !event.target.checked; });
     ["mail-workspace-language", "mail-workspace-template-tone", "mail-workspace-template-audience"].forEach(id => $(id)?.addEventListener("change", () => loadTemplates(state.generation).catch(global.KOLConnectApp.showError)));
     $("mail-workspace-template")?.addEventListener("change", updateTemplateActions);

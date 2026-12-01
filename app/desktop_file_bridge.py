@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import base64
 import binascii
+import os
 import re
 import socket
+import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 from urllib.error import URLError
@@ -36,6 +38,10 @@ class DesktopFileBridge:
 
     def bind_window(self, window: Any) -> None:
         self._window = window
+
+    def open_external_url(self, url: object = "") -> dict[str, object]:
+        """Open an allowlisted homepage in the system browser, not the in-app webview."""
+        return open_system_browser(url)
 
     def local_service_status(self, page_url: object = "") -> dict[str, object]:
         """Return safe desktop-local service diagnostics without exposing user data."""
@@ -257,3 +263,30 @@ def _decode_xlsx_payload(value: object) -> bytes:
     if not payload:
         raise ValueError("empty payload")
     return payload
+
+AUTHOR_HOMEPAGE_URL = "https://github.com/gavinedwardbrooks-zjc"
+
+
+def open_system_browser(
+    url: object,
+    *,
+    launcher: Callable[[str], None] | None = None,
+) -> dict[str, object]:
+    """Open only the allowlisted author homepage in the operating system browser."""
+    target = str(url or "").strip()
+    if target != AUTHOR_HOMEPAGE_URL:
+        return {"ok": False, "error": "URL is not allowed."}
+    try:
+        (launcher or _launch_system_browser)(target)
+    except OSError:
+        return {"ok": False, "error": "Unable to open the system browser."}
+    return {"ok": True, "url": target}
+
+
+def _launch_system_browser(url: str) -> None:
+    if sys.platform == "win32":
+        os.startfile(url)  # type: ignore[attr-defined]
+        return
+    command = ["open", url] if sys.platform == "darwin" else ["xdg-open", url]
+    subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+

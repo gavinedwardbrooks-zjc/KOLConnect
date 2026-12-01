@@ -1557,7 +1557,10 @@
     retryMailOptionsButton.hidden = !new Set(["offline", "error"]).has(state.mailOptionsState);
     openMailButton.disabled = state.mailDraftPending || !templateAuthoritySelect.value || !mailAccountSelect.value;
     const selected = selectedMailTemplate();
-    selectedTemplateLabel.textContent = selected ? `将使用模板：${selected.name}` : "尚未匹配到适用模板";
+    const languageLabels = { en: "英语", "pt-BR": "葡萄牙语（巴西）", "zh-CN": "中文（简体）" };
+    selectedTemplateLabel.textContent = selected
+      ? `当前模板：${selected.name} · ${languageLabels[selected.language] || selected.language || "英语"}`
+      : "尚未匹配到适用模板";
     switchTemplateButton.disabled = (state.mailOptions?.templates || []).length < 2 || state.mailDraftPending;
     if (!(state.mailOptions?.templates || []).length) mailHint.textContent = "没有适用模板。请进入模板管理创建对应语言的模板。";
   };

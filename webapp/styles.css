@@ -24,6 +24,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   font-family: "Microsoft YaHei", "SimSun", sans-serif;
@@ -483,6 +487,47 @@ body {
 
 .feishu-sync-summary {
   margin-top: 16px;
+  display: grid;
+  gap: 10px;
+}
+
+.settings-backup-summary.feishu-sync-summary > .feishu-sync-row,
+.feishu-sync-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(12rem, 1fr);
+  gap: 8px 16px;
+  align-items: start;
+}
+
+.feishu-sync-row-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  min-width: 0;
+}
+
+.feishu-sync-row-main dt {
+  flex: 1 1 11rem;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.feishu-sync-nowrap {
+  white-space: nowrap;
+}
+
+.feishu-sync-count {
+  margin: 0;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.feishu-sync-help {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.92em;
+  line-height: 1.45;
 }
 
 #feishu-sync-result[data-status="partial"],
@@ -3859,6 +3904,16 @@ button {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+#settings-title-text,
+#settings-app-version {
+  cursor: pointer;
+}
+
+#settings-title-text.is-author-link {
+  color: var(--primary-dark);
+  text-decoration: underline;
 }
 .dashboard-v2-action-controls {
   display: flex;

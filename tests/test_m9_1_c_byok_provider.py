@@ -88,11 +88,23 @@ class ByokProviderTests(unittest.TestCase):
     def test_catalog_exposes_fixed_official_presets_and_manual_custom_profile(self):
         config = self.service().client_configuration()
         catalog = {item["id"]: item for item in config["provider_catalog"]}
+        self.assertEqual("https://api.anthropic.com/v1", catalog["claude"]["base_url"])
+        self.assertEqual("claude-opus-5-5", catalog["claude"]["default_model"])
+        self.assertEqual("https://api.x.ai/v1", catalog["grok"]["base_url"])
+        self.assertEqual("grok-4.7", catalog["grok"]["default_model"])
         self.assertEqual("https://api.openai.com/v1", catalog["openai"]["base_url"])
+        self.assertEqual("GPT", catalog["openai"]["label"])
+        self.assertEqual("gpt-6.2-astra", catalog["openai"]["default_model"])
+        self.assertEqual("https://generativelanguage.googleapis.com/v1beta/openai", catalog["gemini"]["base_url"])
+        self.assertEqual("gemini-4-hydrogen", catalog["gemini"]["default_model"])
         self.assertEqual("https://api.deepseek.com", catalog["deepseek"]["base_url"])
+        self.assertEqual("deepseek-flash", catalog["deepseek"]["default_model"])
         self.assertEqual("https://dashscope.aliyuncs.com/compatible-mode/v1", catalog["qwen"]["base_url"])
         self.assertTrue(catalog["custom"]["custom_endpoint"])
         self.assertEqual([], catalog["custom"]["model_suggestions"])
+        self.assertEqual("auto", config["network_mode"])
+        self.assertEqual("", config["proxy_address"])
+        self.assertNotEqual("grok-4", catalog["grok"]["default_model"])
 
     def test_provider_switch_keeps_keys_and_models_isolated(self):
         service = self.service()
