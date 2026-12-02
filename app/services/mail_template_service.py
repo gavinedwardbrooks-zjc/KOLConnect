@@ -218,7 +218,7 @@ class MailTemplateService:
         draft_type = self._draft_type(payload.get("draft_type"))
         language = normalize_language_tag(payload.get("language"))
         name = self._text(payload.get("name"), "模板名称", 200, False)
-        tone = self._text(payload.get("tone"), "语气", 80, False)
+        tone = self._text(payload.get("tone") or "professional", "语气", 80, True) or "professional"
         audience_type = self._audience_type(payload.get("audience_type", "all"))
         subject = self._text(payload.get("subject_template"), "主题模板", SUBJECT_LIMIT, True)
         body = self._text(payload.get("body_template"), "正文模板", BODY_LIMIT, False, header=False)

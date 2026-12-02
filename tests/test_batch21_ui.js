@@ -31,7 +31,7 @@ assert.match(html, /id="mail-workspace-manage-panel"/);
 assert.match(html, /id="mail-workspace-template"/);
 assert.match(html, /id="mail-workspace-template-name"/);
 assert.match(html, /id="mail-workspace-template-language"/);
-assert.match(html, /id="mail-workspace-editor-tone"/);
+assert.doesNotMatch(html, /id="mail-workspace-editor-tone"/);
 assert.match(workspace, /isManageMode\(\)/);
 assert.match(workspace, /\["mail-workspace-account", "mail-workspace-recipient"\][\s\S]*field\.hidden = manage/);
 assert.match(workspace, /if \(ai\) ai\.hidden = manage/);
@@ -55,7 +55,7 @@ assert.match(followUp, /\/api\/mail\/follow-up\/history/);
 assert.match(html, /id="mail-followup-history-panel"/);
 assert.match(html, /data-page="mail-follow-up"[\s\S]*id="mail-followup-refresh"/);
 assert.match(html, /data-primary="mail"[^>]*data-i18n="navMail">邮件</);
-assert.match(html, /data-page="mail-follow-up"[^>]*data-i18n="navMailFollowUp" hidden>邮件跟进</);
+assert.doesNotMatch(html, /data-i18n="navMailFollowUp"/);
 
 const sandbox = { window: { KOLConnectCreatorLanguage: null } };
 sandbox.global = sandbox.window;

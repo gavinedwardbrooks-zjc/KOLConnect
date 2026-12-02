@@ -2,7 +2,7 @@
   "use strict";
 
   const CATALOG = [
-    ["en", "English", "英语", ["英文", "english", "en-us", "en-gb", "en_us", "en_gb", "eng"]],
+    ["en", "English", "英文", ["英语", "english", "en-us", "en-gb", "en_us", "en_gb", "eng"]],
     ["pt", "Portuguese", "葡萄牙语", ["葡语", "portuguese", "português", "portugues", "pt-br", "pt_br", "pt-pt", "pt_pt", "por"]],
     ["es", "Spanish", "西班牙语", ["西语", "spanish", "español", "espanol", "es-mx", "es_mx", "es-es", "es_es", "spa"]],
     ["zh", "Chinese", "中文", ["汉语", "中文简体", "简体中文", "繁体中文", "中文繁体", "chinese", "zh-cn", "zh_cn", "zh-tw", "zh_tw", "zh-hans", "zh-hant", "zh_hans", "zh_hant", "cmn", "chi"]],
@@ -58,11 +58,30 @@
     return String(uiLanguage || "").trim().toLowerCase().startsWith("en");
   }
 
+  function preservedLanguageTag(value) {
+    const raw = String(value || "").trim();
+    if (!raw) return "";
+    const compact = raw.replace(/_/g, "-");
+    if (/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){1,3}$/.test(compact)) {
+      const parts = compact.split("-");
+      return [parts[0].toLowerCase(), ...parts.slice(1).map(part => {
+        if (part.length === 4 && /^[A-Za-z]+$/.test(part)) return part[0].toUpperCase() + part.slice(1).toLowerCase();
+        if (part.length === 2 && /^[A-Za-z]+$/.test(part)) return part.toUpperCase();
+        return part.toLowerCase();
+      })].join("-");
+    }
+    return normalizeCreatorLanguage(raw);
+  }
+
   function formatCreatorLanguage(code, uiLanguage) {
-    const normalized = normalizeCreatorLanguage(code);
+    const raw = String(code || "").trim();
+    const normalized = normalizeCreatorLanguage(raw);
     if (!normalized) return "";
+    const stored = preservedLanguageTag(raw);
+    let displayCode = stored || normalized;
+    if (displayCode.toLowerCase() === normalized || !displayCode.includes("-")) displayCode = normalized;
     const name = LABELS[normalized][isEnglishUi(uiLanguage) ? "en" : "zh"];
-    return isEnglishUi(uiLanguage) ? `${normalized} (${name})` : `${normalized}（${name}）`;
+    return isEnglishUi(uiLanguage) ? `${name} (${displayCode})` : `${name}（${displayCode}）`;
   }
 
   function languageOptions(uiLanguage) {
@@ -185,8 +204,9 @@
 
   function fillLanguageSelect(select, { value, uiLanguage, includeEmpty = true, emptyLabel = "" } = {}) {
     if (!select) return;
-    const current = normalizeCreatorLanguage(value != null ? value : select.value);
     const raw = String(value != null ? value : select.value || "").trim();
+    const stored = preservedLanguageTag(raw) || raw;
+    const current = normalizeCreatorLanguage(raw);
     select.replaceChildren();
     if (includeEmpty) {
       const empty = document.createElement("option");
@@ -200,14 +220,17 @@
       node.textContent = option.label;
       select.appendChild(node);
     }
-    if (current) {
-      select.value = current;
-    } else if (raw) {
+    const exact = stored || raw;
+    if (exact && ![...select.options].some(option => option.value === exact)) {
       const extra = document.createElement("option");
-      extra.value = raw;
-      extra.textContent = raw;
+      extra.value = exact;
+      extra.textContent = formatCreatorLanguage(exact, uiLanguage) || exact;
       select.appendChild(extra);
-      select.value = raw;
+      select.value = exact;
+    } else if (exact && [...select.options].some(option => option.value === exact)) {
+      select.value = exact;
+    } else if (current) {
+      select.value = current;
     } else {
       select.value = "";
     }
@@ -217,6 +240,7 @@
     codes: CODES,
     normalize: normalizeCreatorLanguage,
     format: formatCreatorLanguage,
+    preserved: preservedLanguageTag,
     options: languageOptions,
     extractOfficial: extractOfficialLanguage,
     detect: detectCreatorLanguage,

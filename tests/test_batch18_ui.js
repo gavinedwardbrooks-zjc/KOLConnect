@@ -89,6 +89,9 @@ assert.deepEqual(
   ["en", "pt", "es", "zh", "ja", "ko", "id", "th", "vi", "fr", "de", "it", "ar", "hi", "ru", "tr", "ms"],
 );
 assert.equal(language.normalize("英语"), "en");
+assert.equal(language.normalize("英文"), "en");
+assert.equal(language.format("zh-CN", "zh"), "中文（zh-CN）");
+assert.equal(language.preserved("pt-BR"), "pt-BR");
 assert.equal(language.normalize("English"), "en");
 assert.equal(language.normalize("en"), "en");
 assert.equal(language.normalize("葡语"), "pt");
@@ -99,8 +102,8 @@ assert.equal(language.normalize("pt-BR"), "pt");
 assert.equal(language.normalize("中文"), "zh");
 assert.equal(language.normalize("汉语"), "zh");
 assert.equal(language.normalize("Chinese"), "zh");
-assert.equal(language.format("葡萄牙语", "zh"), "pt（葡萄牙语）");
-assert.equal(language.format("en", "en"), "en (English)");
+assert.equal(language.format("葡萄牙语", "zh"), "葡萄牙语（pt）");
+assert.equal(language.format("en", "en"), "English (en)");
 assert.equal(language.mailLanguageFromCreator("pt"), "pt-BR");
 assert.equal(language.mailLanguageFromCreator("zh"), "zh-CN");
 assert.equal(language.mailLanguageFromCreator("en"), "en");

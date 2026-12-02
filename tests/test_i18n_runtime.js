@@ -145,7 +145,7 @@ for (const key of staticKeys) {
   );
 }
 assert.match(html, /data-i18n="navDiscoverCreators"/);
-assert.match(html, /data-i18n="navMailFollowUp"/);
+assert.match(appSource, /navMailFollowUp/);
 assert.match(fs.readFileSync(path.join(root, "webapp", "core", "page-registry.js"), "utf8"), /refreshCurrent\(\)/);
 assert.match(fs.readFileSync(path.join(root, "webapp", "pages", "mail-follow-up.js"), "utf8"), /mailFollowupWaitingMe/);
 assert.doesNotMatch(fs.readFileSync(path.join(root, "webapp", "pages", "mail-follow-up.js"), "utf8"), /textContent = "待我回复"/);
@@ -184,7 +184,7 @@ for (const key of new Set(campaignDetailKeys)) {
   assert.ok(dictionaries.zh[key], `Campaign Detail key ${key} must have a Chinese value`);
   assert.ok(dictionaries.en[key], `Campaign Detail key ${key} must have an English value`);
 }
-const campaignDetailMarkup = html.match(/<section class="page" data-page="campaign-detail">[\s\S]*?<\/section>\s*<section class="page workspace-narrow" data-page="mail">/)?.[0] || "";
+const campaignDetailMarkup = html.match(/<section class="page" data-page="campaign-detail">[\s\S]*?<\/section>\s*<section class="page workspace-narrow" data-page="mail-accounts">/)?.[0] || "";
 const campaignDetailStaticKeys = [...campaignDetailMarkup.matchAll(/data-i18n="(campaignDetail[A-Za-z0-9]+)"/g)].map(match => match[1]);
 for (const key of new Set(campaignDetailStaticKeys)) {
   assert.ok(dictionaries.zh[key], `Campaign Detail static key ${key} must have a Chinese value`);

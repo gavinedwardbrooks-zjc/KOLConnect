@@ -20,13 +20,13 @@ function testInformationArchitectureAndSingleMailAccountForm() {
   const secondaryByPrimary = primary => [...html.matchAll(new RegExp(`class="nav-btn nav-sub"[^>]*data-primary="${primary}"[^>]*>([^<]+)<\\/button>`, "g"))]
     .map(match => match[1].trim());
   assert.deepEqual(secondaryByPrimary("scrape"), ["邮箱抓取", "审核结果", "链接清洗"]);
-  assert.deepEqual(secondaryByPrimary("mail"), ["产品", "Agency", "Campaign", "邮件", "邮件跟进"]);
+  assert.deepEqual(secondaryByPrimary("mail"), ["产品", "Agency", "Campaign", "邮件"]);
   assert.deepEqual(secondaryByPrimary("settings"), ["Chrome 账号", "邮箱账户", "日志"]);
   assert.match(html, /data-page="scrape" data-primary="scrape"[^>]*>邮箱抓取</);
   assert.match(html, /data-page="mail-accounts" data-primary="settings" data-i18n="navMailAccounts">邮箱账户</);
   assert.equal(count(html, 'id="mail-accounts-list"'), 1, "mail account form must have one owner");
   assert.equal(count(html, 'id="mail-add-account"'), 1);
-  assert.match(html, /data-page="mail"[\s\S]*id="mail-inbox-sync"/);
+  assert.match(html, /data-page="mail-follow-up"[\s\S]*id="mail-inbox-sync"/);
   assert.match(html, /data-page="mail-accounts"[\s\S]*id="mail-accounts-list"/);
 }
 

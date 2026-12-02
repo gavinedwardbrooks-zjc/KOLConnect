@@ -120,7 +120,7 @@ function createHarness() {
     URLSearchParams,
   });
   element("mail-workspace-language").value = "pt-BR";
-  element("mail-workspace-tone").value = "friendly";
+  element("mail-workspace-template-language").value = "pt-BR";
   return {
     element,
     requests,
@@ -145,7 +145,6 @@ async function run() {
     draft_type: "initial_outreach",
     language: "pt-BR",
     name: "用户模板",
-    tone: "friendly",
     audience_type: "all",
     subject_template: "Hello {{creator_name}}",
     body_template: "Campaign {{campaign_name}} costs 0.",

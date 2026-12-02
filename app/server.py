@@ -160,6 +160,7 @@ from http_handlers import (
     feishu_delete_handler,
     feishu_sync_handler,
     google_sheets_handler,
+    mail_assist_handler,
     mail_draft_ai_handler,
     mail_follow_up_handler,
     mail_send_handler,
@@ -347,6 +348,7 @@ HANDLERS = [
     feishu_delete_handler,
     feishu_sync_handler,
     google_sheets_handler,
+    mail_assist_handler,
     mail_draft_ai_handler,
     mail_send_handler,
     mail_workspace_handler,
@@ -3206,6 +3208,11 @@ class Handler(BaseHTTPRequestHandler):
                 "get_agency_contact_options": get_agency_contact_options,
                 "get_four_table_feishu_config": get_four_table_feishu_config,
                 "get_mail_connection_factory": get_mail_connection_factory,
+                "enabled_mail_accounts": lambda: [
+                    normalize_mail_account(item)
+                    for item in (STATE.get("mail", {}).get("accounts", []) if isinstance(STATE.get("mail"), dict) else [])
+                    if isinstance(item, dict)
+                ],
                 "mail_send": get_mail_send_service(),
                 "mail_templates": get_mail_template_service(),
                 "mail_ai_drafts": get_mail_ai_draft_service(),

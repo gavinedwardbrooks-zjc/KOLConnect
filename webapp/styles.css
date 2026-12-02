@@ -2105,13 +2105,20 @@ button {
 .settings-category-tab { border: 0; border-radius: 10px; padding: 9px 13px; background: transparent; color: var(--muted); font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .settings-category-tab.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-soft); }
 
-.page[data-page="mail"] { min-width: 0; max-width: 100%; }
+.page[data-page="mail"],
+.page[data-page="mail-follow-up"] { min-width: 0; max-width: 100%; }
 .page[data-page="mail"] .section-card,
+.page[data-page="mail-follow-up"] .section-card,
 .page[data-page="mail"] .mail-list-heading,
+.page[data-page="mail-follow-up"] .mail-list-heading,
 .page[data-page="mail"] .mail-list-controls,
-.page[data-page="mail"] .mail-pagination { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.page[data-page="mail-follow-up"] .mail-list-controls,
+.page[data-page="mail"] .mail-pagination,
+.page[data-page="mail-follow-up"] .mail-pagination { min-width: 0; max-width: 100%; box-sizing: border-box; }
 .page[data-page="mail"] .mail-account-header-main,
-.page[data-page="mail"] .mail-account-header-main strong { min-width: 0; overflow-wrap: anywhere; }
+.page[data-page="mail-follow-up"] .mail-account-header-main,
+.page[data-page="mail"] .mail-account-header-main strong,
+.page[data-page="mail-follow-up"] .mail-account-header-main strong { min-width: 0; overflow-wrap: anywhere; }
 
 .mail-message-item {
   border: 1px solid var(--border);
@@ -4112,4 +4119,47 @@ button.mail-message-item:hover {
 .mail-history-item h3 {
   margin: 0 0 4px;
   font-size: 15px;
+}
+
+
+/* Batch 22: thin assistive mail surfaces */
+.mail-assist-checklist {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+}
+.mail-assist-checklist h3 {
+  margin: 0 0 0.4rem;
+  font-size: 0.95rem;
+}
+.mail-assist-checklist ul,
+.mail-assist-drafts-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+.mail-assist-checklist li,
+.mail-assist-draft-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  align-items: baseline;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+.mail-inbox-preclass {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.mail-inbox-preclass.is-notification { opacity: 0.85; }
+.mail-extract-panel {
+  margin-top: 0.8rem;
+  display: grid;
+  gap: 0.5rem;
 }

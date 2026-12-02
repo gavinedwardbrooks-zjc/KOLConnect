@@ -240,6 +240,94 @@
     empty.hidden = queuedGroups.length !== 0;
   }
 
+  function renderChecklistList(id, items) {
+    const node = element(id);
+    if (!node) return;
+    node.replaceChildren();
+    if (!items.length) {
+      const empty = document.createElement("li");
+      empty.textContent = t("mailAssistEmptyList");
+      node.appendChild(empty);
+      return;
+    }
+    items.forEach(item => {
+      const row = document.createElement("li");
+      const name = document.createElement("strong");
+      name.textContent = item.creator_name || item.correspondent_email || t("unnamedCreator");
+      const meta = document.createElement("span");
+      const days = Number.isInteger(item.days_waiting) ? t("mailAssistDaysWaiting", { days: item.days_waiting }) : "";
+      meta.textContent = [item.correspondent_email, item.last_mail_at, days].filter(Boolean).join(" · ");
+      row.append(name, meta);
+      node.appendChild(row);
+    });
+  }
+
+  async function loadChecklist() {
+    try {
+      const data = await global.KOLConnectAPI.get("/api/mail/assist/checklist", { signal: resources?.signal });
+      renderChecklistList("mail-assist-needs-reply", data.needs_reply || []);
+      renderChecklistList("mail-assist-long-waiting", data.long_waiting || []);
+      renderChecklistList("mail-assist-can-advance", data.can_advance || []);
+    } catch (error) {
+      ["mail-assist-needs-reply", "mail-assist-long-waiting", "mail-assist-can-advance"].forEach(id => {
+        const node = element(id);
+        if (node) node.replaceChildren();
+      });
+    }
+  }
+
+  async function loadCampaignOptions() {
+    const select = element("mail-assist-campaign");
+    if (!select) return;
+    const current = select.value;
+    const data = await global.KOLConnectAPI.get("/api/mail/assist/campaigns", { signal: resources?.signal });
+    select.replaceChildren(new Option(t("mailAssistChooseCampaign"), ""));
+    (data.campaigns || []).forEach(item => select.add(new Option(item.name || item.campaign_id, item.campaign_id)));
+    if (current) select.value = current;
+  }
+
+  function renderAssistDrafts(result) {
+    const list = element("mail-assist-drafts-list");
+    const status = element("mail-assist-drafts-status");
+    if (status) {
+      const count = (result.drafts || []).length;
+      const skipped = (result.skipped || []).length;
+      status.textContent = [t("mailAssistDraftsReady", { count }), skipped ? t("mailAssistDraftsSkipped", { count: skipped }) : ""]
+        .filter(Boolean).join(" ");
+    }
+    if (!list) return;
+    list.replaceChildren();
+    (result.drafts || []).forEach(draft => {
+      const row = document.createElement("div");
+      row.className = "mail-assist-draft-item";
+      const title = document.createElement("strong");
+      title.textContent = `${draft.creator_name || draft.email} · ${draft.subject || ""}`;
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "soft-btn compact-btn";
+      open.textContent = t("mailAssistOpenDraft");
+      open.addEventListener("click", () => {
+        global.KOLConnectMailWorkspace?.open({
+          creatorId: draft.creator_id,
+          creatorName: draft.creator_name,
+          recipientEmail: draft.email,
+          draftId: draft.draft_id,
+          language: draft.language,
+          draftType: "initial_outreach",
+        });
+      });
+      row.append(title, open);
+      list.appendChild(row);
+    });
+  }
+
+  async function generateCampaignDrafts() {
+    const campaignId = element("mail-assist-campaign")?.value.trim();
+    if (!campaignId) throw new Error(t("mailAssistNoCampaign"));
+    const data = await global.KOLConnectAPI.post(`/api/campaigns/${encodeURIComponent(campaignId)}/assist/initial-drafts`, { auto_send: false }, { signal: resources?.signal });
+    renderAssistDrafts(data);
+  }
+
   async function load() {
     const data = await global.KOLConnectAPI.get("/api/mail/follow-up", { signal: resources?.signal });
     const rawGroups = Array.isArray(data.groups) ? data.groups : [];
@@ -247,6 +335,7 @@
       ? data.creator_groups
       : rawGroups;
     render();
+    await Promise.all([loadChecklist(), loadCampaignOptions().catch(() => {})]);
   }
 
   async function loadExportQueue() {
@@ -347,6 +436,7 @@
     },
     bind() {
       resources.listen(element("mail-followup-refresh"), "click", () => load().catch(app().showError));
+      resources.listen(element("mail-assist-generate-drafts"), "click", () => generateCampaignDrafts().catch(app().showError));
       resources.listen(element("mail-followup-list"), "click", event => {
         const actionButton = event.target.closest("[data-followup-action]");
         if (actionButton?.dataset.followupAction === "history") {

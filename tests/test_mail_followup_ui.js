@@ -29,7 +29,7 @@ assert.doesNotMatch(pageSource, /user-select|webkit-user-select/);
 assert.doesNotMatch(styles, /\.mail-followup-table[^}]*user-select\s*:\s*none/i);
 assert.match(styles, /\.mail-followup-actions/);
 assert.match(html, /id="mail-sync-crm-replies"[^>]*>同步回复状态到飞书表</);
-assert.match(html, /data-page="mail"[\s\S]*id="mail-followup-google-sheets"[^>]*>同步邮件跟进到 Google Sheets</);
+assert.match(html, /data-page="mail-follow-up"[\s\S]*id="mail-followup-google-sheets"[^>]*>同步邮件跟进到 Google Sheets</);
 assert.match(html, /data-page="mail-follow-up"[\s\S]*id="mail-followup-refresh"[^>]*>刷新</);
 assert.doesNotMatch(html, /同步回复状态到达人表/);
 assert.match(appSource, /mail-sync-crm-replies[\s\S]*apiPost\("\/api\/mail\/inbox\/sync-crm-replies", \{\}\)/);

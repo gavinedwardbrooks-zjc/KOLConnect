@@ -16,6 +16,11 @@ from services.ai_provider import AIProviderError, AIProviderErrorCode, AIRequest
 from services.creator_intelligence_service import CreatorIntelligenceService
 from services.creator_summary_service import CreatorSummaryService
 from services.openai_compatible_ai_provider import validate_json_schema
+from services.operator_ai_copy import (
+    OPERATOR_LANGUAGE_INSTRUCTION,
+    humanize_limitation,
+    sanitize_decision,
+)
 
 
 CREATOR_DECISION_INPUT_SCHEMA_VERSION = "m9.1-b-input-v1"
@@ -54,7 +59,9 @@ Use only supplied facts. Do not infer missing values, identities, prices, perfor
 Keep metrics separated by account and platform. Never add monetary values across currencies.
 Without explicit decision_context, provide only a general recommendation based on recorded evidence.
 If evidence is insufficient, recommendation must be insufficient_data and confidence must be low.
-Return JSON matching the supplied output schema."""
+""" + OPERATOR_LANGUAGE_INSTRUCTION + """
+Return JSON matching the supplied output schema. JSON keys stay in English; summary, reasons, risks, missing_information, and suggested_next_actions must be fluent Simplified Chinese with no internal field names.
+"""
 
 
 class CreatorDecisionReader(Protocol):
@@ -249,7 +256,7 @@ class CreatorAIDecisionService:
             "trace_id": response.metadata.trace_id,
             "input_fingerprint": fingerprint,
             "status": "success",
-            "decision": response.value,
+            "decision": sanitize_decision(response.value),
             "diagnostics": {
                 "latency_ms": response.metadata.latency_ms,
                 "input_schema_version": response.metadata.input_schema_version,
@@ -464,8 +471,12 @@ class CreatorAIDecisionService:
 
     @staticmethod
     def _insufficient_decision(limitations: list[str]) -> dict[str, Any]:
-        missing = [item for item in limitations if item.startswith(("missing_", "account_metrics_missing"))][:8]
-        return {
+        missing = [
+            humanize_limitation(item)
+            for item in limitations
+            if str(item).startswith(("missing_", "account_metrics_missing"))
+        ][:8]
+        return sanitize_decision({
             "recommendation": "insufficient_data",
             "confidence": "low",
             "summary": "现有记录不足以形成可靠的合作判断。",
@@ -473,7 +484,7 @@ class CreatorAIDecisionService:
             "risks": ["基于不完整数据作出结论可能产生误导。"],
             "missing_information": missing or ["需要更多可验证的账号表现数据。"],
             "suggested_next_actions": ["补充或更新账号级公开表现数据后重新判断。"],
-        }
+        })
 
     @staticmethod
     def _decision_context(value: object) -> dict[str, Any] | None:

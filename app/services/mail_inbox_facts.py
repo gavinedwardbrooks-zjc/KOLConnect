@@ -12,6 +12,12 @@ from email.policy import default
 from email.utils import getaddresses, parsedate_to_datetime
 
 from services.mail_connection_service import open_imap_connection
+from services.mail_collaboration import (
+    is_non_collaboration_sender,
+    is_suppressed_message,
+    load_preferences,
+    message_keys,
+)
 
 LOOKBACK_DAYS = 30
 MAX_FIRST_SYNC_MESSAGES = 200
@@ -309,12 +315,24 @@ def reconcile_creator_matches(factory) -> dict[str, int]:
 
 def _persist_observation(factory, account_id: str, mailbox_id: str, uidvalidity: str,
                          uid: str, raw: bytes, observed_at: str, own_addresses: set[str],
-                         direction: str) -> tuple[bool, dict]:
+                         direction: str, preferences=None) -> tuple[bool, dict]:
     message = message_from_bytes(raw, policy=default)
     addresses = {role: _addresses(message, role.title()) for role in ("from", "to", "cc")}
     sender = addresses["from"][0][1] if len(addresses["from"]) == 1 else ""
     to_addresses = [address for address, _normalized in addresses["to"]]
     cc_addresses = [address for address, _normalized in addresses["cc"]]
+    prefs = preferences if preferences is not None else load_preferences()
+    keys = message_keys(
+        rfc_message_id=message.get("Message-ID"),
+        mailbox_id=mailbox_id,
+        uidvalidity=uidvalidity,
+        imap_uid=uid,
+        mail_account_id=account_id,
+    )
+    if is_suppressed_message(prefs, keys) or (
+        direction == "inbound" and sender and is_non_collaboration_sender(prefs, sender)
+    ):
+        return False, {"mail_message_id": "", "suppressed": True, "from_email": sender, "direction": direction}
     with factory.read_connection() as connection:
         existing = connection.execute(
             "SELECT mail_message_id FROM mail_message_observations WHERE mailbox_id=? AND uidvalidity=? AND imap_uid=?",
@@ -370,6 +388,7 @@ def _sync_mailbox(account: dict, factory, *, folder_name: str, role: str, direct
     account_id, identity_key = mail_account_identity(account)
     own_addresses = {normalize_address(account.get(key)) for key in ("email", "username")}
     own_addresses.discard("")
+    collaboration_preferences = load_preferences()
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     observed_at = _iso(now)
     mailbox_id = f"mailbox_{hashlib.sha256((account_id + ':' + folder_name).encode()).hexdigest()[:32]}"
@@ -417,6 +436,7 @@ def _sync_mailbox(account: dict, factory, *, folder_name: str, role: str, direct
             raw, _metadata = _fetch_payload(mailbox, uid, "(BODY.PEEK[])")
             created, fact = _persist_observation(
                 factory, account_id, mailbox_id, validity, uid, raw, observed_at, own_addresses, direction,
+                collaboration_preferences,
             )
             if created:
                 fresh.append({"uid": uid, **fact, "raw": raw})

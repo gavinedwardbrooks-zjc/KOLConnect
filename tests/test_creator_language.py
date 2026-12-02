@@ -17,6 +17,7 @@ from app.domain.creator_language import (  # noqa: E402
     detect_from_profile_page,
     extract_official_language,
     normalize_creator_language,
+    preserved_language_tag,
 )
 
 
@@ -51,10 +52,13 @@ class CreatorLanguageTests(unittest.TestCase):
         self.assertIsNone(normalize_creator_language("Klingon"))
 
     def test_labels_are_consistent_in_chinese_and_english(self) -> None:
-        self.assertEqual("en（英语）", creator_language_label("English", "zh"))
-        self.assertEqual("en (English)", creator_language_label("英语", "en"))
-        self.assertEqual("pt（葡萄牙语）", creator_language_label("葡萄牙语", "zh"))
-        self.assertEqual("pt (Portuguese)", creator_language_label("pt-BR", "en"))
+        self.assertEqual("英文（en）", creator_language_label("English", "zh"))
+        self.assertEqual("English (en)", creator_language_label("英语", "en"))
+        self.assertEqual("葡萄牙语（pt）", creator_language_label("葡萄牙语", "zh"))
+        self.assertEqual("Portuguese (pt-BR)", creator_language_label("pt-BR", "en"))
+        self.assertEqual("中文（zh-CN）", creator_language_label("zh-CN", "zh"))
+        self.assertEqual("pt-BR", preserved_language_tag("pt-BR"))
+        self.assertEqual("zh-CN", preserved_language_tag("zh-CN"))
         values = [item["value"] for item in creator_language_options("zh")]
         self.assertEqual(list(CREATOR_LANGUAGE_CODES), values)
 

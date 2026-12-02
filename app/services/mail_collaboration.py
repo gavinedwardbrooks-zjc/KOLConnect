@@ -38,9 +38,28 @@ _AUTOMATED_LOCAL_PREFIXES = (
 _AUTOMATED_NAME_MARKERS = (
     "noreply", "no-reply", "no reply", "notification", "newsletter", "mailer-daemon",
     "自动通知", "系统通知", "邮件组",
+    "google analytics", "gemini", "instagram", "linkedin", "neon",
 )
 _LIST_HEADERS = ("list-id", "list-unsubscribe", "list-post", "list-subscribe", "mailing-list")
 _BULK_PRECEDENCE = frozenset({"bulk", "list", "junk"})
+_SYSTEM_DOMAINS = frozenset({
+    "google-analytics.com", "analytics.google.com", "mail.analytics.google.com",
+    "gemini.google.com", "ai.google.dev",
+    "instagram.com", "mail.instagram.com", "l.instagram.com", "ig.me",
+    "linkedin.com", "linkedinmail.com", "e.linkedin.com",
+    "neon.tech", "neon.com", "neondb.com",
+    "facebookmail.com", "facebook.com",
+})
+_SYSTEM_NAME_MARKERS = (
+    "google analytics", "gemini", "instagram", "linkedin", "neon",
+)
+_NOTIFICATION_SUBJECT_MARKERS = (
+    "verification", "verify your", "security code", "confirmation code", "login code",
+    "confirm your email", "verify your email", "one-time code", "otp",
+    "product update", "what's new", "whats new", "newsletter", "notification",
+    "weekly report", "security alert", "digest", "backup",
+    "验证码", "验证你的", "验证您的", "邮箱验证", "产品更新", "系统通知", "备份",
+)
 
 
 def _empty_preferences() -> dict[str, Any]:
@@ -131,10 +150,59 @@ def _header(message: Message | None, name: str) -> str:
     return str(message.get(name) or "").strip()
 
 
+def _domain(email: str) -> str:
+    if "@" not in email:
+        return ""
+    return email.rsplit("@", 1)[1].casefold()
+
+
+def _domain_or_parent_matches(domain: str, catalog: Iterable[str]) -> bool:
+    if not domain:
+        return False
+    for item in catalog:
+        if domain == item or domain.endswith("." + item):
+            return True
+    return False
+
+
+def is_system_or_notification_mail(
+    *,
+    from_email: object = "",
+    from_name: object = "",
+    subject: object = "",
+    own_addresses: Iterable[str] | None = None,
+    message: Message | None = None,
+) -> bool:
+    email = normalize_email(from_email)
+    name = str(from_name or "").strip().casefold()
+    subject_text = str(subject or "").strip().casefold()
+    if message is not None and not subject_text:
+        subject_text = _header(message, "Subject").casefold()
+    if any(marker in name for marker in _SYSTEM_NAME_MARKERS):
+        return True
+    if _domain_or_parent_matches(_domain(email), _SYSTEM_DOMAINS):
+        return True
+    if any(marker in subject_text for marker in _NOTIFICATION_SUBJECT_MARKERS):
+        return True
+    own = {normalize_email(item) for item in (own_addresses or []) if normalize_email(item)}
+    if email and email in own and ("backup" in subject_text or "备份" in subject_text or "backup" in name):
+        return True
+    if email and email in own:
+        to_values = []
+        if message is not None:
+            to_values.extend(str(message.get(header) or "") for header in ("To", "Delivered-To"))
+        joined = " ".join(to_values).casefold()
+        if email in joined and ("backup" in subject_text or "备份" in subject_text):
+            return True
+    return False
+
+
 def is_automated_or_list_sender(
     *,
     from_email: object = "",
     from_name: object = "",
+    subject: object = "",
+    own_addresses: Iterable[str] | None = None,
     message: Message | None = None,
 ) -> bool:
     email = normalize_email(from_email)
@@ -158,6 +226,14 @@ def is_automated_or_list_sender(
         auto_submitted = _header(message, "Auto-Submitted").casefold()
         if auto_submitted and auto_submitted not in {"no", "n"}:
             return True
+    if is_system_or_notification_mail(
+        from_email=from_email,
+        from_name=from_name,
+        subject=subject,
+        own_addresses=own_addresses,
+        message=message,
+    ):
+        return True
     return False
 
 
@@ -190,6 +266,7 @@ def classify_message(
     direction: str,
     from_email: object = "",
     from_name: object = "",
+    subject: object = "",
     correspondent_emails: Iterable[object] | None = None,
     in_reply_to: object = "",
     references: object = "",
@@ -198,6 +275,7 @@ def classify_message(
     outbound_rfc_ids: Iterable[str] | None = None,
     preferences: Mapping[str, Any] | None = None,
     keys: Iterable[str] | None = None,
+    own_addresses: Iterable[str] | None = None,
 ) -> str:
     prefs = preferences or _empty_preferences()
     if keys and is_suppressed_message(prefs, keys):
@@ -228,7 +306,13 @@ def classify_message(
         return LIBRARY
     if sender and is_confirmed_sender(prefs, sender):
         return CONFIRMED
-    if is_automated_or_list_sender(from_email=sender, from_name=from_name, message=message):
+    if is_automated_or_list_sender(
+        from_email=sender,
+        from_name=from_name,
+        subject=subject,
+        own_addresses=own_addresses,
+        message=message,
+    ):
         return AUTOMATED
     if sender:
         return POSSIBLE
@@ -408,6 +492,7 @@ def possible_inbound_messages(factory, messages: Iterable[Mapping[str, Any]] | N
             direction=str(row.get("direction") or "inbound"),
             from_email=row.get("from_email") or row.get("correspondent_email"),
             from_name=row.get("from_name"),
+            subject=row.get("subject"),
             correspondent_emails=[row.get("from_email") or row.get("correspondent_email")],
             in_reply_to=row.get("in_reply_to"),
             references=row.get("reference_ids") or row.get("references"),

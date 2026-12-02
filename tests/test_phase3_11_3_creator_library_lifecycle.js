@@ -480,7 +480,7 @@ async function run() {
   assert.equal(elements.get("creator-library-refresh").listenerCount("click"), 1);
   const anaCard = elements.get("creator-library-cards").children[0];
   assert.ok(findNode(anaCard, node => node.dataset.creatorMetadata === "country" && node.textContent === "国家 Brazil"));
-  assert.ok(findNode(anaCard, node => node.dataset.creatorMetadata === "language" && node.textContent === "语言 pt（葡萄牙语）"));
+  assert.ok(findNode(anaCard, node => node.dataset.creatorMetadata === "language" && node.textContent === "语言 葡萄牙语（pt）"));
   assert.ok(findNode(anaCard, node => node.dataset.creatorMetadata === "content-category" && node.textContent === "分类 Gaming"));
   assert.equal(findNode(anaCard, node => node.textContent === "⚠ 数据不足"), null, "insufficient-data badge must stay out of the primary Creator card");
   const selectionControl = findNode(anaCard, node => node.dataset.creatorSelectId === "creator_a");

@@ -2503,7 +2503,24 @@ function renderInboxDetail(message) {
   const match = createTextElement("span", "status-pill is-badge", message.reply_status === "matched" ? t("mailReplyMatched") : t("mailReplyUnmatched"));
   const sync = createTextElement("span", "status-pill is-badge", crmSyncStatusLabel(message));
   sync.dataset.status = crmSyncStatusTone(message);
-  badges.append(match, sync);
+  const preclass = createTextElement(
+    "span",
+    "status-pill is-badge",
+    message.ai_preclass === "notification_or_ad"
+      ? t("mailAssistPreclassNotification")
+      : message.ai_preclass === "likely_collaboration"
+        ? t("mailAssistPreclassCollaboration")
+        : t("mailAssistPreclassUnclassified"),
+  );
+  badges.append(match, sync, preclass);
+  const extractPanel = $("mail-extract-panel");
+  if (extractPanel) {
+    extractPanel.hidden = false;
+    $("mail-extract-quote").value = message.extraction?.quote || "";
+    $("mail-extract-deliverables").value = message.extraction?.deliverables || "";
+    $("mail-extract-schedule").value = message.extraction?.schedule || "";
+    setText("mail-extract-status", message.extraction?.status === "confirmed" ? t("mailAssistExtractSaved") : "");
+  }
   const bodyWrap = $("mail-inbox-detail-body");
   bodyWrap.replaceChildren(createTextElement("div", "empty-note", t("mailWorkspaceLoading")));
   const reply = $("mail-inbox-reply");
@@ -2591,7 +2608,16 @@ function renderMailMessages() {
     const time = createTextElement("span", "mail-message-time", formatMailSyncUpdatedAt(message.received_at || message.synced_at || ""));
     const unread = createTextElement("span", "mail-message-unread", message.is_unread ? t("mailInboxUnread") : t("mailInboxRead"));
     unread.dataset.status = message.is_unread ? "unread" : "read";
-    item.append(name, platform, subject, time, unread);
+    const preclass = createTextElement(
+      "span",
+      `mail-inbox-preclass${message.ai_preclass === "notification_or_ad" ? " is-notification" : ""}`,
+      message.ai_preclass === "notification_or_ad"
+        ? t("mailAssistPreclassNotification")
+        : message.ai_preclass === "likely_collaboration"
+          ? t("mailAssistPreclassCollaboration")
+          : t("mailAssistPreclassUnclassified"),
+    );
+    item.append(name, platform, subject, time, unread, preclass);
     item.addEventListener("click", () => {
       state.mailInbox.selectedId = message.id || "";
       renderMailMessages();
@@ -2625,10 +2651,20 @@ function renderMailInbox(data = {}) {
   renderMailMessages();
 }
 
+async function classifyInboxMessages(messages) {
+  try {
+    const data = await apiPost("/api/mail/assist/classify-possible", { messages });
+    return Array.isArray(data.messages) ? data.messages : messages;
+  } catch (_error) {
+    return messages;
+  }
+}
+
 async function loadMailInbox() {
   try {
     const data = await apiGet("/api/mail/inbox/messages");
-    renderMailInbox(data);
+    const classified = await classifyInboxMessages(data.messages || []);
+    renderMailInbox({ ...data, messages: classified, summary: { ...(data.summary || {}), possible: classified.length } });
   } catch (error) {
     const wrap = $("mail-inbox-messages");
     if (wrap) {
@@ -3169,6 +3205,46 @@ function bindEvents() {
   $("mail-inbox-confirm")?.addEventListener("click", () => runCollaborationAction("confirm").catch(showError));
   $("mail-inbox-ignore")?.addEventListener("click", () => runCollaborationAction("ignore").catch(showError));
   $("mail-inbox-not-collab")?.addEventListener("click", () => runCollaborationAction("not_collaboration").catch(showError));
+  $("mail-extract-run")?.addEventListener("click", async () => {
+    const selected = state.mailInbox.messages.find(item => item.id === state.mailInbox.selectedId);
+    if (!selected) return;
+    try {
+      const bodyText = $("mail-inbox-body-main")?.textContent || "";
+      const data = await apiPost("/api/mail/assist/extract", {
+        message_id: selected.id,
+        mail_message_id: selected.id,
+        subject: selected.subject || "",
+        from_email: selected.from_email || selected.correspondent_email || "",
+        body_text: bodyText,
+      });
+      const extraction = data.extraction || {};
+      $("mail-extract-quote").value = extraction.quote || "";
+      $("mail-extract-deliverables").value = extraction.deliverables || "";
+      $("mail-extract-schedule").value = extraction.schedule || "";
+      selected.extraction = extraction;
+      setText("mail-extract-status", t("mailAssistExtractPending"));
+    } catch (error) {
+      showError(error);
+    }
+  });
+  $("mail-extract-confirm")?.addEventListener("click", async () => {
+    const selected = state.mailInbox.messages.find(item => item.id === state.mailInbox.selectedId);
+    if (!selected) return;
+    try {
+      const data = await apiPost("/api/mail/assist/extract/confirm", {
+        message_id: selected.id,
+        mail_message_id: selected.id,
+        quote: $("mail-extract-quote")?.value || "",
+        deliverables: $("mail-extract-deliverables")?.value || "",
+        schedule: $("mail-extract-schedule")?.value || "",
+      });
+      selected.extraction = data.extraction || {};
+      setText("mail-extract-status", t("mailAssistExtractSaved"));
+      showSaved(t("mailAssistExtractSaved"));
+    } catch (error) {
+      showError(error);
+    }
+  });
   $("mail-matched-only")?.addEventListener("change", () => {
     state.mailInbox.page = 1;
     renderMailMessages();
@@ -3198,6 +3274,7 @@ function bindEvents() {
         messages: []
       });
       await loadMailInbox();
+      try { await window.KOLConnectPages?.refreshCurrent?.(); } catch (_error) {}
       showSaved(t("mailInboxSyncSuccess"));
     } catch (error) {
       showError(error);

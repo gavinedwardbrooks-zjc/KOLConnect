@@ -83,7 +83,9 @@
   }
 
   async function navigate(name, context = {}) {
-    const pageName = String(name || "").trim();
+    const aliases = { mail: "mail-follow-up" };
+    const requested = String(name || "").trim();
+    const pageName = aliases[requested] || requested;
     const nextPage = getPage(pageName);
     if (!nextPage) throw new Error(`Page "${pageName}" is not registered.`);
 

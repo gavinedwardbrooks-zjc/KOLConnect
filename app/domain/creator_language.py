@@ -13,7 +13,7 @@ from collections.abc import Iterable
 
 # code, English label, Chinese label, aliases
 CREATOR_LANGUAGE_CATALOG: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
-    ("en", "English", "英语", ("英文", "english", "en-us", "en-gb", "en_us", "en_gb", "eng")),
+    ("en", "English", "英文", ("英语", "english", "en-us", "en-gb", "en_us", "en_gb", "eng")),
     ("pt", "Portuguese", "葡萄牙语", ("葡语", "portuguese", "português", "portugues", "pt-br", "pt_br", "pt-pt", "pt_pt", "por")),
     ("es", "Spanish", "西班牙语", ("西语", "spanish", "español", "espanol", "es-mx", "es_mx", "es-es", "es_es", "spa")),
     ("zh", "Chinese", "中文", ("汉语", "中文简体", "简体中文", "繁体中文", "中文繁体", "chinese", "zh-cn", "zh_cn", "zh-tw", "zh_tw", "zh-hans", "zh-hant", "zh_hans", "zh_hant", "cmn", "chi")),
@@ -77,14 +77,45 @@ def normalize_creator_language(value: object) -> str | None:
     return _ALIASES.get(_alias_key(base))
 
 
+def preserved_language_tag(value: object) -> str:
+    """Return the stored language tag without collapsing pt-BR/zh-CN to pt/zh."""
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+    compact = raw.replace("_", "-")
+    if re.fullmatch(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){1,3}", compact):
+        parts = compact.split("-")
+        normalized_parts = [parts[0].lower()]
+        for part in parts[1:]:
+            if len(part) == 4 and part.isalpha():
+                normalized_parts.append(part.title())
+            elif len(part) == 2 and part.isalpha():
+                normalized_parts.append(part.upper())
+            else:
+                normalized_parts.append(part.lower())
+        return "-".join(normalized_parts)
+    return normalize_creator_language(raw) or ""
+
+
 def creator_language_label(code: object, ui_language: object = "zh") -> str:
-    """Return a UI label such as 'en（英语）' or 'en (English)'."""
-    normalized = normalize_creator_language(code)
+    """Return a UI label such as '英文（en）' or 'English (en)'.
+
+    Already-saved region tags such as pt-BR or zh-CN are shown as
+    '葡萄牙语（pt-BR）' / '中文（zh-CN）' and are not rewritten to pt/zh.
+    """
+    raw = str(code or "").strip()
+    normalized = normalize_creator_language(raw)
     if not normalized:
         return ""
+    stored = preserved_language_tag(raw)
+    display_code = stored if stored else normalized
+    # Catalog values stay on the ISO 639-1 code; only keep a longer tag when
+    # the stored value itself carries a region or script (pt-BR, zh-CN).
+    if display_code.casefold() == normalized or "-" not in display_code:
+        display_code = normalized
     ui = "en" if str(ui_language or "").strip().casefold().startswith("en") else "zh"
     name = _LABELS[normalized][ui]
-    return f"{normalized} ({name})" if ui == "en" else f"{normalized}（{name}）"
+    return f"{name} ({display_code})" if ui == "en" else f"{name}（{display_code}）"
 
 
 def creator_language_options(ui_language: object = "zh") -> list[dict[str, str]]:
