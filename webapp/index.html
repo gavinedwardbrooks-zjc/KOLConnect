@@ -699,13 +699,14 @@
                 <section><h3 data-i18n="creatorAiRecommendation">建议</h3><p id="creator-ai-decision-recommendation">--</p></section>
                 <section><h3 data-i18n="creatorConfidence">可信度</h3><p id="creator-ai-decision-confidence">--</p></section>
               </div>
-              <p class="creator-ai-decision-summary" id="creator-ai-decision-summary">--</p>
-              <div class="creator-ai-summary-notes">
-                <section><h3 data-i18n="creatorAiReasons">理由</h3><ul id="creator-ai-decision-reasons"></ul></section>
-                <section><h3 data-i18n="creatorAiRisks">风险</h3><ul id="creator-ai-decision-risks"></ul></section>
-                <section><h3 data-i18n="creatorAiMissingInformation">缺失信息</h3><ul id="creator-ai-decision-missing"></ul></section>
-                <section><h3 data-i18n="creatorAiNextActions">建议下一步</h3><ul id="creator-ai-decision-actions"></ul></section>
-              </div>
+              <section class="creator-ai-decision-insights">
+                <h3 data-i18n="creatorAiInsights">要点</h3>
+                <ul id="creator-ai-decision-insights"></ul>
+              </section>
+              <section class="creator-ai-decision-actions" id="creator-ai-decision-actions-wrap">
+                <h3 data-i18n="creatorAiNextActions">建议下一步</h3>
+                <ul id="creator-ai-decision-actions"></ul>
+              </section>
               <p class="hint" id="creator-ai-decision-meta">--</p>
             </div>
         </div>
@@ -760,19 +761,23 @@
           <div class="action-row mail-workspace-manage-nav">
             <button class="soft-btn compact-btn" id="mail-workspace-return-compose" type="button" data-i18n="mailWorkspaceReturnCompose">返回写信</button>
           </div>
-          <div class="mail-workspace-grid">
-            <label class="field"><span data-i18n="mailWorkspaceFilterLanguage">按语言筛选</span><select id="mail-workspace-language"><option value="" data-i18n="mailWorkspaceLanguageAll">全部语言</option></select></label>
-            <label class="field"><span data-i18n="mailWorkspaceTemplateAudience">适用达人分级</span><select id="mail-workspace-template-audience"><option value="all" data-i18n="mailWorkspaceAudienceAll">KOL / KOC 通用</option><option value="kol">KOL</option><option value="koc">KOC</option></select></label>
-            <label class="field"><span data-i18n="mailWorkspaceTemplateList">模板列表</span><select id="mail-workspace-template"><option value="" data-i18n="mailWorkspaceSelectTemplateToEdit">选择要编辑的模板</option></select></label>
+          <div class="mail-workspace-manage-list">
+            <div class="mail-workspace-grid">
+              <label class="field"><span data-i18n="mailWorkspaceFilterLanguage">按语言筛选</span><select id="mail-workspace-language"><option value="" data-i18n="mailWorkspaceLanguageAll">全部语言</option></select></label>
+              <label class="field"><span data-i18n="mailWorkspaceTemplateAudience">适用达人分级</span><select id="mail-workspace-template-audience"><option value="all" data-i18n="mailWorkspaceAudienceAll">KOL / KOC 通用</option><option value="kol">KOL</option><option value="koc">KOC</option></select></label>
+              <label class="field"><span data-i18n="mailWorkspaceTemplateList">模板列表</span><select id="mail-workspace-template"><option value="" data-i18n="mailWorkspaceSelectTemplateToEdit">选择要编辑的模板</option></select></label>
+            </div>
           </div>
-          <div class="mail-workspace-grid">
-            <label class="field"><span data-i18n="mailWorkspaceTemplateName">模板名称</span><input id="mail-workspace-template-name" maxlength="200"></label>
-            <label class="field"><span data-i18n="mailWorkspaceTemplateLanguage">模板语言</span><select id="mail-workspace-template-language"></select></label>
-          </div>
+          <div class="mail-workspace-manage-editor">
+            <div class="mail-workspace-grid">
+              <label class="field"><span data-i18n="mailWorkspaceTemplateName">模板名称</span><input id="mail-workspace-template-name" maxlength="200"></label>
+              <label class="field"><span data-i18n="mailWorkspaceTemplateLanguage">模板语言</span><select id="mail-workspace-template-language"></select></label>
+            </div>
           <div class="mail-workspace-template-actions action-row">
             <button class="soft-btn compact-btn" id="mail-workspace-save-template" type="button" data-i18n="mailWorkspaceSaveTemplate">将当前内容保存为模板</button>
             <button class="soft-btn compact-btn" id="mail-workspace-update-template" type="button" data-i18n="mailWorkspaceUpdateTemplate">更新所选模板</button>
             <button class="soft-btn compact-btn danger" id="mail-workspace-deactivate-template" type="button" data-i18n="mailWorkspaceDeactivateTemplate">停用所选模板</button>
+          </div>
           </div>
           </div>
           <button class="soft-btn compact-btn" id="mail-workspace-read-body" type="button" data-i18n="mailWorkspaceReadBody" hidden>读取所选邮件正文</button>
@@ -1972,38 +1977,6 @@
           <p class="hint" id="mail-inbox-updated-at">--</p>
         </div>
 
-        <section class="section-card" id="mail-assist-checklist-card">
-          <div class="section-title" data-i18n="mailAssistChecklistTitle">跟进清单</div>
-          <p class="hint" data-i18n="mailAssistChecklistHint">根据现有跟进记录整理，不会自动发信，也不会改合作状态。</p>
-          <div class="mail-assist-checklist" id="mail-assist-checklist">
-            <section>
-              <h3 data-i18n="mailAssistNeedsReply">谁该回</h3>
-              <ul id="mail-assist-needs-reply"></ul>
-            </section>
-            <section>
-              <h3 data-i18n="mailAssistLongWaiting">谁很久没回</h3>
-              <ul id="mail-assist-long-waiting"></ul>
-            </section>
-            <section>
-              <h3 data-i18n="mailAssistCanAdvance">谁可以往下推进</h3>
-              <ul id="mail-assist-can-advance"></ul>
-            </section>
-          </div>
-        </section>
-
-        <section class="section-card" id="mail-assist-drafts-card">
-          <div class="section-title" data-i18n="mailAssistDraftsTitle">按活动生成初稿</div>
-          <p class="hint" data-i18n="mailAssistDraftsHint">选定一个活动后，给该活动下的达人各生成一封初稿。请逐封查看、编辑后再发送，不会自动发送。</p>
-          <div class="mail-workspace-grid">
-            <label class="field"><span data-i18n="mailAssistCampaign">活动</span><select id="mail-assist-campaign"><option value="" data-i18n="mailAssistChooseCampaign">请选择活动</option></select></label>
-          </div>
-          <div class="action-row">
-            <button class="secondary-btn compact-btn" id="mail-assist-generate-drafts" type="button" data-i18n="mailAssistGenerateDrafts">生成初稿</button>
-          </div>
-          <p class="hint" id="mail-assist-drafts-status"></p>
-          <div id="mail-assist-drafts-list" class="mail-assist-drafts-list"></div>
-        </section>
-
         <section class="section-card">
           <div class="mail-followup-toolbar">
             <div class="mail-followup-filters" role="group" data-i18n-aria-label="mailFollowupFilterLabel" aria-label="跟进状态筛选">
@@ -2033,9 +2006,13 @@
           </div>
         </section>
 
-        <div class="section-card">
+        <div class="section-card" id="mail-inbox-switcher-card">
           <div class="mail-list-heading">
-            <div class="section-title" data-i18n="mailInboxMessagesTitle">可能的合作来信</div>
+            <div class="mail-inbox-view-toggle" role="tablist" aria-label="来信列表">
+              <button class="soft-btn compact-btn" type="button" id="mail-inbox-view-inbox" data-mail-inbox-view="inbox" data-i18n="mailInboxViewInbox">收件箱</button>
+              <button class="soft-btn compact-btn active" type="button" id="mail-inbox-view-possible" data-mail-inbox-view="possible" data-i18n="mailInboxViewPossible">可能的合作来信</button>
+            </div>
+            <div class="section-title" id="mail-inbox-view-title" data-i18n="mailInboxMessagesTitle">可能的合作来信</div>
             <div class="mail-list-controls">
               <label class="field-inline"><span data-i18n="mailPageSize">每页</span><select id="mail-page-size"><option value="10">10</option><option value="20" selected>20</option><option value="50">50</option></select></label>
             </div>
@@ -2074,6 +2051,38 @@
             <div class="mail-page-actions"><button class="soft-btn compact-btn" id="mail-page-previous" data-i18n="mailPrevious">上一页</button><span id="mail-page-summary" data-i18n="mailPageSummary">第 1 / 1 页</span><button class="soft-btn compact-btn" id="mail-page-next" data-i18n="mailNext">下一页</button></div>
           </div>
         </div>
+
+        <section class="section-card" id="mail-assist-checklist-card">
+          <div class="section-title" data-i18n="mailAssistChecklistTitle">跟进清单</div>
+          <p class="hint" data-i18n="mailAssistChecklistHint">根据现有跟进记录整理，不会自动发信，也不会改合作状态。</p>
+          <div class="mail-assist-checklist" id="mail-assist-checklist">
+            <section>
+              <h3 data-i18n="mailAssistNeedsReply">待你回复</h3>
+              <ul id="mail-assist-needs-reply"></ul>
+            </section>
+            <section>
+              <h3 data-i18n="mailAssistLongWaiting">对方较久没回</h3>
+              <ul id="mail-assist-long-waiting"></ul>
+            </section>
+            <section>
+              <h3 data-i18n="mailAssistCanAdvance">可以继续推进</h3>
+              <ul id="mail-assist-can-advance"></ul>
+            </section>
+          </div>
+        </section>
+
+        <section class="section-card" id="mail-assist-drafts-card">
+          <div class="section-title" data-i18n="mailAssistDraftsTitle">按活动生成初稿</div>
+          <p class="hint" data-i18n="mailAssistDraftsHint">选定一个活动后，给该活动下的达人各生成一封初稿。请逐封查看、编辑后再发送，不会自动发送。</p>
+          <div class="mail-workspace-grid">
+            <label class="field"><span data-i18n="mailAssistCampaign">活动</span><select id="mail-assist-campaign"><option value="" data-i18n="mailAssistChooseCampaign">请选择活动</option></select></label>
+          </div>
+          <div class="action-row">
+            <button class="secondary-btn compact-btn" id="mail-assist-generate-drafts" type="button" data-i18n="mailAssistGenerateDrafts">生成初稿</button>
+          </div>
+          <p class="hint" id="mail-assist-drafts-status"></p>
+          <div id="mail-assist-drafts-list" class="mail-assist-drafts-list"></div>
+        </section>
 
         <section class="section-card" id="mail-followup-history-panel" hidden>
           <div class="mail-followup-toolbar">

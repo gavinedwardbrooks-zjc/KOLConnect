@@ -18,13 +18,12 @@ from services.creator_summary_service import CreatorSummaryService
 from services.openai_compatible_ai_provider import validate_json_schema
 from services.operator_ai_copy import (
     OPERATOR_LANGUAGE_INSTRUCTION,
-    humanize_limitation,
     sanitize_decision,
 )
 
 
 CREATOR_DECISION_INPUT_SCHEMA_VERSION = "m9.1-b-input-v1"
-CREATOR_DECISION_OUTPUT_SCHEMA_VERSION = "m9.1-b-output-v1"
+CREATOR_DECISION_OUTPUT_SCHEMA_VERSION = "m9.1-b-output-v2"
 CREATOR_DECISION_SERVICE_VERSION = "m9.1-b-v1"
 MAX_ACCOUNTS = 20
 MAX_HISTORY_RECORDS = 20
@@ -37,30 +36,32 @@ CREATOR_DECISION_OUTPUT_SCHEMA: dict[str, Any] = {
             "enum": ["recommend", "consider", "not_recommend", "insufficient_data"],
         },
         "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
-        "summary": {"type": "string", "minLength": 1, "maxLength": 1200},
-        "reasons": {"type": "array", "maxItems": 8, "items": {"type": "string", "minLength": 1, "maxLength": 300}},
-        "risks": {"type": "array", "maxItems": 8, "items": {"type": "string", "minLength": 1, "maxLength": 300}},
-        "missing_information": {
-            "type": "array", "maxItems": 8, "items": {"type": "string", "minLength": 1, "maxLength": 300},
+        "insights": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "items": {"type": "string", "minLength": 1, "maxLength": 300},
         },
-        "suggested_next_actions": {
-            "type": "array", "maxItems": 8, "items": {"type": "string", "minLength": 1, "maxLength": 300},
+        "next_actions": {
+            "type": "array",
+            "maxItems": 2,
+            "items": {"type": "string", "minLength": 1, "maxLength": 300},
         },
     },
-    "required": [
-        "recommendation", "confidence", "summary", "reasons", "risks",
-        "missing_information", "suggested_next_actions",
-    ],
+    "required": ["recommendation", "confidence", "insights"],
     "additionalProperties": False,
 }
 
 DECISION_INSTRUCTION = """Assess whether the recorded Creator may merit further cooperation consideration.
-Use only supplied facts. Do not infer missing values, identities, prices, performance, campaign goals, or business status.
+Use only supplied facts. Do not infer or invent missing values, identities, quotes, prices, performance, campaign goals, or business status.
 Keep metrics separated by account and platform. Never add monetary values across currencies.
 Without explicit decision_context, provide only a general recommendation based on recorded evidence.
 If evidence is insufficient, recommendation must be insufficient_data and confidence must be low.
+Do not restate visible homepage metrics already shown to the operator, such as follower counts, views, likes, comments, language, country, or timestamps. Use numbers only to support a non-obvious insight.
+insights must contain 1 to 3 non-obvious insights. If there is no non-obvious insight, return one short sentence and do not pad the list.
+next_actions is optional and may contain at most 2 suggested next steps. Omit it or use an empty list when there is nothing useful to suggest.
 """ + OPERATOR_LANGUAGE_INSTRUCTION + """
-Return JSON matching the supplied output schema. JSON keys stay in English; summary, reasons, risks, missing_information, and suggested_next_actions must be fluent Simplified Chinese with no internal field names.
+Return JSON matching the supplied output schema. JSON keys stay in English; insights and next_actions must be fluent Simplified Chinese with no internal field names.
 """
 
 
@@ -471,19 +472,11 @@ class CreatorAIDecisionService:
 
     @staticmethod
     def _insufficient_decision(limitations: list[str]) -> dict[str, Any]:
-        missing = [
-            humanize_limitation(item)
-            for item in limitations
-            if str(item).startswith(("missing_", "account_metrics_missing"))
-        ][:8]
         return sanitize_decision({
             "recommendation": "insufficient_data",
             "confidence": "low",
-            "summary": "现有记录不足以形成可靠的合作判断。",
-            "reasons": [],
-            "risks": ["基于不完整数据作出结论可能产生误导。"],
-            "missing_information": missing or ["需要更多可验证的账号表现数据。"],
-            "suggested_next_actions": ["补充或更新账号级公开表现数据后重新判断。"],
+            "insights": ["现有记录不足以形成可靠的合作判断。"],
+            "next_actions": ["补充或更新账号级公开表现数据后重新判断。"],
         })
 
     @staticmethod

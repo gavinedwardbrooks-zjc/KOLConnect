@@ -252,8 +252,19 @@
     }
     items.forEach(item => {
       const row = document.createElement("li");
-      const name = document.createElement("strong");
-      name.textContent = item.creator_name || item.correspondent_email || t("unnamedCreator");
+      const creatorId = String(item.creator_id || "").trim();
+      const label = item.creator_name || item.correspondent_email || t("unnamedCreator");
+      let name;
+      if (creatorId) {
+        name = document.createElement("button");
+        name.type = "button";
+        name.className = "text-link mail-assist-creator-link";
+        name.dataset.followupCreatorId = creatorId;
+        name.textContent = label;
+      } else {
+        name = document.createElement("strong");
+        name.textContent = label;
+      }
       const meta = document.createElement("span");
       const days = Number.isInteger(item.days_waiting) ? t("mailAssistDaysWaiting", { days: item.days_waiting }) : "";
       meta.textContent = [item.correspondent_email, item.last_mail_at, days].filter(Boolean).join(" · ");
@@ -437,6 +448,12 @@
     bind() {
       resources.listen(element("mail-followup-refresh"), "click", () => load().catch(app().showError));
       resources.listen(element("mail-assist-generate-drafts"), "click", () => generateCampaignDrafts().catch(app().showError));
+      resources.listen(element("mail-assist-checklist"), "click", event => {
+        const creatorLink = event.target.closest("[data-followup-creator-id]");
+        const creatorId = creatorLink?.dataset.followupCreatorId || "";
+        if (!creatorId) return;
+        global.KOLConnectApp.navigate("creator-library-detail", { creatorId });
+      });
       resources.listen(element("mail-followup-list"), "click", event => {
         const actionButton = event.target.closest("[data-followup-action]");
         if (actionButton?.dataset.followupAction === "history") {

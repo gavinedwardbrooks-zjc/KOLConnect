@@ -13,6 +13,7 @@ from services.mail_assist_service import (
     generate_campaign_initial_drafts,
     list_campaigns_for_assist,
 )
+from services.mail_inbox_facts import mail_account_identity
 from services.mail_send_service import MailSendError
 
 
@@ -37,12 +38,36 @@ def _provider_factory(context: dict):
     return factory
 
 
+def _decorate_mail_account(account: dict) -> dict | None:
+    if not isinstance(account, dict):
+        return None
+    item = dict(account)
+    if str(item.get("mail_account_id") or "").strip():
+        return item
+    try:
+        account_id, _identity = mail_account_identity(item)
+    except (TypeError, ValueError):
+        return None
+    item["mail_account_id"] = account_id
+    return item
+
+
+def _usable_mail_accounts(context: dict) -> list[dict]:
+    getter = context["services"].get("enabled_mail_accounts")
+    raw = getter() if callable(getter) else []
+    decorated = []
+    for item in raw if isinstance(raw, list) else []:
+        resolved = _decorate_mail_account(item)
+        if resolved is None:
+            continue
+        decorated.append(resolved)
+    enabled = [item for item in decorated if item.get("enabled")]
+    return enabled or decorated
+
+
 def _default_mail_account(context: dict, payload: dict | None = None) -> dict | None:
     requested = str((payload or {}).get("mail_account_id") or "").strip()
-    accounts = []
-    getter = context["services"].get("enabled_mail_accounts")
-    if callable(getter):
-        accounts = [item for item in getter() if isinstance(item, dict)]
+    accounts = _usable_mail_accounts(context)
     if requested:
         for item in accounts:
             if str(item.get("mail_account_id") or "") == requested:

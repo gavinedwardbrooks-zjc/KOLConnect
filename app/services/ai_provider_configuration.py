@@ -205,6 +205,9 @@ class AIProviderConfigurationService:
             "network_mode": network_mode,
             "proxy_address": proxy_address,
         }
+        remembered = str(document.get("auto_last_successful_path") or "").strip().casefold()
+        if remembered in {"direct", "system"}:
+            next_document["auto_last_successful_path"] = remembered
         try:
             if api_key_supplied:
                 storage.replace(str(api_key).strip(), endpoint_identity=updated.endpoint_identity)
@@ -245,7 +248,11 @@ class AIProviderConfigurationService:
                 builder = self._builders.get(config.provider) or self._builders.get("openai_compatible")
                 if builder is None:
                     return UnavailableAIProvider(reason="unavailable")
-                network_mode, proxy_address = self._network_settings(self._load_document(), {})
+                document = self._load_document()
+                network_mode, proxy_address = self._network_settings(document, {})
+                preferred = str(document.get("auto_last_successful_path") or "").strip().casefold()
+                if network_mode != "auto" or preferred not in {"direct", "system"}:
+                    preferred = ""
                 arguments = {
                     "api_key": storage.read(
                         expected_endpoint_identity=config.endpoint_identity,
@@ -257,6 +264,8 @@ class AIProviderConfigurationService:
                     "session": SafePinnedHTTPSession(
                         network_mode=network_mode,
                         proxy_address=proxy_address,
+                        preferred_auto_path=preferred,
+                        on_auto_success=self.remember_auto_successful_path,
                     ),
                 }
                 return builder(**arguments)
@@ -278,6 +287,25 @@ class AIProviderConfigurationService:
             }
         provider = self.create_provider()
         return provider.health_check(remote=True)
+
+    def remember_auto_successful_path(self, path: object) -> None:
+        """Persist the last auto-mode path that actually connected, without changing the user's mode."""
+        route = str(path or "").strip().casefold()
+        if route not in {"direct", "system"}:
+            return
+        try:
+            with shared_storage_lock():
+                document = self._load_document()
+                mode, _proxy = self._network_settings(document, {})
+                if mode != "auto":
+                    return
+                if str(document.get("auto_last_successful_path") or "").strip().casefold() == route:
+                    return
+                next_document = dict(document)
+                next_document["auto_last_successful_path"] = route
+                atomic_write_json(self.path, next_document)
+        except (AIProviderConfigurationError, SharedStorageLockTimeout, OSError, TypeError, ValueError):
+            return
 
     def _load_document(self) -> dict[str, Any]:
         raw, _source = load_json_with_backup(self.path)

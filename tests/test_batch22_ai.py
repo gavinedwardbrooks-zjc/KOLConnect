@@ -55,26 +55,21 @@ class OperatorCopyTests(unittest.TestCase):
         decision = CreatorAIDecisionService._insufficient_decision(
             ["missing_country", "account_metrics_missing:acc-1"]
         )
-        blob = " ".join(
-            [decision["summary"], *decision["missing_information"], *decision["risks"], *decision["suggested_next_actions"]]
-        )
+        blob = " ".join([*decision["insights"], *(decision.get("next_actions") or [])])
         self.assertFalse(contains_internal_field_names(blob))
         self.assertNotIn("missing_country", blob)
-        self.assertTrue(any("国家" in item or "地区" in item for item in decision["missing_information"]))
+        self.assertTrue(any("不足" in item or "判断" in item for item in decision["insights"]))
 
     def test_sanitize_decision_keeps_schema_keys_but_cleans_text(self) -> None:
         cleaned = sanitize_decision({
             "recommendation": "consider",
             "confidence": "medium",
-            "summary": "freshness 2026-11-28T08:47:59Z",
-            "reasons": ["average_views looks fine"],
-            "risks": [],
-            "missing_information": ["video_count"],
-            "suggested_next_actions": ["review evidence_level"],
+            "insights": ["freshness 2026-11-28T08:47:59Z，average_views looks fine"],
+            "next_actions": ["review evidence_level"],
         })
         self.assertEqual("consider", cleaned["recommendation"])
-        self.assertNotIn("2026-11-28T08:47:59Z", cleaned["summary"])
-        self.assertFalse(contains_internal_field_names(cleaned["reasons"][0]))
+        self.assertNotIn("2026-11-28T08:47:59Z", cleaned["insights"][0])
+        self.assertFalse(contains_internal_field_names(cleaned["insights"][0]))
         self.assertIn("国家", humanize_limitation("missing_country"))
 
 
@@ -91,11 +86,8 @@ class DecisionSanitizePathTests(unittest.TestCase):
                     value={
                         "recommendation": "consider",
                         "confidence": "medium",
-                        "summary": "average_views and freshness 2026-11-28T08:47:59Z",
-                        "reasons": ["video_count is recorded"],
-                        "risks": [],
-                        "missing_information": [],
-                        "suggested_next_actions": ["check evidence_level"],
+                        "insights": ["average_views and freshness 2026-11-28T08:47:59Z"],
+                        "next_actions": ["check evidence_level"],
                     },
                     metadata=mock.Mock(
                         provider="grok",
@@ -125,8 +117,8 @@ class DecisionSanitizePathTests(unittest.TestCase):
             result = service.generate_decision("c1", trace_id="trace")
         self.assertEqual("success", result["status"])
         self.assertIs(provider.schema, CREATOR_DECISION_OUTPUT_SCHEMA)
-        self.assertFalse(contains_internal_field_names(result["decision"]["summary"]))
-        self.assertNotIn("2026-11-28T08:47:59Z", result["decision"]["summary"])
+        self.assertFalse(contains_internal_field_names(result["decision"]["insights"][0]))
+        self.assertNotIn("2026-11-28T08:47:59Z", result["decision"]["insights"][0])
 
 
 if __name__ == "__main__":

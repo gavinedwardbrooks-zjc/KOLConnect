@@ -38,10 +38,11 @@ assert.match(html, /data-page="mail-follow-up"/);
 assert.match(html, /data-i18n="mailTitle">邮件</);
 const followUpPage = html.slice(html.indexOf('data-page="mail-follow-up"'));
 const checklistAt = followUpPage.indexOf('id="mail-assist-checklist-card"');
+const draftsAt = followUpPage.indexOf('id="mail-assist-drafts-card"');
 const listAt = followUpPage.indexOf('id="mail-followup-list"');
 const inboundAt = followUpPage.indexOf('id="mail-inbox-messages"');
-assert.ok(checklistAt >= 0 && listAt > checklistAt, "checklist should sit with the follow-up surface");
-assert.ok(inboundAt > listAt, "possible inbound must be below the follow-up list");
+assert.ok(listAt >= 0 && inboundAt > listAt, "follow-up status comes first, then the inbound switcher");
+assert.ok(checklistAt > inboundAt && draftsAt > checklistAt, "checklist and campaign drafts come after the inbound switcher");
 
 assert.match(html, /id="mail-assist-needs-reply"/);
 assert.match(html, /id="mail-assist-long-waiting"/);
@@ -75,5 +76,6 @@ assert.equal(language.preserved("zh-CN"), "zh-CN");
 assert.equal(language.normalize("pt-BR"), "pt");
 assert.equal(language.normalize("zh-CN"), "zh");
 
-assert.match(detail, /creator-ai-decision-summary/);
+assert.match(detail, /creator-ai-decision-insights/);
+assert.doesNotMatch(detail, /creator-ai-decision-summary/);
 console.log("Batch 22 UI contracts: OK");

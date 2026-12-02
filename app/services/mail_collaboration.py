@@ -60,6 +60,11 @@ _NOTIFICATION_SUBJECT_MARKERS = (
     "weekly report", "security alert", "digest", "backup",
     "验证码", "验证你的", "验证您的", "邮箱验证", "产品更新", "系统通知", "备份",
 )
+_BACKUP_MIGRATION_SUBJECT_MARKERS = (
+    "kolconnect-new-pc", "kolconnect-new-pc-migration", "new-pc-migration",
+    "migration.zip", "mailbox migration", "mail migration",
+    "pc-migration", "data migration", "电脑迁移", "邮箱迁移", "数据迁移", "迁移备份",
+)
 
 
 def _empty_preferences() -> dict[str, Any]:
@@ -165,6 +170,34 @@ def _domain_or_parent_matches(domain: str, catalog: Iterable[str]) -> bool:
     return False
 
 
+def is_backup_or_migration_mail(
+    *,
+    from_email: object = "",
+    from_name: object = "",
+    subject: object = "",
+    own_addresses: Iterable[str] | None = None,
+    message: Message | None = None,
+) -> bool:
+    """Catch self-sent backups or PC-migration packages that are not collaboration mail."""
+    email = normalize_email(from_email)
+    name = str(from_name or "").strip().casefold()
+    subject_text = str(subject or "").strip().casefold()
+    if message is not None and not subject_text:
+        subject_text = _header(message, "Subject").casefold()
+    haystack = f"{name} {subject_text}"
+    if any(marker in haystack for marker in _BACKUP_MIGRATION_SUBJECT_MARKERS):
+        return True
+    if "migration" in haystack or "migrate" in haystack or "迁移" in haystack:
+        if ".zip" in haystack or "backup" in haystack or "备份" in haystack or "kolconnect" in haystack:
+            return True
+        own = {normalize_email(item) for item in (own_addresses or []) if normalize_email(item)}
+        if email and email in own:
+            return True
+    if (".zip" in haystack or "backup" in haystack or "备份" in haystack) and "kolconnect" in haystack:
+        return True
+    return False
+
+
 def is_system_or_notification_mail(
     *,
     from_email: object = "",
@@ -183,6 +216,14 @@ def is_system_or_notification_mail(
     if _domain_or_parent_matches(_domain(email), _SYSTEM_DOMAINS):
         return True
     if any(marker in subject_text for marker in _NOTIFICATION_SUBJECT_MARKERS):
+        return True
+    if is_backup_or_migration_mail(
+        from_email=from_email,
+        from_name=from_name,
+        subject=subject_text,
+        own_addresses=own_addresses,
+        message=message,
+    ):
         return True
     own = {normalize_email(item) for item in (own_addresses or []) if normalize_email(item)}
     if email and email in own and ("backup" in subject_text or "备份" in subject_text or "backup" in name):
@@ -488,6 +529,14 @@ def possible_inbound_messages(factory, messages: Iterable[Mapping[str, Any]] | N
         row = dict(item)
         if not visible_message(preferences, row):
             continue
+        own_addresses = [
+            item for item in (
+                row.get("account_email"),
+                row.get("to_email"),
+                row.get("mailbox_email"),
+            )
+            if item
+        ]
         category = classify_message(
             direction=str(row.get("direction") or "inbound"),
             from_email=row.get("from_email") or row.get("correspondent_email"),
@@ -499,6 +548,7 @@ def possible_inbound_messages(factory, messages: Iterable[Mapping[str, Any]] | N
             library_emails=library,
             outbound_rfc_ids=outbound,
             preferences=preferences,
+            own_addresses=own_addresses,
             keys=message_keys(
                 mail_message_id=row.get("id") or row.get("mail_message_id"),
                 rfc_message_id=row.get("rfc_message_id"),

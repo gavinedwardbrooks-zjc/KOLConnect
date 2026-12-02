@@ -642,6 +642,9 @@ const state = {
   },
   mailInbox: {
     messages: [],
+    inboxMessages: [],
+    possibleMessages: [],
+    view: "possible",
     page: 1,
     pageSize: 20,
     selectedId: "",
@@ -2582,11 +2585,39 @@ function openInboxReply(message) {
   });
 }
 
+function inboxMessagesForView(view = state.mailInbox.view) {
+  if (view === "inbox") return Array.isArray(state.mailInbox.inboxMessages) ? state.mailInbox.inboxMessages : [];
+  return Array.isArray(state.mailInbox.possibleMessages) ? state.mailInbox.possibleMessages : [];
+}
+
+function selectedInboxMessage() {
+  const selectedId = state.mailInbox.selectedId;
+  if (!selectedId) return null;
+  return inboxMessagesForView().find(item => item.id === selectedId)
+    || (state.mailInbox.inboxMessages || []).find(item => item.id === selectedId)
+    || (state.mailInbox.possibleMessages || []).find(item => item.id === selectedId)
+    || (state.mailInbox.messages || []).find(item => item.id === selectedId)
+    || null;
+}
+
+function setMailInboxView(view) {
+  state.mailInbox.view = view === "inbox" ? "inbox" : "possible";
+  state.mailInbox.page = 1;
+  const inboxBtn = $("mail-inbox-view-inbox");
+  const possibleBtn = $("mail-inbox-view-possible");
+  if (inboxBtn) inboxBtn.classList.toggle("active", state.mailInbox.view === "inbox");
+  if (possibleBtn) possibleBtn.classList.toggle("active", state.mailInbox.view === "possible");
+  const title = $("mail-inbox-view-title");
+  if (title) title.textContent = state.mailInbox.view === "inbox" ? t("mailInboxAllTitle") : t("mailInboxMessagesTitle");
+  renderMailMessages();
+}
+
 function renderMailMessages() {
   const wrap = $("mail-inbox-messages");
   if (!wrap) return;
   wrap.replaceChildren();
-  const filtered = state.mailInbox.messages;
+  const filtered = inboxMessagesForView();
+  state.mailInbox.messages = filtered;
   const pageSize = Number(valueOf("mail-page-size", state.mailInbox.pageSize)) || 20;
   state.mailInbox.pageSize = pageSize;
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
@@ -2594,7 +2625,7 @@ function renderMailMessages() {
   const start = (state.mailInbox.page - 1) * pageSize;
   const messages = filtered.slice(start, start + pageSize);
   if (filtered.length === 0) {
-    wrap.appendChild(createTextElement("div", "empty-note", t("mailInboxNoMessages")));
+    wrap.appendChild(createTextElement("div", "empty-note", t(state.mailInbox.view === "inbox" ? "mailInboxNoSyncedMessages" : "mailInboxNoMessages")));
     clearInboxDetail();
   } else messages.forEach(message => {
     const item = document.createElement("button");
@@ -2644,11 +2675,15 @@ function renderMailInbox(data = {}) {
   setText("mail-summary-unread", String(summary.possible || summary.unread || 0));
   if ($("mail-summary-matched")) setText("mail-summary-matched", String(summary.matched || data.matched_messages || 0));
   setText("mail-inbox-updated-at", `${t("mailInboxUpdatedAt")}：${formatMailSyncUpdatedAt(data.updated_at || "")}`);
-  state.mailInbox.messages = Array.isArray(data.messages) ? data.messages : [];
+  const possible = Array.isArray(data.possible_messages) ? data.possible_messages : (Array.isArray(data.messages) ? data.messages : []);
+  const inbox = Array.isArray(data.inbox_messages) ? data.inbox_messages : possible;
+  state.mailInbox.possibleMessages = possible;
+  state.mailInbox.inboxMessages = inbox;
+  state.mailInbox.messages = inboxMessagesForView();
   state.mailInbox.accountEmails = Object.values(data.accounts || {})
     .map(item => String(item.email || "").trim().toLowerCase())
     .filter(Boolean);
-  renderMailMessages();
+  setMailInboxView(state.mailInbox.view || "possible");
 }
 
 async function classifyInboxMessages(messages) {
@@ -2663,8 +2698,15 @@ async function classifyInboxMessages(messages) {
 async function loadMailInbox() {
   try {
     const data = await apiGet("/api/mail/inbox/messages");
-    const classified = await classifyInboxMessages(data.messages || []);
-    renderMailInbox({ ...data, messages: classified, summary: { ...(data.summary || {}), possible: classified.length } });
+    const possibleSource = data.possible_messages || data.messages || [];
+    const classified = await classifyInboxMessages(possibleSource);
+    renderMailInbox({
+      ...data,
+      possible_messages: classified,
+      inbox_messages: Array.isArray(data.inbox_messages) ? data.inbox_messages : possibleSource,
+      messages: classified,
+      summary: { ...(data.summary || {}), possible: classified.length },
+    });
   } catch (error) {
     const wrap = $("mail-inbox-messages");
     if (wrap) {
@@ -3189,11 +3231,11 @@ function bindEvents() {
     window.KOLConnectMailWorkspace?.open({ creatorName: t("mailWorkspaceManageTemplates"), mode: "manage_templates" });
   });
   $("mail-inbox-reply")?.addEventListener("click", () => {
-    const selected = state.mailInbox.messages.find(item => item.id === state.mailInbox.selectedId);
+    const selected = selectedInboxMessage();
     if (selected) openInboxReply(selected);
   });
   async function runCollaborationAction(action) {
-    const selected = state.mailInbox.messages.find(item => item.id === state.mailInbox.selectedId);
+    const selected = selectedInboxMessage();
     if (!selected) return;
     await apiPost("/api/mail/collaboration/actions", {
       action,
@@ -3206,7 +3248,7 @@ function bindEvents() {
   $("mail-inbox-ignore")?.addEventListener("click", () => runCollaborationAction("ignore").catch(showError));
   $("mail-inbox-not-collab")?.addEventListener("click", () => runCollaborationAction("not_collaboration").catch(showError));
   $("mail-extract-run")?.addEventListener("click", async () => {
-    const selected = state.mailInbox.messages.find(item => item.id === state.mailInbox.selectedId);
+    const selected = selectedInboxMessage();
     if (!selected) return;
     try {
       const bodyText = $("mail-inbox-body-main")?.textContent || "";
@@ -3228,7 +3270,7 @@ function bindEvents() {
     }
   });
   $("mail-extract-confirm")?.addEventListener("click", async () => {
-    const selected = state.mailInbox.messages.find(item => item.id === state.mailInbox.selectedId);
+    const selected = selectedInboxMessage();
     if (!selected) return;
     try {
       const data = await apiPost("/api/mail/assist/extract/confirm", {
@@ -3249,6 +3291,8 @@ function bindEvents() {
     state.mailInbox.page = 1;
     renderMailMessages();
   });
+  $("mail-inbox-view-inbox")?.addEventListener("click", () => setMailInboxView("inbox"));
+  $("mail-inbox-view-possible")?.addEventListener("click", () => setMailInboxView("possible"));
   $("mail-page-size").addEventListener("change", () => {
     state.mailInbox.page = 1;
     renderMailMessages();

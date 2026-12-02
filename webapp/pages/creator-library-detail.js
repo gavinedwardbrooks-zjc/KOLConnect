@@ -428,13 +428,14 @@
     const content = element("creator-ai-decision-content");
     if (content) content.hidden = true;
     [
-      "creator-ai-decision-reasons", "creator-ai-decision-risks",
-      "creator-ai-decision-missing", "creator-ai-decision-actions",
+      "creator-ai-decision-insights", "creator-ai-decision-actions",
     ].forEach(id => element(id)?.replaceChildren());
     [
       "creator-ai-decision-recommendation", "creator-ai-decision-confidence",
-      "creator-ai-decision-summary", "creator-ai-decision-meta",
+      "creator-ai-decision-meta",
     ].forEach(id => setText(id, "--"));
+    const actionsWrap = element("creator-ai-decision-actions-wrap");
+    if (actionsWrap) actionsWrap.hidden = true;
   }
 
   function decisionLabel(value) {
@@ -461,11 +462,13 @@
     if (content) content.hidden = false;
     setText("creator-ai-decision-recommendation", decisionLabel(decision.recommendation));
     setText("creator-ai-decision-confidence", confidenceLabel(decision.confidence));
-    setText("creator-ai-decision-summary", decision.summary || t("creatorAiNoContent"));
-    renderList("creator-ai-decision-reasons", decision.reasons, t("creatorAiNoContent"));
-    renderList("creator-ai-decision-risks", decision.risks, t("creatorAiNoContent"));
-    renderList("creator-ai-decision-missing", decision.missing_information, t("creatorAiNoContent"));
-    renderList("creator-ai-decision-actions", decision.suggested_next_actions, t("creatorAiNoContent"));
+    const insights = Array.isArray(decision.insights) ? decision.insights.filter(item => String(item || "").trim()) : [];
+    renderList("creator-ai-decision-insights", insights.length ? insights : [t("creatorAiNoContent")], "");
+    const actions = Array.isArray(decision.next_actions) ? decision.next_actions.filter(item => String(item || "").trim()).slice(0, 2) : [];
+    const actionsWrap = element("creator-ai-decision-actions-wrap");
+    if (actionsWrap) actionsWrap.hidden = actions.length === 0;
+    if (actions.length) renderList("creator-ai-decision-actions", actions, "");
+    else element("creator-ai-decision-actions")?.replaceChildren();
     setText("creator-ai-decision-meta", t("creatorAiDecisionMeta", {
       provider: data.provider || t("creatorAiLocalGuard"),
       model: data.model || "--",

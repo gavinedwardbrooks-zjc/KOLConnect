@@ -209,6 +209,8 @@ def validate_json_schema(value: Any, schema: Mapping[str, Any], *, path: str = "
         items = schema.get("items")
         if not isinstance(items, Mapping):
             raise ValueError("Array schemas require an items schema.")
+        if "minItems" in schema and len(value) < int(schema["minItems"]):
+            raise _schema_error(path)
         if "maxItems" in schema and len(value) > int(schema["maxItems"]):
             raise _schema_error(path)
         for index, item in enumerate(value):

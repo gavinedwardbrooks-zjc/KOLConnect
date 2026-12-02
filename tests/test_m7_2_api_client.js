@@ -157,6 +157,28 @@ async function main() {
     async () => window.KOLConnectAPI.get("/api/legacy"),
     error => error.message === "LEGACY_ERROR",
   );
+
+  window.fetch = async () => ({
+    ok: false,
+    status: 400,
+    async json() {
+      return {
+        ok: false,
+        error: "MAIL_ACCOUNT_REQUIRED",
+        message: "请先在设置里添加并选择发件邮箱，再生成初稿。",
+        trace_id: "trace_mailaccountrequired000000000001",
+      };
+    },
+  });
+  await assert.rejects(
+    async () => window.KOLConnectAPI.post("/api/campaigns/c1/assist/initial-drafts", { auto_send: false }),
+    error => {
+      assert.equal(error.code, "MAIL_ACCOUNT_REQUIRED");
+      assert.match(error.message, /请先在设置里添加并选择发件邮箱，再生成初稿。/);
+      assert.doesNotMatch(error.message, /^MAIL_ACCOUNT_REQUIRED/);
+      return true;
+    },
+  );
   console.log("M7.2 API client compatibility: OK");
 }
 

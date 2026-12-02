@@ -3128,6 +3128,10 @@ button {
 .creator-ai-decision-panel { display: grid; gap: 12px; border-top: 1px solid var(--border); padding-top: 16px; }
 .creator-ai-decision-content:not([hidden]) { display: grid; gap: 14px; }
 .creator-ai-decision-summary { margin: 0; color: var(--text); line-height: 1.6; white-space: pre-wrap; }
+.creator-ai-decision-insights ul,
+.creator-ai-decision-actions ul { display: grid; gap: 6px; margin: 9px 0 0; padding-left: 18px; color: var(--text); line-height: 1.5; }
+.creator-ai-decision-actions[hidden] { display: none !important; }
+
 
 .creator-library-level {
   display: inline-block;
@@ -4123,6 +4127,11 @@ button.mail-message-item:hover {
 
 
 /* Batch 22: thin assistive mail surfaces */
+.mail-workspace-manage-list { display: grid; gap: 10px; }
+.mail-workspace-manage-editor { margin-top: 14px; padding-top: 16px; border-top: 1px solid var(--border); display: grid; gap: 12px; }
+.mail-inbox-view-toggle { display: flex; flex-wrap: wrap; gap: 8px; }
+.mail-inbox-view-toggle .active { background: var(--brand); color: #fff; border-color: var(--brand); }
+.mail-assist-checklist .mail-assist-creator-link { font-weight: 600; }
 .mail-assist-checklist {
   display: grid;
   gap: 1rem;

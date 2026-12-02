@@ -35,11 +35,8 @@ def decision(recommendation="recommend", confidence="medium", **overrides):
     value = {
         "recommendation": recommendation,
         "confidence": confidence,
-        "summary": "Recorded evidence supports a bounded general assessment.",
-        "reasons": ["Account-level performance is recorded."],
-        "risks": [],
-        "missing_information": [],
-        "suggested_next_actions": ["Confirm campaign fit manually."],
+        "insights": ["Recorded evidence supports a bounded general assessment."],
+        "next_actions": ["Confirm campaign fit manually."],
     }
     value.update(overrides)
     return value
@@ -275,8 +272,8 @@ class CreatorAIDecisionTests(unittest.TestCase):
         cases = (
             decision("maybe"),
             decision(extra="not allowed"),
-            decision(summary=""),
-            decision(summary="x" * 1201),
+            decision(insights=[]),
+            decision(insights=["x" * 301]),
         )
         for output in cases:
             with self.subTest(output=output):

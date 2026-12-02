@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 """KOL联系助手本地服务。
 
@@ -1910,6 +1910,24 @@ def get_mail_connection_factory():
     return factory.store.factory
 
 
+
+def list_usable_mail_accounts() -> list[dict]:
+    """Return settings mail accounts with a stable mail_account_id for sending or drafts."""
+    raw_accounts = STATE.get("mail", {}).get("accounts", []) if isinstance(STATE.get("mail"), dict) else []
+    decorated = []
+    for raw in raw_accounts if isinstance(raw_accounts, list) else []:
+        if not isinstance(raw, dict):
+            continue
+        account = normalize_mail_account(raw)
+        try:
+            account_id, _identity = mail_fact_account_identity(account)
+        except (TypeError, ValueError):
+            continue
+        decorated.append({**account, "mail_account_id": account_id})
+    enabled = [item for item in decorated if item.get("enabled")]
+    return enabled or decorated
+
+
 def get_mail_account_for_send(mail_account_id: str) -> dict:
     """Resolve one enabled saved account without accepting transport settings from a request."""
     target = str(mail_account_id or "").strip()
@@ -3208,11 +3226,7 @@ class Handler(BaseHTTPRequestHandler):
                 "get_agency_contact_options": get_agency_contact_options,
                 "get_four_table_feishu_config": get_four_table_feishu_config,
                 "get_mail_connection_factory": get_mail_connection_factory,
-                "enabled_mail_accounts": lambda: [
-                    normalize_mail_account(item)
-                    for item in (STATE.get("mail", {}).get("accounts", []) if isinstance(STATE.get("mail"), dict) else [])
-                    if isinstance(item, dict)
-                ],
+                "enabled_mail_accounts": list_usable_mail_accounts,
                 "mail_send": get_mail_send_service(),
                 "mail_templates": get_mail_template_service(),
                 "mail_ai_drafts": get_mail_ai_draft_service(),

@@ -78,8 +78,8 @@ async function run() {
     "creator-campaigns-body", "creator-campaigns-empty", "creator-campaigns-error",
     "creator-edit-modal", "creator-edit-modal-close", "creator-edit-cancel", "creator-edit-form",
     "creator-ai-decision-generate", "creator-ai-decision-status", "creator-ai-decision-content",
-    "creator-ai-decision-recommendation", "creator-ai-decision-confidence", "creator-ai-decision-summary",
-    "creator-ai-decision-reasons", "creator-ai-decision-risks", "creator-ai-decision-missing",
+    "creator-ai-decision-recommendation", "creator-ai-decision-confidence",
+    "creator-ai-decision-insights", "creator-ai-decision-actions-wrap",
     "creator-ai-decision-actions", "creator-ai-decision-meta",
   ];
   const elements = new Map(ids.map(id => [id, new FakeElement("div", id)]));
@@ -169,9 +169,9 @@ async function run() {
           mode: "ai", status: "success", provider: "deepseek", model: "deepseek-test",
           generated_at: "2026-10-27T00:00:00Z", remote_request_performed: true,
           decision: {
-            recommendation: "consider", confidence: "medium", summary: "建议补充目标后再评估。",
-            reasons: ["账号数据可用"], risks: ["缺少 Campaign context"],
-            missing_information: ["营销目标"], suggested_next_actions: ["补充目标"],
+            recommendation: "consider", confidence: "medium",
+            insights: ["账号数据可用，但缺少明确的合作目标。"],
+            next_actions: ["补充目标"],
           },
         };
       },

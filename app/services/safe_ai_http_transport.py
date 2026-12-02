@@ -201,6 +201,8 @@ class SafePinnedHTTPSession:
         proxy_address: str = "",
         system_proxy_resolver: Callable[[], tuple[str, int] | None] | None = None,
         proxy_connector: Callable[..., socket.socket] | None = None,
+        preferred_auto_path: str = "",
+        on_auto_success: Callable[[str], None] | None = None,
     ) -> None:
         self._resolver = resolver
         self._ssl_context = ssl_context or ssl.create_default_context()
@@ -212,6 +214,10 @@ class SafePinnedHTTPSession:
         self.proxy_address = str(proxy_address or "").strip()
         self._system_proxy_resolver = system_proxy_resolver or resolve_system_https_proxy
         self._proxy_connector = proxy_connector or socket.create_connection
+        preferred = str(preferred_auto_path or "").strip().casefold()
+        self.preferred_auto_path = preferred if preferred in {"direct", "system"} else ""
+        self._on_auto_success = on_auto_success
+        self.last_used_path = ""
 
     def post(
         self,
@@ -248,28 +254,80 @@ class SafePinnedHTTPSession:
     ) -> SafeHTTPResponse:
         mode = self.network_mode
         if mode == "direct":
-            return self._post_direct(hostname, port, path, body, headers, connect_timeout, read_timeout)
+            return self._finish_path(
+                "direct",
+                self._post_direct(hostname, port, path, body, headers, connect_timeout, read_timeout),
+                remember=False,
+            )
         if mode == "system":
-            return self._post_via_proxy(
-                self._require_system_proxy(), hostname, port, path, body, headers, connect_timeout, read_timeout
+            return self._finish_path(
+                "system",
+                self._post_via_proxy(
+                    self._require_system_proxy(), hostname, port, path, body, headers, connect_timeout, read_timeout
+                ),
+                remember=False,
             )
         if mode == "custom":
-            return self._post_via_proxy(
-                self._require_custom_proxy(), hostname, port, path, body, headers, connect_timeout, read_timeout
+            return self._finish_path(
+                "custom",
+                self._post_via_proxy(
+                    self._require_custom_proxy(), hostname, port, path, body, headers, connect_timeout, read_timeout
+                ),
+                remember=False,
             )
-        try:
-            return self._post_direct(hostname, port, path, body, headers, connect_timeout, read_timeout)
-        except AIReadTimeout:
-            # The model is still generating, or the read timed out after a live connection.
-            # That is not a direct-network failure, so auto mode must not fail over to a proxy.
-            raise
-        except (requests.Timeout, requests.ConnectionError):
-            proxy = self._system_proxy_resolver()
-            if not proxy:
+        return self._post_auto(hostname, port, path, body, headers, connect_timeout, read_timeout)
+
+    def _finish_path(self, path: str, response: SafeHTTPResponse, *, remember: bool) -> SafeHTTPResponse:
+        self.last_used_path = path
+        if remember and callable(self._on_auto_success):
+            try:
+                self._on_auto_success(path)
+            except Exception:
+                pass
+        return response
+
+    def _auto_paths(self) -> list[str]:
+        if self.preferred_auto_path == "system":
+            return ["system", "direct"]
+        return ["direct", "system"]
+
+    def _post_auto(
+        self,
+        hostname: str,
+        port: int,
+        path: str,
+        body: bytes,
+        headers: dict[str, str],
+        connect_timeout: float,
+        read_timeout: float,
+    ) -> SafeHTTPResponse:
+        # Read timeouts mean the model is still generating after a live connection
+        # succeeded. That is not a transport failure, so auto mode must not fail over.
+        last_error: Exception | None = None
+        paths = self._auto_paths()
+        for index, route in enumerate(paths):
+            try:
+                if route == "direct":
+                    response = self._post_direct(
+                        hostname, port, path, body, headers, connect_timeout, read_timeout
+                    )
+                else:
+                    proxy = self._system_proxy_resolver()
+                    if not proxy:
+                        raise requests.ConnectionError("No Windows system proxy is configured.")
+                    response = self._post_via_proxy(
+                        proxy, hostname, port, path, body, headers, connect_timeout, read_timeout
+                    )
+                return self._finish_path(route, response, remember=True)
+            except AIReadTimeout:
                 raise
-            return self._post_via_proxy(
-                proxy, hostname, port, path, body, headers, connect_timeout, read_timeout
-            )
+            except (requests.Timeout, requests.ConnectionError) as exc:
+                last_error = exc
+                if index + 1 >= len(paths):
+                    raise
+        if last_error is not None:
+            raise last_error
+        raise requests.ConnectionError("AI auto network path is unavailable.")
 
     def _require_system_proxy(self) -> tuple[str, int]:
         proxy = self._system_proxy_resolver()

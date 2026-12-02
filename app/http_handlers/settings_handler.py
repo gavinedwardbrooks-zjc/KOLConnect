@@ -127,18 +127,24 @@ def handle(handler, request: dict, context: dict) -> bool:
         if mail_factory is not None:
             messages = enrich_messages_from_creator_library(mail_factory, messages)
         preferences = load_preferences()
-        messages = [item for item in messages if isinstance(item, dict) and visible_message(preferences, item)]
-        possible = possible_inbound_messages(mail_factory, messages)
+        # Inbox shows every locally synced message, including items the heuristic
+        # excluded from the possible-collaboration queue, so a mis-filter can be found.
+        # Ignore / not-collaboration still only write the sidecar and do not delete IMAP mail.
+        inbox_messages = [item for item in messages if isinstance(item, dict)]
+        visible = [item for item in inbox_messages if visible_message(preferences, item)]
+        possible = possible_inbound_messages(mail_factory, visible)
         summary = {
-            "total": len(possible),
-            "unread": sum(1 for item in possible if item.get("is_unread")),
-            "matched": sum(1 for item in possible if item.get("reply_status") == "matched"),
+            "total": len(inbox_messages),
+            "unread": sum(1 for item in inbox_messages if item.get("is_unread")),
+            "matched": sum(1 for item in inbox_messages if item.get("reply_status") == "matched"),
             "possible": len(possible),
+            "inbox": len(inbox_messages),
         }
         handler._ok(
             updated_at=str(data.get("updated_at") or ""),
             summary=summary,
             messages=possible[:50],
+            inbox_messages=inbox_messages,
             possible_messages=possible[:50],
             accounts=data.get("accounts") if isinstance(data.get("accounts"), dict) else {},
             selection_mode="collaboration",

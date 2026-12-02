@@ -112,13 +112,17 @@
     }
 
     if (!response.ok) {
-      const structuredMessage = typeof data?.error === "object" ? data.error?.message : "";
+      const structuredMessage = typeof data?.error === "object" ? (data.error?.message || "") : "";
+      const topLevelMessage = typeof data?.message === "string" ? data.message : "";
       const legacyMessage = typeof data?.error === "string" ? data.error : "";
-      const code = typeof data?.error === "object" ? data.error?.code : "";
+      const code = typeof data?.error === "object"
+        ? (data.error?.code || "")
+        : (typeof data?.error === "string" ? data.error : "");
       const isServerError = code === "INTERNAL_SERVER_ERROR" || (response.status >= 500 && !code);
+      const fallbackMessage = structuredMessage || topLevelMessage || legacyMessage || `${method} ${url} failed`;
       const baseMessage = isServerError
         ? serverError()
-        : domainErrorMessage(code, structuredMessage || legacyMessage || `${method} ${url} failed`);
+        : domainErrorMessage(code, fallbackMessage);
       const traceSuffix = data?.trace_id ? `\n${traceReference(data.trace_id)}` : "";
       const error = new Error(`${baseMessage}${traceSuffix}`);
       error.responseData = data;

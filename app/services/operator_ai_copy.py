@@ -32,6 +32,8 @@ FIELD_LABELS: dict[str, str] = {
     "content_category": "内容类型",
     "missing_information": "缺失信息",
     "suggested_next_actions": "建议下一步",
+    "insights": "要点",
+    "next_actions": "建议下一步",
     "account_uid": "账号",
     "creator_id": "达人",
     "schema_version": "结构版本",
@@ -124,13 +126,22 @@ def sanitize_operator_fields(payload: Mapping[str, Any] | None, fields: Iterable
     return result
 
 
-DECISION_TEXT_FIELDS = ("summary", "reasons", "risks", "missing_information", "suggested_next_actions")
+DECISION_TEXT_FIELDS = ("insights", "next_actions")
 
 
 def sanitize_decision(decision: Mapping[str, Any] | None) -> dict[str, Any] | None:
     if not isinstance(decision, Mapping):
         return None if decision is None else dict()
     cleaned = sanitize_operator_fields(decision, DECISION_TEXT_FIELDS)
+    insights = [item for item in (cleaned.get("insights") or []) if str(item or "").strip()][:3]
+    if not insights:
+        insights = ["现有记录不足以形成更多可展示的要点。"]
+    cleaned["insights"] = insights
+    actions = [item for item in (cleaned.get("next_actions") or []) if str(item or "").strip()][:2]
+    if actions:
+        cleaned["next_actions"] = actions
+    elif "next_actions" in cleaned:
+        cleaned["next_actions"] = []
     return cleaned
 
 
