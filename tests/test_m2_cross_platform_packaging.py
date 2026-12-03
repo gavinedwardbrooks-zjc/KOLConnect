@@ -471,7 +471,7 @@ class PackagingConfigurationTests(unittest.TestCase):
         expected_matrix = {
             "arm64": {
                 "arch": "arm64",
-                "runner": "macos-14",
+                "runner": "macos-15",
                 "target_min_macos": "14",
                 "build_argument": "",
                 "source_dmg": "release/KOLConnect_v2.0.2_mac_arm64.dmg",
