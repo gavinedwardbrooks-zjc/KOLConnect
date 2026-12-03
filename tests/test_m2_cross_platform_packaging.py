@@ -547,6 +547,10 @@ class PackagingConfigurationTests(unittest.TestCase):
             manual,
             r"brew\s+(?:unlink|link(?:\s+--overwrite)?)\s+openssl(?:@\S+)?",
         )
+        self.assertIn('brew install openssl@3', manual)
+        self.assertIn('openssl_prefix="$(brew --prefix openssl@3)"', manual)
+        self.assertIn('--with-openssl="${openssl_prefix}"', manual)
+        self.assertNotIn('openssl@4', manual)
         self.assertIn('[[ "$(uname -m)" == "${TARGET_ARCH}" ]]', manual)
         self.assertIn("platform.machine()", manual)
         self.assertIn('python3 "${FROZEN_PRODUCT_ROOT}/scripts/check_sqlite_runtime.py"', manual)

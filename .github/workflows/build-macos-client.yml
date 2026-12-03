@@ -86,12 +86,15 @@ jobs:
           cd "${work}"
           curl --fail --location --retry 3 --output python.tgz "https://www.python.org/ftp/python/${PYTHON_SOURCE_VERSION}/Python-${PYTHON_SOURCE_VERSION}.tgz"
           tar -xzf python.tgz; cd "Python-${PYTHON_SOURCE_VERSION}"
-          export CPPFLAGS="-I${sqlite_prefix}/include"
-          export LDFLAGS="-L${sqlite_prefix}/lib"
-          export PKG_CONFIG_PATH="${sqlite_prefix}/lib/pkgconfig"
+          brew install openssl@3
+          openssl_prefix="$(brew --prefix openssl@3)"
+          test -d "${openssl_prefix}/include"
+          export CPPFLAGS="-I${sqlite_prefix}/include -I${openssl_prefix}/include"
+          export LDFLAGS="-L${sqlite_prefix}/lib -L${openssl_prefix}/lib"
+          export PKG_CONFIG_PATH="${sqlite_prefix}/lib/pkgconfig:${openssl_prefix}/lib/pkgconfig"
           export CFLAGS="-arch ${TARGET_ARCH} -mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}"
           export LDFLAGS="${LDFLAGS} -arch ${TARGET_ARCH} -mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}"
-          ./configure --prefix="${python_prefix}" --with-ensurepip=install --enable-shared
+          ./configure --prefix="${python_prefix}" --with-openssl="${openssl_prefix}" --with-ensurepip=install --enable-shared
           make -j2; make install
           ln -sf python3 "${python_prefix}/bin/python"
           echo "${python_prefix}/bin" >> "${GITHUB_PATH}"
