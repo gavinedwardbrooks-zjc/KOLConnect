@@ -848,13 +848,8 @@
         formatCompactCount(record.followers),
         record.content_category || "--",
         record.agency_name || "--",
-        record.insight_level || "insufficient",
         formatCompactCount(record.average_views),
         formatCompactCount(record.median_views),
-        formatTrend(record.trend?.changes?.followers),
-        formatTrend(record.trend?.changes?.median_views),
-        formatTrend(record.trend?.changes?.creator_score),
-        formatTime(record.last_analysis_time || record.analysis_time),
         formatTime(record.data_updated_at),
       ];
       values.forEach(value => {
@@ -871,23 +866,6 @@
         }
         row.appendChild(cell);
       });
-
-      const statusCell = document.createElement("td");
-      if (archived) {
-        const archivedLabel = document.createElement("span");
-        archivedLabel.className = "status-pill";
-        archivedLabel.dataset.status = "archived";
-        archivedLabel.textContent = t("creatorLibraryArchived");
-        statusCell.appendChild(archivedLabel);
-      } else {
-        const statusSelect = document.createElement("select");
-        statusSelect.dataset.creatorStatusId = creatorId;
-        ["discovered", "contacted", "negotiating", "cooperating", "completed", "rejected"].forEach(value => {
-          statusSelect.add(new Option(statusLabel(value), value, false, value === record.status));
-        });
-        statusCell.appendChild(statusSelect);
-      }
-      row.appendChild(statusCell);
 
       const actions = document.createElement("td");
       actions.appendChild(createAction(t("creatorLibraryViewAnalysis"), "detail", creatorId, "soft-btn compact-btn"));
@@ -1401,27 +1379,6 @@
     }
   }
 
-  async function handleStatusChange(event) {
-    const select = event.target.closest("[data-creator-status-id]");
-    if (!select) return;
-    const creatorId = String(select.dataset.creatorStatusId || "");
-    const record = libraryState().records.find(item => String(item.creator_id || item.analysis_id) === creatorId);
-    if (!record) return;
-    const previousStatus = record.status || "discovered";
-    try {
-      await pageContext.api.post(
-        `/api/creator-library/${encodeURIComponent(creatorId)}/status`,
-        { status: select.value },
-        { signal: pageContext.resources.signal },
-      );
-      record.status = select.value;
-      pageContext.ui.showSaved(t("creatorLibraryStatusSaved"));
-    } catch (error) {
-      select.value = previousStatus;
-      showError(error);
-    }
-  }
-
   function listen(id, type, listener) {
     const target = element(id);
     if (target) pageContext.resources.listen(target, type, listener);
@@ -1517,7 +1474,6 @@
       listen("creator-library-cards", "change", toggleCreatorSelection);
       listen("creator-library-body", "click", handleAction);
       listen("creator-library-body", "change", toggleCreatorSelection);
-      listen("creator-library-body", "change", handleStatusChange);
     },
 
     unbind() {

@@ -22,6 +22,9 @@ TEMPLATE_HEADERS = (
     "bio",
 )
 REQUIRED_HEADERS = frozenset({"platform", "profile_url"})
+# Legacy export/template columns. Still accepted in uploaded workbooks,
+# but never applied to stored creator fields.
+IGNORED_IMPORT_HEADERS = frozenset({"insight_level", "status", "created_at"})
 
 
 @dataclass(frozen=True)
@@ -89,7 +92,7 @@ def parse_creator_import_workbook(payload: bytes) -> list[ParsedCreatorImportRow
         recognized_columns = {
             index: header
             for index, header in enumerate(headers)
-            if header in TEMPLATE_HEADERS
+            if header in TEMPLATE_HEADERS and header not in IGNORED_IMPORT_HEADERS
         }
         rows: list[ParsedCreatorImportRow] = []
         for excel_row, raw_row in enumerate(

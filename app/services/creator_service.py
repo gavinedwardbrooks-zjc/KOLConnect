@@ -10,6 +10,7 @@ import creator_data_compat as scraper_module
 from domain.creator_language import normalize_creator_language
 from creator_batch_import import (
     CreatorBatchImportError,
+    IGNORED_IMPORT_HEADERS,
     build_creator_import_template,
     parse_creator_import_workbook,
 )
@@ -555,7 +556,11 @@ class CreatorService:
         errors: list[dict[str, Any]] = []
 
         for parsed in parsed_rows:
-            values = parsed.values
+            values = {
+                key: value
+                for key, value in parsed.values.items()
+                if key not in IGNORED_IMPORT_HEADERS
+            }
             platform_value = str(values.get("platform") or "").strip()
             profile_url = str(values.get("profile_url") or "").strip()
             if not platform_value:

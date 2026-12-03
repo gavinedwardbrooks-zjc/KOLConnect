@@ -2863,7 +2863,8 @@ button {
 .creator-campaign-modal .form-message { margin: 12px 0 0; }
 
 .creator-library-table {
-  min-width: 1450px;
+  min-width: 1180px;
+  width: 100%;
 }
 
 .creator-library-select-all {

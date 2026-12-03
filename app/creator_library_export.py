@@ -17,9 +17,6 @@ CREATOR_EXPORT_HEADERS = (
     "content_category",
     "agency_id",
     "followers",
-    "insight_level",
-    "status",
-    "created_at",
 )
 
 
@@ -39,9 +36,6 @@ def build_creator_export_workbook(records: list[dict[str, Any]]) -> bytes:
             str(record.get("content_category") or ""),
             str(record.get("agency_id") or ""),
             str(record.get("followers") or ""),
-            str(record.get("insight_level") or ""),
-            str(record.get("status") or ""),
-            str(record.get("created_at") or ""),
         ])
     buffer = io.BytesIO()
     workbook.save(buffer)

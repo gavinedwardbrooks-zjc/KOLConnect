@@ -583,10 +583,20 @@ async function run() {
   await new Promise(resolve => setTimeout(resolve, 300));
 
   await elements.get("creator-library-table-view").dispatch("click");
-  const statusSelect = findNode(elements.get("creator-library-body"), node => node.dataset.creatorStatusId === "creator_b");
-  statusSelect.value = "contacted";
-  await elements.get("creator-library-body").dispatch("change", { target: statusSelect });
-  assert.equal(records[1].status, "contacted");
+  const tableBody = elements.get("creator-library-body");
+  const tableRow = tableBody.children[0];
+  assert.equal(tableRow.children.length, 12, "table view must drop the boxed columns");
+  const hiddenStatusSelect = findNode(tableBody, node => node.dataset.creatorStatusId);
+  assert.equal(hiddenStatusSelect, null, "table view must not render a status editor");
+  const tableTexts = [];
+  const collectText = node => {
+    if (node.textContent) tableTexts.push(String(node.textContent));
+    (node.children || []).forEach(collectText);
+  };
+  collectText(tableBody);
+  assert.equal(tableTexts.some(value => value === "insufficient" || value === "good"), false, "Insight level must not appear in the table");
+  assert.equal(tableTexts.some(value => value.includes("暂无历史数据")), false, "trend change columns must not appear in the table");
+  assert.equal(records[1].status, "discovered", "hiding the table status column must not change stored status");
 
   await elements.get("creator-library-card-view").dispatch("click");
   const detailButton = findNode(elements.get("creator-library-cards"), node => node.dataset.creatorAction === "detail");

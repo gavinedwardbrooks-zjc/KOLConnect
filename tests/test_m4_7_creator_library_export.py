@@ -95,17 +95,23 @@ class CreatorLibraryExportTests(unittest.TestCase):
         self.assertEqual(
             (
                 "platform", "profile_url", "name", "country", "language", "content_category",
-                "agency_id", "followers", "insight_level", "status", "created_at",
+                "agency_id", "followers",
             ),
             rows[0],
         )
         self.assertEqual(
             (
                 "TikTok", "https://www.tiktok.com/@one", "Creator One", "US", "English", "Gaming",
-                "agency_one", "1200", "A", "contacted", "2026-08-20T00:00:00Z",
+                "agency_one", "1200",
             ),
             rows[1],
         )
+        self.assertNotIn("insight_level", rows[0])
+        self.assertNotIn("status", rows[0])
+        self.assertNotIn("created_at", rows[0])
+        self.assertNotIn("A", rows[1])
+        self.assertNotIn("contacted", rows[1])
+        self.assertNotIn("2026-08-20T00:00:00Z", rows[1])
         self.assertNotIn("private@example.com", rows[1])
         self.assertNotIn("+15551234567", rows[1])
         self.assertNotIn("private note", rows[1])
