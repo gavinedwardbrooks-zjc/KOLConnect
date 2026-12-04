@@ -29,21 +29,29 @@ from services.mail_connection_service import (  # noqa: E402
 class _Imap:
     password = None
     starttls_called = False
+    commands = None
 
     def __init__(self, *_args, **_kwargs):
-        pass
+        type(self).commands = []
 
     def starttls(self, **_kwargs):
         type(self).starttls_called = True
+        type(self).commands.append("starttls")
 
     def login(self, _username, password):
         type(self).password = password
+        type(self).commands.append("login")
+
+    def _simple_command(self, name, payload=None):
+        type(self).commands.append(("command", name, payload))
+        raise AssertionError(f"unexpected IMAP command: {name}")
 
     def select(self, _folder, readonly=True):
+        type(self).commands.append(("select", _folder, readonly))
         return "OK", [b"0"]
 
     def logout(self):
-        pass
+        type(self).commands.append("logout")
 
 
 class _Smtp:
@@ -79,9 +87,21 @@ class MailConnectivityReliabilityTests(unittest.TestCase):
     def setUp(self):
         _Imap.password = None
         _Imap.starttls_called = False
+        _Imap.commands = []
         _Smtp.password = None
         _Smtp.starttls_called = False
         _Smtp.supports_starttls = True
+        self.netease = {
+            "provider": "netease",
+            "name": "Gavin",
+            "email": "owner@163.com",
+            "username": "owner@163.com",
+            "password": "synthetic-secret",
+            "imap_host": "imap.163.com",
+            "imap_port": "993",
+            "smtp_host": "smtp.163.com",
+            "smtp_port": "465",
+        }
         self.gmail = {
             "provider": "gmail",
             "email": "owner@gmail.com",
@@ -247,6 +267,161 @@ class MailConnectivityReliabilityTests(unittest.TestCase):
         self.assertIn("smtp_stage=auth", logged)
         self.assertIn("trace_id=trace_mail_test", logged)
         self.assertNotIn("abcd efgh", logged)
+
+    def test_netease_like_accounts_are_detected_for_imap_id(self):
+        from services.mail_connection_service import is_netease_mail_account
+
+        cases = [
+            ({"provider": "netease", "imap_host": "imap.163.com"}, True),
+            ({"provider": "163", "imap_host": "imap.example.test"}, True),
+            ({"provider": "netease126", "imap_host": "imap.126.com"}, True),
+            ({"provider": "custom", "imap_host": "imap.126.com"}, True),
+            ({"provider": "custom", "imap_host": "IMAP.yeah.net"}, True),
+            ({"provider": "custom", "imap_host": "imap.188.com"}, True),
+            ({"provider": "custom", "imap_host": "imap.vip.163.com"}, True),
+            ({"provider": "gmail", "imap_host": "imap.gmail.com"}, False),
+            ({"provider": "qq", "imap_host": "imap.qq.com"}, False),
+            ({"provider": "custom", "imap_host": "imap.example.test"}, False),
+            ({"provider": "aliyun", "imap_host": "imap.qiye.aliyun.com"}, False),
+        ]
+        for account, expected in cases:
+            self.assertEqual(expected, is_netease_mail_account(account), account)
+
+    def test_netease_imap_id_is_sent_after_login_and_before_select(self):
+        from services.mail_connection_service import imap_client_id_payload
+        from version import APP_VERSION
+
+        class _IdentifyingImap(_Imap):
+            def _simple_command(self, name, payload=None):
+                type(self).commands.append(("command", name, payload))
+                if name == "ID":
+                    return "OK", [None]
+                raise AssertionError(f"unexpected IMAP command: {name}")
+
+        result = check_imap_connection(self.netease, imap_factory=_IdentifyingImap)
+        self.assertEqual("pass", result["status"])
+        self.assertEqual("folder", result["stage"])
+        self.assertEqual("login", _IdentifyingImap.commands[0])
+        self.assertEqual(("command", "ID", imap_client_id_payload()), _IdentifyingImap.commands[1])
+        self.assertEqual(("select", "INBOX", True), _IdentifyingImap.commands[2])
+        self.assertIn("KOLConnect", imap_client_id_payload())
+        self.assertIn(APP_VERSION, imap_client_id_payload())
+
+    def test_gmail_and_other_providers_do_not_send_imap_id(self):
+        gmail = check_imap_connection(self.gmail, imap_factory=_Imap)
+        self.assertEqual("pass", gmail["status"])
+        self.assertEqual("login", _Imap.commands[0])
+        self.assertEqual(("select", "INBOX", True), _Imap.commands[1])
+        self.assertFalse(
+            any(isinstance(item, tuple) and item[0] == "command" for item in _Imap.commands)
+        )
+
+        class _QqImap(_Imap):
+            pass
+
+        qq = {
+            "provider": "qq",
+            "username": "owner@qq.com",
+            "password": "synthetic-secret",
+            "imap_host": "imap.qq.com",
+            "imap_port": "993",
+        }
+        result = check_imap_connection(qq, imap_factory=_QqImap)
+        self.assertEqual("pass", result["status"])
+        self.assertFalse(
+            any(isinstance(item, tuple) and item[0] == "command" for item in _QqImap.commands)
+        )
+
+    def test_folder_access_failure_stays_clear_after_netease_imap_id(self):
+        from services.mail_connection_service import imap_client_id_payload
+
+        class _FolderFailImap(_Imap):
+            def _simple_command(self, name, payload=None):
+                type(self).commands.append(("command", name, payload))
+                if name == "ID":
+                    return "OK", [None]
+                raise AssertionError(f"unexpected IMAP command: {name}")
+
+            def select(self, folder, readonly=True):
+                type(self).commands.append(("select", folder, readonly))
+                return "NO", [b"synthetic folder denial"]
+
+        result = check_imap_connection(self.netease, imap_factory=_FolderFailImap)
+        self.assertEqual("fail", result["status"])
+        self.assertEqual("MAIL_IMAP_FOLDER_ACCESS_FAILED", result["code"])
+        self.assertEqual("folder", result["stage"])
+        self.assertIn("无法访问 INBOX", result["message"])
+        self.assertEqual("login", _FolderFailImap.commands[0])
+        self.assertEqual(("command", "ID", imap_client_id_payload()), _FolderFailImap.commands[1])
+        self.assertEqual(("select", "INBOX", True), _FolderFailImap.commands[2])
+
+    def test_gmail_folder_access_failure_does_not_require_imap_id(self):
+        class _GmailFolderFail(_Imap):
+            def select(self, folder, readonly=True):
+                type(self).commands.append(("select", folder, readonly))
+                return "NO", [b"synthetic folder denial"]
+
+        result = check_imap_connection(self.gmail, imap_factory=_GmailFolderFail)
+        self.assertEqual("fail", result["status"])
+        self.assertEqual("MAIL_IMAP_FOLDER_ACCESS_FAILED", result["code"])
+        self.assertEqual("folder", result["stage"])
+        self.assertIn("无法访问 INBOX", result["message"])
+        self.assertFalse(
+            any(isinstance(item, tuple) and item[0] == "command" for item in _GmailFolderFail.commands)
+        )
+
+    def test_netease_still_selects_when_imap_id_command_is_rejected(self):
+        import imaplib
+
+        class _IdRejectedImap(_Imap):
+            def _simple_command(self, name, payload=None):
+                type(self).commands.append(("command", name, payload))
+                raise imaplib.IMAP4.error("synthetic id rejection")
+
+        result = check_imap_connection(self.netease, imap_factory=_IdRejectedImap)
+        self.assertEqual("pass", result["status"])
+        self.assertEqual("login", _IdRejectedImap.commands[0])
+        self.assertEqual("ID", _IdRejectedImap.commands[1][1])
+        self.assertEqual(("select", "INBOX", True), _IdRejectedImap.commands[2])
+
+    def test_legacy_sync_path_sends_netease_imap_id_but_not_for_gmail(self):
+        import mail_sync
+        from services.mail_connection_service import imap_client_id_payload
+
+        class _SyncImap(_Imap):
+            def _simple_command(self, name, payload=None):
+                type(self).commands.append(("command", name, payload))
+                if name == "ID":
+                    return "OK", [None]
+                raise AssertionError(f"unexpected IMAP command: {name}")
+
+            def uid(self, command, *_args):
+                type(self).commands.append(("uid", command))
+                return "OK", [b""]
+
+        with patch.object(mail_sync.imaplib, "IMAP4_SSL", _SyncImap), patch.object(
+            mail_sync, "unprotect_mail_secret", return_value="synthetic-secret"
+        ):
+            mail_sync.sync_one_mail_account(self.netease, {}, {"messages": []})
+        self.assertEqual("login", _SyncImap.commands[0])
+        self.assertEqual(("command", "ID", imap_client_id_payload()), _SyncImap.commands[1])
+        self.assertEqual(("select", "INBOX", True), _SyncImap.commands[2])
+
+        class _GmailSyncImap(_Imap):
+            def uid(self, command, *_args):
+                type(self).commands.append(("uid", command))
+                return "OK", [b""]
+
+        with patch.object(mail_sync.imaplib, "IMAP4_SSL", _GmailSyncImap), patch.object(
+            mail_sync, "unprotect_mail_secret", return_value="synthetic-secret"
+        ):
+            mail_sync.sync_one_mail_account(self.gmail, {}, {"messages": []})
+        self.assertEqual("login", _GmailSyncImap.commands[0])
+        self.assertEqual(("select", "INBOX", True), _GmailSyncImap.commands[1])
+        self.assertFalse(
+            any(isinstance(item, tuple) and item[0] == "command" for item in _GmailSyncImap.commands)
+        )
+
 
 
 if __name__ == "__main__":

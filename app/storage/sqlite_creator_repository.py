@@ -48,7 +48,41 @@ class SQLiteCreatorRepository(CreatorRepository):
             "Creators", "CreatorAccounts", "Videos", "Insights",
             "CreatorSnapshots", "Cooperations", "Agencies", "_AnalysisData",
         )):
-            return super().getCreatorDetail(analysis_id)
+            detail = super().getCreatorDetail(analysis_id)
+        detail["account_analyses"] = self._account_analyses(str(analysis_id or "").strip(), detail)
+        return detail
+
+    def _account_analyses(self, creator_id: str, detail: dict) -> dict:
+        """Per-account content analyses keyed by account_uid.
+
+        Stored per-account rows win.  Otherwise the creator-level analysis is
+        used only for the account it was captured from (its recorded
+        account_uid), or for the only account of a single-account Creator.
+        Another platform's analysis is never substituted.
+        """
+        from storage.account_analysis_store import load_account_analyses
+
+        with self.store.factory.read_connection() as connection:
+            analyses = load_account_analyses(connection, creator_id)
+        accounts = detail.get("accounts") if isinstance(detail.get("accounts"), list) else []
+        account_uids = [
+            str(account.get("account_uid") or "").strip()
+            for account in accounts
+            if isinstance(account, dict) and str(account.get("account_uid") or "").strip()
+        ]
+        legacy = detail.get("analysis") if isinstance(detail.get("analysis"), dict) else {}
+        if legacy:
+            # Only the account recorded on the analysis itself.  The record's
+            # account_uid is a display default and is not an attribution.
+            legacy_uid = str(legacy.get("account_uid") or "").strip()
+            target = ""
+            if legacy_uid and legacy_uid in account_uids:
+                target = legacy_uid
+            elif not legacy_uid and len(account_uids) == 1:
+                target = account_uids[0]
+            if target and target not in analyses:
+                analyses[target] = {**legacy, "account_uid": target}
+        return analyses
 
     def getCreatorSummarySourceData(self, creator_id: str):
         with self._creator_scope(creator_id, (
@@ -522,3 +556,83 @@ class SQLiteCreatorRepository(CreatorRepository):
                 )
             self.store.increment_business_revision(connection)
         return snapshot
+
+    @_mutation_synchronized
+    def saveCreator(self, analysis: dict, *, extension_action: str | None = None):
+        result = super().saveCreator(analysis, extension_action=extension_action)
+        creator_id = str(result.get("creator_id") or "").strip()
+        account_uid = str(analysis.get("account_uid") or "").strip()
+        if not account_uid:
+            account_id = str(result.get("account_id") or "").strip()
+            if account_id:
+                with self.store.factory.read_connection() as connection:
+                    row = connection.execute(
+                        "SELECT account_uid FROM creator_accounts WHERE account_id=? AND creator_id=?",
+                        (account_id, creator_id),
+                    ).fetchone()
+                account_uid = str(row[0] or "") if row else ""
+        self._store_account_analysis(creator_id, account_uid, analysis)
+        return result
+
+    @_mutation_synchronized
+    def importTaskResults(
+        self,
+        task_id: str,
+        records: list[dict],
+        *,
+        source: str,
+        imported_at: str = "",
+    ):
+        summary = super().importTaskResults(
+            task_id, records, source=source, imported_at=imported_at
+        )
+        self._store_task_account_analyses(records)
+        return summary
+
+    def _store_task_account_analyses(self, records) -> None:
+        """Mirror the creator-level analysis row into the per-account store.
+
+        Only when that row is recorded for the imported account itself, so a
+        task import never attributes another account's analysis.
+        """
+        from storage.account_analysis_store import decode_analysis_json, store_account_analysis
+
+        account_uids = {
+            str(record.get("account_uid") or "").strip()
+            for record in (records if isinstance(records, list) else [])
+            if isinstance(record, dict) and str(record.get("account_uid") or "").strip()
+        }
+        if not account_uids:
+            return
+        with self.store.factory.write_transaction() as connection:
+            for account_uid in sorted(account_uids):
+                row = connection.execute(
+                    "SELECT a.creator_id, a.task_id, a.analysis_json, a.source FROM analysis_data AS a "
+                    "JOIN creator_accounts AS ca ON ca.account_uid=a.account_uid AND ca.creator_id=a.creator_id "
+                    "WHERE a.account_uid=?",
+                    (account_uid,),
+                ).fetchone()
+                if row is None:
+                    continue
+                analysis, truncated = decode_analysis_json(row[2])
+                if not analysis or truncated:
+                    # A truncated legacy blob is not a reliable per-account copy.
+                    continue
+                store_account_analysis(
+                    connection, str(row[0]), account_uid, analysis, task_id=row[1], source=row[3]
+                )
+
+    def _store_account_analysis(self, creator_id: str, account_uid: str, analysis: dict) -> None:
+        from storage.account_analysis_store import store_account_analysis
+
+        if not creator_id or not account_uid:
+            return
+        with self.store.factory.write_transaction() as connection:
+            store_account_analysis(
+                connection,
+                creator_id,
+                account_uid,
+                analysis,
+                task_id=analysis.get("task_id"),
+                source=analysis.get("source"),
+            )

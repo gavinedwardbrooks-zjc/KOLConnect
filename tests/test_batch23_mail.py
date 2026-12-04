@@ -88,7 +88,7 @@ class DefaultMailAccountTests(unittest.TestCase):
             )
         self.assertEqual("MAIL_ACCOUNT_REQUIRED", missing.exception.code)
         self.assertIn("请先在设置里添加并选择发件邮箱，再生成初稿。", str(missing.exception))
-        self.assertEqual(12, CURRENT_SCHEMA_VERSION)
+        self.assertEqual(13, CURRENT_SCHEMA_VERSION)
 
 
 class BackupMigrationHeuristicTests(unittest.TestCase):

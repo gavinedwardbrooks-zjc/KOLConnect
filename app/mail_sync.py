@@ -23,6 +23,7 @@ from app_logging import log_sanitized_exception
 from feishu_client import FeishuClient, FeishuClientError
 from feishu_relation import relation_record_ids
 from services.mail_auth_service import MailAuthenticationError, classify_imap_error
+from services.mail_connection_service import announce_imap_identity_if_required
 from services.mail_inbox_facts import (
     inbox_fact_projection,
     mail_account_identity,
@@ -653,6 +654,7 @@ def sync_one_mail_account(account: dict, options: dict, existing_data: dict) -> 
         if port != 993 and hasattr(mailbox, "starttls"):
             mailbox.starttls()
         mailbox.login(username, password)
+        announce_imap_identity_if_required(mailbox, account)
         mailbox.select("INBOX", readonly=True)
         status, search_data = mailbox.uid("search", None, "ALL")
         if status != "OK":

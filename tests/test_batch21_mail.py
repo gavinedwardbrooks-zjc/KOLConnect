@@ -98,7 +98,7 @@ class TemplateLanguageTests(unittest.TestCase):
             language="pt",
         )
         self.assertEqual("pt-legacy", selected["template_id"])
-        self.assertEqual(12, CURRENT_SCHEMA_VERSION)
+        self.assertEqual(13, CURRENT_SCHEMA_VERSION)
 
 
 class CollaborationInboxTests(unittest.TestCase):
@@ -304,7 +304,7 @@ class CollaborationInboxTests(unittest.TestCase):
         self.assertEqual(["out-1", "in-1"], [item["mail_message_id"] for item in history])
         self.assertEqual("", history[0]["matched_creator_id"])
         self.assertEqual("matched", history[1]["match_status"])
-        self.assertEqual(12, CURRENT_SCHEMA_VERSION)
+        self.assertEqual(13, CURRENT_SCHEMA_VERSION)
 
         source = (ROOT / "app" / "services" / "mail_collaboration.py").read_text(encoding="utf-8")
         self.assertIn("never deletes or modifies the user's real IMAP/Gmail mailboxes", source)

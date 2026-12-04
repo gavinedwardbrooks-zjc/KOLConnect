@@ -24,6 +24,7 @@ from services.ai_secret_storage import AISecretStorage  # noqa: E402
 from services.openai_compatible_ai_provider import validate_provider_base_url  # noqa: E402
 from services.safe_ai_http_transport import (  # noqa: E402
     SafePinnedHTTPSession,
+    build_ai_ssl_context,
     parse_proxy_address,
     resolve_system_https_proxy,
 )
@@ -199,6 +200,30 @@ class ProxyTransportTests(unittest.TestCase):
                 allow_redirects=False,
             )
         self.assertFalse(used["proxy"])
+
+    def test_default_session_loads_ca_certificates(self) -> None:
+        context = build_ai_ssl_context()
+        self.assertGreater(context.cert_store_stats()["x509_ca"], 0)
+        session = SafePinnedHTTPSession()
+        self.assertGreater(session._ssl_context.cert_store_stats()["x509_ca"], 0)
+
+
+
+
+class PackagedSslCertificateEnvTests(unittest.TestCase):
+    def test_sets_ssl_cert_file_when_default_ca_is_missing(self) -> None:
+        import os
+        from runtime_paths import configure_ssl_certificate_env, resolve_runtime_ca_bundle
+        bundle = resolve_runtime_ca_bundle()
+        self.assertIsNotNone(bundle)
+        with mock.patch.dict(os.environ, {}, clear=False):
+            for key in ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE"):
+                os.environ.pop(key, None)
+            with mock.patch("ssl.get_default_verify_paths") as paths:
+                paths.return_value = mock.Mock(cafile="/missing/cert.pem", openssl_cafile="/missing/cert.pem")
+                configured = configure_ssl_certificate_env()
+            self.assertEqual(str(bundle), configured)
+            self.assertEqual(str(bundle), os.environ.get("SSL_CERT_FILE"))
 
 
 class SystemBrowserTests(unittest.TestCase):

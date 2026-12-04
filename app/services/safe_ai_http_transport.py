@@ -11,6 +11,7 @@ connection first, then falls back to the Windows system proxy.
 import http.client
 import ipaddress
 import json
+from pathlib import Path
 import socket
 import ssl
 from typing import Any, Callable
@@ -91,6 +92,26 @@ def request_timeouts(timeout: object, *, model: object = "", provider: object = 
         if connect_timeout >= read_timeout:
             connect_timeout = min(DEFAULT_CONNECT_TIMEOUT, read_timeout)
     return connect_timeout, read_timeout
+
+
+
+def build_ai_ssl_context() -> ssl.SSLContext:
+    """Load a verified CA bundle so packaged OpenSSL builds can validate AI endpoints."""
+    try:
+        from runtime_paths import resolve_runtime_ca_bundle
+        bundle = resolve_runtime_ca_bundle()
+    except Exception:
+        bundle = None
+    if bundle is None:
+        try:
+            import certifi
+            candidate = Path(certifi.where())
+            bundle = candidate if candidate.is_file() else None
+        except Exception:
+            bundle = None
+    if bundle is not None:
+        return ssl.create_default_context(cafile=str(bundle))
+    return ssl.create_default_context()
 
 
 def _public_ip(value: str) -> bool:
@@ -205,7 +226,7 @@ class SafePinnedHTTPSession:
         on_auto_success: Callable[[str], None] | None = None,
     ) -> None:
         self._resolver = resolver
-        self._ssl_context = ssl_context or ssl.create_default_context()
+        self._ssl_context = ssl_context or build_ai_ssl_context()
         self._connection_factory = connection_factory
         mode = str(network_mode or "direct").strip().casefold()
         if mode not in NETWORK_MODES:

@@ -25,7 +25,7 @@ class Batch16EmailAndSubmissionTests(unittest.TestCase):
         runtime = self.sandbox.__enter__()
         self.store = SQLiteWorkbookStore.initialize_empty(runtime.root / "batch16.db")
         with self.store.factory.write_transaction() as connection:
-            self.assertEqual(12, CURRENT_SCHEMA_VERSION)
+            self.assertEqual(13, CURRENT_SCHEMA_VERSION)
             self.assertEqual(CURRENT_SCHEMA_VERSION, schema_version(connection))
             now = "2026-11-01T00:00:00Z"
             connection.execute(
@@ -121,7 +121,7 @@ class Batch16EmailAndSubmissionTests(unittest.TestCase):
         self.assertEqual("approved", reviewed["review_status"])
         self.assertEqual("tiktok", reviewed["publish_platform"])
         with self.store.factory.read_connection() as connection:
-            self.assertEqual(12, schema_version(connection))
+            self.assertEqual(13, schema_version(connection))
             columns = {
                 row["name"]
                 for row in connection.execute("PRAGMA table_info(content_submissions)").fetchall()

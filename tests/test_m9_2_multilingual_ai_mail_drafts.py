@@ -138,7 +138,7 @@ class M92MultilingualAIMailDraftTests(unittest.TestCase):
             self.assertEqual(CURRENT_SCHEMA_VERSION, apply_schema_migrations(connection))
             self.assertEqual(CURRENT_SCHEMA_VERSION, apply_schema_migrations(connection))
             self.assertEqual(1, connection.execute("SELECT COUNT(*) FROM mail_drafts").fetchone()[0])
-        self.assertEqual(12, CURRENT_SCHEMA_VERSION)
+        self.assertEqual(13, CURRENT_SCHEMA_VERSION)
 
     def test_schema_eight_migration_failure_rolls_back(self):
         with self.factory.write_transaction() as connection:

@@ -108,7 +108,7 @@ class LanguagePreserveTests(unittest.TestCase):
             "body_template": "合作邀请",
         })
         self.assertEqual("zh-CN", again["language"])
-        self.assertEqual(12, CURRENT_SCHEMA_VERSION)
+        self.assertEqual(13, CURRENT_SCHEMA_VERSION)
 
 
 class HeuristicTests(unittest.TestCase):
@@ -157,7 +157,7 @@ class HeuristicTests(unittest.TestCase):
         self.assertFalse(visible_message(prefs, item))
         marked = mark_sender_not_collaboration("notify@ads.com")
         self.assertFalse(visible_message(marked, {"id": "x", "from_email": "notify@ads.com", "direction": "inbound"}))
-        self.assertEqual(12, CURRENT_SCHEMA_VERSION)
+        self.assertEqual(13, CURRENT_SCHEMA_VERSION)
         source = (ROOT / "app" / "services" / "mail_inbox_facts.py").read_text(encoding="utf-8")
         self.assertIn("is_suppressed_message", source)
         self.assertIn("is_non_collaboration_sender", source)

@@ -144,7 +144,7 @@ class CampaignPublicationCaptureTests(unittest.TestCase):
 
     def test_schema_v11_and_three_platform_request_identity(self):
         with self.store.factory.read_connection() as connection:
-            self.assertEqual(12, CURRENT_SCHEMA_VERSION)
+            self.assertEqual(13, CURRENT_SCHEMA_VERSION)
             self.assertEqual(CURRENT_SCHEMA_VERSION, schema_version(connection))
             self.assertIsNotNone(connection.execute(
                 "SELECT name FROM sqlite_master WHERE name='publication_capture_attempts'"

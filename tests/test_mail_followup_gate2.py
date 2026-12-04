@@ -116,7 +116,7 @@ class MailFollowupGate2Tests(unittest.TestCase):
         return result, fake
 
     def test_schema_six_identity_constraints_and_nonsecret_account(self):
-        self.assertEqual(12, CURRENT_SCHEMA_VERSION)
+        self.assertEqual(13, CURRENT_SCHEMA_VERSION)
         with self.factory.read_connection() as connection:
             self.assertEqual(CURRENT_SCHEMA_VERSION, schema_version(connection))
             names = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}

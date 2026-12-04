@@ -153,7 +153,7 @@ class SQLiteStorageFoundationTests(unittest.TestCase):
         self._initialize()
         with self.factory.read_connection() as connection:
             report = validate_schema(connection)
-            self.assertEqual(44, report["table_count"])
+            self.assertEqual(45, report["table_count"])
             tables = {
                 row[0]
                 for row in connection.execute(
@@ -169,6 +169,7 @@ class SQLiteStorageFoundationTests(unittest.TestCase):
                 "publication_capture_batch_runs", "publication_capture_batch_items",
                 "campaign_brief_blocks", "campaign_brief_attachments",
                 "content_submission_attachments",
+                "account_analysis_data",
             } <= tables)
             indexes = {
                 row[0]

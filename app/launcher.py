@@ -19,6 +19,7 @@ from urllib.request import ProxyHandler, build_opener
 from app_logging import log_error, log_event
 from runtime_paths import (
     atomic_write_json,
+    configure_ssl_certificate_env,
     get_app_data_dir,
     get_logs_dir,
     get_resource_dir,
@@ -26,6 +27,9 @@ from runtime_paths import (
 )
 from local_storage_lock import SharedStorageLockTimeout, shared_storage_lock
 from version import APP_DISPLAY_NAME
+
+
+configure_ssl_certificate_env()
 
 
 HOST = "127.0.0.1"

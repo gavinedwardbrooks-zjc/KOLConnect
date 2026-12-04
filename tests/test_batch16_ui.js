@@ -68,7 +68,7 @@ assert.match(campaign, /function startEditFxRate/);
 assert.match(settings, /settings-general-card/);
 assert.doesNotMatch(settings, /\['Accounts', 'settingsCategoryAccounts'/);
 assert.doesNotMatch(settings, /fx-settings-card/);
-assert.match(schema, /CURRENT_SCHEMA_VERSION = 12/);
+assert.match(schema, /CURRENT_SCHEMA_VERSION = 13/);
 
 const context = { console, Date, Number, String, Boolean, Math, JSON, Array, Object, Map, Set, TypeError };
 context.globalThis = context;

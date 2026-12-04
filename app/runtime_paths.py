@@ -190,6 +190,66 @@ def _is_windows_transient_replace_error(exc: PermissionError) -> bool:
     )
 
 
+
+def resolve_runtime_ca_bundle() -> Path | None:
+    """Return a CA bundle the frozen OpenSSL build can load when its default path is missing."""
+    candidates: list[Path] = []
+    meipass = str(getattr(sys, "_MEIPASS", "") or "").strip()
+    if meipass:
+        bundle_root = Path(meipass)
+        candidates.extend((
+            bundle_root / "certifi" / "cacert.pem",
+            bundle_root.parent / "Resources" / "certifi" / "cacert.pem",
+        ))
+    executable = str(getattr(sys, "executable", "") or "").strip()
+    if executable:
+        executable_path = Path(executable)
+        if len(executable_path.parents) >= 2:
+            candidates.append(executable_path.parents[1] / "Resources" / "certifi" / "cacert.pem")
+    try:
+        import certifi
+        candidates.append(Path(certifi.where()))
+    except Exception:
+        pass
+    seen: set[str] = set()
+    for candidate in candidates:
+        normalized = str(candidate.expanduser().resolve(strict=False))
+        if normalized in seen:
+            continue
+        seen.add(normalized)
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def configure_ssl_certificate_env() -> str | None:
+    """Point OpenSSL at a bundled CA file when the compile-time default is absent.
+
+    Official macOS builds link OpenSSL 3 with OPENSSLDIR under /opt/homebrew, which
+    is often missing on user machines. websockets and other libraries then fail
+    TLS verification because they use ssl.create_default_context() without certifi.
+    """
+    existing = str(os.environ.get("SSL_CERT_FILE") or "").strip()
+    if existing and Path(existing).is_file():
+        return existing
+    try:
+        import ssl
+        paths = ssl.get_default_verify_paths()
+        default_ca = str(paths.cafile or paths.openssl_cafile or "").strip()
+        if default_ca and Path(default_ca).is_file():
+            return default_ca
+    except Exception:
+        pass
+    bundle = resolve_runtime_ca_bundle()
+    if bundle is None:
+        return None
+    resolved = str(bundle)
+    os.environ["SSL_CERT_FILE"] = resolved
+    os.environ.setdefault("REQUESTS_CA_BUNDLE", resolved)
+    os.environ.setdefault("CURL_CA_BUNDLE", resolved)
+    return resolved
+
+
 def is_frozen() -> bool:
     return bool(getattr(sys, "frozen", False))
 

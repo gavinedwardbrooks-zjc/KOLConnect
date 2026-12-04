@@ -204,7 +204,7 @@ class M92NativeSMTPBackendTests(unittest.TestCase):
             self.assertEqual(CURRENT_SCHEMA_VERSION, apply_schema_migrations(connection))
             self.assertEqual("Kept", connection.execute("SELECT name FROM creators WHERE creator_id='kept'").fetchone()[0])
             names = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        self.assertEqual(12, CURRENT_SCHEMA_VERSION)
+        self.assertEqual(13, CURRENT_SCHEMA_VERSION)
         self.assertTrue({"mail_drafts", "mail_send_previews", "mail_send_authorizations",
                          "mail_send_attempts", "mail_send_recipient_results"} <= names)
 

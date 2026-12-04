@@ -389,6 +389,34 @@ class FeishuClientTests(unittest.TestCase):
         self.assertIn("page_token=next-page", fallback.calls[1][0].full_url)
         self.assertEqual("KOLConnect/2.0.2", fallback.calls[0][0].get_header("User-agent"))
 
+    def test_http_400_with_feishu_api_code_is_classified(self):
+        transport = QueueTransport([
+            Response({"code": 0, "tenant_access_token": "token"}),
+            Response({"code": 91402, "msg": "NOTEXIST", "data": {}}, status=400),
+        ])
+        with self.assertRaises(FeishuClientError) as ctx:
+            FeishuClient(CONFIG, transport=transport, fallback_urlopen=QueueUrlOpen([])).list_fields(
+                "creator-table"
+            )
+        self.assertEqual("BASE_NOT_FOUND", ctx.exception.code)
+        self.assertEqual(91402, ctx.exception.api_code)
+        self.assertEqual(400, ctx.exception.http_status)
+        self.assertEqual("api", ctx.exception.failure_stage)
+
+    def test_http_400_without_api_payload_stays_invalid_request(self):
+        transport = QueueTransport([
+            Response({"code": 0, "tenant_access_token": "token"}),
+            Response({}, status=400),
+        ])
+        with self.assertRaises(FeishuClientError) as ctx:
+            FeishuClient(CONFIG, transport=transport, fallback_urlopen=QueueUrlOpen([])).list_fields(
+                "creator-table"
+            )
+        self.assertEqual("INVALID_REQUEST", ctx.exception.code)
+        self.assertEqual(0, ctx.exception.api_code)
+        self.assertEqual(400, ctx.exception.http_status)
+        self.assertEqual("http", ctx.exception.failure_stage)
+
     def test_malformed_primary_and_fallback_return_explicit_failure(self):
         transport = QueueTransport([
             Response({"code": 0, "tenant_access_token": "token"}),

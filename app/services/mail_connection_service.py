@@ -15,6 +15,7 @@ from services.mail_auth_service import (
     classify_smtp_error,
 )
 from services.mail_secret_storage import unprotect_mail_secret
+from version import APP_VERSION
 
 
 MAIL_CONNECTION_TIMEOUT_SECONDS = 10
@@ -51,6 +52,67 @@ def create_mail_ssl_context() -> ssl.SSLContext:
         return ssl.create_default_context(cafile=certifi.where())
     except (ImportError, OSError):
         return ssl.create_default_context()
+
+NETEASE_MAIL_PROVIDERS = frozenset({
+    "netease",
+    "netease126",
+    "netease163",
+    "163",
+    "126",
+    "yeah",
+    "yeah.net",
+    "188",
+    "netease188",
+})
+NETEASE_MAIL_HOSTS = frozenset({"163.com", "126.com", "yeah.net", "188.com"})
+NETEASE_MAIL_HOST_SUFFIXES = (".163.com", ".126.com", ".yeah.net", ".188.com")
+
+
+def is_netease_mail_host(host: str) -> bool:
+    normalized = str(host or "").strip().casefold().rstrip(".")
+    if not normalized:
+        return False
+    return normalized in NETEASE_MAIL_HOSTS or normalized.endswith(NETEASE_MAIL_HOST_SUFFIXES)
+
+
+def is_netease_mail_account(account: Mapping[str, object]) -> bool:
+    provider = str(account.get("provider") or "").strip().casefold()
+    if provider in NETEASE_MAIL_PROVIDERS:
+        return True
+    return is_netease_mail_host(str(account.get("imap_host") or "")) or is_netease_mail_host(
+        str(account.get("smtp_host") or "")
+    )
+
+
+def _imap_quoted_string(value: str) -> str:
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def imap_client_id_payload() -> str:
+    identity = (("name", "KOLConnect"), ("version", APP_VERSION))
+    return "(" + " ".join(
+        f"{_imap_quoted_string(key)} {_imap_quoted_string(value)}" for key, value in identity
+    ) + ")"
+
+
+def send_imap_id(mailbox, payload: str | None = None):
+    """Send an RFC 2971 ID command. NetEase requires this after LOGIN and before SELECT."""
+    typ, data = mailbox._simple_command("ID", payload or imap_client_id_payload())
+    untagged = getattr(mailbox, "_untagged_response", None)
+    if typ == "OK" and callable(untagged):
+        return untagged(typ, data, "ID")
+    return typ, data
+
+
+def announce_imap_identity_if_required(mailbox, account: Mapping[str, object]) -> bool:
+    """Identify the client on NetEase IMAP sessions. Other providers are left unchanged."""
+    if not is_netease_mail_account(account):
+        return False
+    try:
+        send_imap_id(mailbox)
+    except (imaplib.IMAP4.error, imaplib.IMAP4.abort, OSError, TimeoutError):
+        pass
+    return True
 
 
 def _secret(account: Mapping[str, object], *, allow_transient_plaintext: bool) -> str:
@@ -134,6 +196,7 @@ def open_imap_connection(
                 mailbox.starttls()
         stage = "auth"
         mailbox.login(username, password)
+        announce_imap_identity_if_required(mailbox, account)
         if folder:
             stage = "folder"
             select_status, _ = mailbox.select(folder, readonly=True)

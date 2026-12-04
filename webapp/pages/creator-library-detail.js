@@ -192,6 +192,55 @@
     return accounts.find(account => accountKey(account) === selectedAccountKey) || null;
   }
 
+  // Content analysis for the selected social account only.  Returns {} when the
+  // selected account has no analysis of its own; another platform's analysis is
+  // never substituted, and the legacy creator-level analysis is only used when
+  // it belongs to this account (or the Creator has a single account).
+  function selectedAccountAnalysis(data) {
+    const legacy = data?.analysis && typeof data.analysis === "object" ? data.analysis : {};
+    const accounts = Array.isArray(data?.accounts) ? data.accounts : [];
+    const account = selectedAccount(data);
+    if (!account) return legacy;
+    const uid = String(account.account_uid || "");
+    const byAccount = data?.account_analyses && typeof data.account_analyses === "object"
+      ? data.account_analyses
+      : null;
+    if (byAccount) {
+      const own = uid ? byAccount[uid] : null;
+      return own && typeof own === "object" ? own : {};
+    }
+    // Only the account recorded on the analysis itself; the record's
+    // account_uid is a display default, not an attribution.
+    const legacyUid = String(legacy.account_uid || "");
+    if (legacyUid) return legacyUid === uid ? legacy : {};
+    return accounts.length <= 1 ? legacy : {};
+  }
+
+  function finiteMetric(value) {
+    if (value === null || value === undefined || value === "") return null;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+  }
+
+  function accountSnapshots(data, account) {
+    const snapshots = Array.isArray(data?.snapshots) ? data.snapshots : [];
+    if (!account) return snapshots;
+    const uid = String(account.account_uid || "");
+    const accounts = Array.isArray(data?.accounts) ? data.accounts : [];
+    return snapshots.filter(snapshot => {
+      const snapshotUid = String(snapshot?.account_uid || "");
+      if (!uid) {
+        // The selected account carries no stable uid, so snapshots cannot be
+        // attributed; keep only equally unattributed legacy snapshots.
+        return !snapshotUid;
+      }
+      if (snapshotUid) return snapshotUid === uid;
+      // Legacy snapshots without an account are only attributable when the
+      // Creator has a single social account.
+      return accounts.length <= 1;
+    });
+  }
+
   function resolveDefaultAccount(data) {
     const accounts = Array.isArray(data?.accounts) ? data.accounts : [];
     const params = pageContext?.params || {};
@@ -604,11 +653,11 @@
     });
   }
 
-  function renderSnapshots(data) {
+  function renderSnapshots(data, account = null) {
     const body = element("creator-library-snapshots");
     const empty = element("creator-library-snapshots-empty");
     if (!body || !empty) return;
-    const snapshots = Array.isArray(data.snapshots) ? data.snapshots : [];
+    const snapshots = accountSnapshots(data, account);
     body.replaceChildren();
     empty.hidden = snapshots.length > 0;
     snapshots.forEach(snapshot => {
@@ -691,7 +740,10 @@
     const record = data.record || {};
     const analysis = data.analysis || {};
     const creator = analysis.creator || {};
-    const videoAnalysis = analysis.video_analysis || {};
+    const contentAnalysis = selectedAccountAnalysis(data);
+    const videoAnalysis = contentAnalysis.video_analysis && typeof contentAnalysis.video_analysis === "object"
+      ? contentAnalysis.video_analysis
+      : {};
     const trend = data.trend || {};
     const archived = Boolean(record.archived_at);
     const account = selectedAccount(data);
@@ -700,8 +752,12 @@
     const accountFollowers = hasAccount
       ? (account.followers || snapshot?.followers || "")
       : (record.followers || creator.followers || "");
-    const accountAverageViews = hasAccount ? snapshot?.average_views : videoAnalysis.average_views;
-    const accountMedianViews = hasAccount ? snapshot?.median_views : videoAnalysis.median_views;
+    const accountAverageViews = hasAccount
+      ? (finiteMetric(snapshot?.average_views) ?? finiteMetric(videoAnalysis.average_views))
+      : videoAnalysis.average_views;
+    const accountMedianViews = hasAccount
+      ? (finiteMetric(snapshot?.median_views) ?? finiteMetric(videoAnalysis.median_views))
+      : videoAnalysis.median_views;
     const accountAnalyzedAt = snapshot?.captured_at || account?.last_scrape_time || "";
     const accountUpdatedAt = hasAccount
       ? (account?.updated_at || account?.last_scrape_time || "")
@@ -749,7 +805,9 @@
       [t("creatorFieldQuote"), displayedQuote(record)],
       [t("creatorFieldBio"), record.bio || creator.bio],
     ]);
-    const displayMetrics = videoAnalysisDisplayMetrics(analysis);
+    // Sample/max/min come only from the selected account's recorded summary.
+    // They are not recomputed from a (possibly truncated) recent-video list.
+    const displayMetrics = videoAnalysisDisplayMetrics(contentAnalysis);
     renderDefinitionList(element("creator-library-video-metrics"), [
       [t("creatorFieldSampleSize"), formatMetric(displayMetrics.sampleSize)],
       [t("creatorFieldAverageViews"), formatCompactCount(accountAverageViews)],
@@ -757,8 +815,8 @@
       [t("creatorFieldMaxViews"), formatCompactCount(displayMetrics.maxViews)],
       [t("creatorFieldMinViews"), formatCompactCount(displayMetrics.minViews)],
     ]);
-    renderSnapshots(data);
-    renderVideos(analysis);
+    renderSnapshots(data, account);
+    renderVideos(contentAnalysis);
     renderHistoricalPerformance();
     const archiveButton = element("creator-library-detail-archive");
     if (archiveButton) archiveButton.textContent = archived ? t("creatorRestore") : t("creatorArchive");

@@ -472,11 +472,25 @@ class FeishuClient:
                     raw = response.read()
                     headers = getattr(response, "headers", {}) or {}
             except urllib_error.HTTPError as exc:
-                error = self._http_error(
+                raw = b""
+                headers = exc.headers or {}
+                try:
+                    raw = exc.read() or b""
+                except Exception:
+                    raw = b""
+                payload = None
+                try:
+                    if raw:
+                        payload = self._decode_response_body(raw, headers)
+                except (UnicodeDecodeError, ValueError, OSError, zlib.error):
+                    payload = None
+                error = self._error_from_http_payload(
                     int(exc.code or 0),
-                    str((exc.headers or {}).get("Retry-After") or ""),
+                    str(headers.get("Retry-After") or ""),
+                    payload,
                 )
-                raise self._with_field_context(error, "http", exc, pages) from exc
+                stage = "api" if error.api_code else "http"
+                raise self._with_field_context(error, stage, exc, pages) from exc
             except (urllib_error.URLError, OSError, TimeoutError) as exc:
                 details = _safe_transport_reason(exc)
                 raise self._field_error(
@@ -485,10 +499,16 @@ class FeishuClient:
                     **details,
                 ) from exc
             if status >= 400:
-                raise self._with_field_context(
-                    self._http_error(status, str(headers.get("Retry-After") or "")),
-                    "http", None, pages,
+                payload = None
+                try:
+                    payload = self._decode_response_body(raw, headers)
+                except (UnicodeDecodeError, ValueError, OSError, zlib.error):
+                    payload = None
+                error = self._error_from_http_payload(
+                    status, str(headers.get("Retry-After") or ""), payload
                 )
+                stage = "api" if error.api_code else "http"
+                raise self._with_field_context(error, stage, None, pages)
             pages += 1
             try:
                 payload = self._decode_response_body(raw, headers)
@@ -555,18 +575,22 @@ class FeishuClient:
 
         status = int(getattr(response, "status_code", 0) or 0)
         retry_after = str((getattr(response, "headers", {}) or {}).get("Retry-After") or "")
-        if status >= 400:
-            raise self._with_field_context(
-                self._http_error(status, retry_after), "http"
-            )
-
         try:
             data = response.json()
         except (TypeError, ValueError) as exc:
+            data = None
+            json_error = exc
+        else:
+            json_error = None
+        if status >= 400:
+            error = self._error_from_http_payload(status, retry_after, data)
+            stage = "api" if error.api_code else "http"
+            raise self._with_field_context(error, stage)
+        if json_error is not None:
             raise self._field_error(
                 "REMOTE_ERROR", "飞书返回了无效响应。", "json",
-                exception_class=type(exc).__name__, response_shape="invalid_json",
-            ) from exc
+                exception_class=type(json_error).__name__, response_shape="invalid_json",
+            ) from json_error
         try:
             return self._validated_api_payload(
                 data, http_status=status, retry_after=retry_after
@@ -591,6 +615,13 @@ class FeishuClient:
                 code = "PERMISSION_DENIED"
             elif api_code in {1254061, 1254064}:
                 code = "INVALID_FIELD_VALUE"
+            elif api_code in {91402, 1254003, 1254040} or message in {"notexist", "not exist"}:
+                # 91402 NOTEXIST is returned when the Base is missing or the app
+                # is not a collaborator; official Bitable codes 1254003/1254040
+                # are explicit app_token errors.
+                code = "BASE_NOT_FOUND"
+            elif api_code in {1254004, 1254041}:
+                code = "TABLE_NOT_FOUND"
             elif "token" in message or "auth" in message:
                 code = "AUTHENTICATION_FAILED"
             elif "rate" in message or "frequency" in message or "too many" in message:
@@ -710,6 +741,19 @@ class FeishuClient:
             error.endpoint_category,
             error.table_role,
         )
+
+    def _error_from_http_payload(
+        self, status: int, retry_after: str, payload: Any
+    ) -> FeishuClientError:
+        """Prefer the Feishu business code when an HTTP 4xx/5xx body is JSON."""
+        if isinstance(payload, dict) and int(payload.get("code") or 0) != 0:
+            try:
+                self._validated_api_payload(
+                    payload, http_status=status, retry_after=retry_after
+                )
+            except FeishuClientError as exc:
+                return exc
+        return self._http_error(status, retry_after)
 
     @staticmethod
     def _http_error(status: int, retry_after: str = "") -> FeishuClientError:

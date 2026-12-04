@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from storage.errors import SQLiteSchemaUnsupportedError
 
 
-CURRENT_SCHEMA_VERSION = 12
+CURRENT_SCHEMA_VERSION = 13
 
 
 SCHEMA_V1_SQL = r"""
@@ -840,6 +840,34 @@ def apply_schema_migrations(connection, *, migration_reference: str = "") -> int
             )
             connection.commit()
             current = 12
+        except Exception:
+            connection.rollback()
+            raise
+    if current == 12:
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            from storage.account_analysis_store import (
+                ACCOUNT_ANALYSIS_INDEX_SQL,
+                ACCOUNT_ANALYSIS_TABLE_SQL,
+                ACCOUNT_ANALYSIS_TRIGGER_SQL,
+                backfill_account_analysis_from_legacy,
+                table_exists,
+            )
+
+            connection.execute(ACCOUNT_ANALYSIS_TABLE_SQL)
+            connection.execute(ACCOUNT_ANALYSIS_INDEX_SQL)
+            if table_exists(connection, "creator_accounts"):
+                connection.execute(ACCOUNT_ANALYSIS_TRIGGER_SQL)
+            # Attach each existing creator-level analysis to the account_uid it
+            # already records.  Rows without a matching account stay creator-level.
+            backfill_account_analysis_from_legacy(connection)
+            connection.execute("UPDATE storage_metadata SET value='13' WHERE key='schema_version'")
+            connection.execute(
+                "INSERT OR REPLACE INTO storage_metadata(key,value) VALUES (?,?)",
+                ("application_compatibility", "per-account-content-analysis-v1"),
+            )
+            connection.commit()
+            current = 13
         except Exception:
             connection.rollback()
             raise
