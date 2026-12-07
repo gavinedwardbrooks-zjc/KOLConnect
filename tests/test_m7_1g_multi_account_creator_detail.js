@@ -171,8 +171,8 @@ async function run() {
           creatorAnalysisTimeUnknown: "分析时间未知", creatorFreshnessFresh: "最新（{days} 天前）", creatorFreshnessUpdate: "建议更新（{days} 天前）",
           creatorFreshnessStale: "数据过期（{days} 天前）", creatorAccount: "账号", creatorDataLoading: "正在加载达人资料...",
           creatorFieldName: "达人名称", creatorFieldPlatform: "平台", creatorFieldProfileUrl: "主页链接", creatorFieldEmail: "邮箱",
-          creatorFieldFollowers: "粉丝数", creatorFieldCountry: "国家/地区", creatorFieldLanguage: "语言", creatorFieldContentType: "内容类型",
-          creatorFieldBio: "简介", creatorFieldSampleSize: "样本数量", creatorFieldAverageViews: "平均播放", creatorFieldMedianViews: "中位播放",
+          creatorFieldFollowers: "粉丝数", creatorFieldFollowersWithPlatform: "粉丝数（{platform}）", creatorFieldCountry: "国家/地区", creatorFieldLanguage: "语言", creatorFieldContentType: "内容类型",
+          creatorFieldBio: "简介", creatorFieldBioWithPlatform: "简介（{platform}）", creatorAccountNotScraped: "尚未采集主页", creatorFieldSampleSize: "样本数量", creatorFieldAverageViews: "平均播放", creatorFieldMedianViews: "中位播放",
           creatorFieldMaxViews: "最高播放", creatorFieldMinViews: "最低播放", creatorFieldViewStability: "播放稳定性", creatorFieldViewCoverage: "播放完整率",
           creatorManualReview: "请结合主页内容进行人工判断。", creatorNoStrengths: "暂无优势结论。", creatorNoRisks: "暂无风险结论。",
           creatorArchive: "归档达人", creatorRestore: "恢复达人", creatorSummaryGenerate: "刷新摘要", creatorSummaryPrompt: "正在整理本地资料摘要...", creatorSummaryGenerating: "正在整理本地资料摘要...", creatorUnrecorded: "未记录", creatorAiDecisionChecking: "正在检查 AI 配置...", creatorAiDecisionPrompt: "请先在设置中配置 AI；点击后才会产生远程请求，并可能产生费用。", creatorAiDecisionGenerate: "生成 AI 判断", creatorAiProviderUnavailable: "AI 配置不完整或服务商暂不可用；本地资料仍可正常查看。",
@@ -191,7 +191,7 @@ async function run() {
   assert.equal(values["账号"], "@insa011");
   assert.equal(values["主页链接"], youtube.profile_url);
   assert.equal(values["邮箱"], "insa@example.test");
-  assert.equal(values["粉丝数"], "1.14M");
+  assert.equal(values["粉丝数（YouTube）"], "1.14M");
   assert.equal(definitionValues(elements.get("creator-library-video-metrics"))["平均播放"], "120,000");
   const aiStatus = elements.get("creator-ai-summary-status").textContent;
 
@@ -204,7 +204,7 @@ async function run() {
   assert.equal(values["平台"], "TikTok");
   assert.equal(values["账号"], "@insa011_");
   assert.equal(values["主页链接"], tiktok.profile_url);
-  assert.equal(values["粉丝数"], "627.6K");
+  assert.equal(values["粉丝数（TikTok）"], "627.6K");
   assert.deepEqual(
     [tiktok, youtube, instagram].map(account => account.account_uid),
     originalAccountUids,
@@ -218,7 +218,7 @@ async function run() {
   context.params.accountId = "account_tiktok";
   await registeredPage.load(context);
   values = definitionValues(elements.get("creator-library-basic"));
-  assert.equal(values["粉丝数"], "--");
+  assert.equal(values["粉丝数（TikTok）"], "--");
   assert.equal(definitionValues(elements.get("creator-library-video-metrics"))["平均播放"], "--");
 
   response.accounts = [youtube];

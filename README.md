@@ -73,7 +73,7 @@ Chrome 扩展需要与正在运行的 KOLConnect 桌面应用配合使用。
 | [`KOLConnect_v2.0.2_Windows_x64.zip`](https://github.com/gavinedwardbrooks-zjc/KOLConnect/releases/download/v2.0.2/KOLConnect_v2.0.2_Windows_x64.zip) | Windows x64 桌面应用 |
 | [`KOLConnect_v2.0.2_macOS_arm64.dmg`](https://github.com/gavinedwardbrooks-zjc/KOLConnect/releases/download/v2.0.2/KOLConnect_v2.0.2_macOS_arm64.dmg) | Apple Silicon Mac 桌面应用 |
 | [`KOLConnect_v2.0.2_macOS_x64.dmg`](https://github.com/gavinedwardbrooks-zjc/KOLConnect/releases/download/v2.0.2/KOLConnect_v2.0.2_macOS_x64.dmg) | Intel Mac 桌面应用 |
-| [`KOLConnect_Chrome_Extension_v2.0.1.zip`](https://github.com/gavinedwardbrooks-zjc/KOLConnect/releases/download/v2.0.2/KOLConnect_Chrome_Extension_v2.0.1.zip) | Chrome 扩展（扩展版本为 2.0.1） |
+| [`KOLConnect_Chrome_Extension_v2.0.2.zip`](https://github.com/gavinedwardbrooks-zjc/KOLConnect/releases/download/v2.0.2/KOLConnect_Chrome_Extension_v2.0.2.zip) | Chrome 扩展（扩展版本为 2.0.2） |
 | [`KOLConnect_v2.0.2_SHA256SUMS.txt`](https://github.com/gavinedwardbrooks-zjc/KOLConnect/releases/download/v2.0.2/KOLConnect_v2.0.2_SHA256SUMS.txt) | 以上文件的 SHA256 校验值 |
 
 ### Windows x64
@@ -129,9 +129,9 @@ open /Applications/KOLConnect.app
 
 ### Chrome 扩展
 
-下载：[`KOLConnect_Chrome_Extension_v2.0.1.zip`](https://github.com/gavinedwardbrooks-zjc/KOLConnect/releases/download/v2.0.2/KOLConnect_Chrome_Extension_v2.0.1.zip)
+下载：[`KOLConnect_Chrome_Extension_v2.0.2.zip`](https://github.com/gavinedwardbrooks-zjc/KOLConnect/releases/download/v2.0.2/KOLConnect_Chrome_Extension_v2.0.2.zip)
 
-扩展版本号为 2.0.1，与 v2.0.2 桌面应用配套使用。请从 v2.0.2 Release 下载；v2.0.1 Release 中同名的扩展压缩包是较早的版本。
+扩展版本号为 2.0.2，与 v2.0.2 桌面应用配套使用。请从 v2.0.2 Release 下载。
 
 1. 解压 ZIP。
 2. 在 Chrome 地址栏打开 `chrome://extensions/`。

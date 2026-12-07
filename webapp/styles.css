@@ -2800,6 +2800,30 @@ button {
 .creator-merge-direction section p { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
 .creator-merge-direction > b { align-self: center; color: var(--accent); font-size: 22px; }
 .creator-merge-search-results { display: grid; max-height: 210px; gap: 6px; margin: 8px 0 14px; overflow-y: auto; }
+.agency-link-creators-results {
+  display: grid;
+  max-height: 260px;
+  gap: 6px;
+  margin: 8px 0 14px;
+  overflow-y: auto;
+}
+.agency-link-creators-result {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+}
+.agency-link-creators-result strong,
+.agency-link-creators-result span { display: block; }
+.agency-link-creators-result span { margin-top: 3px; color: var(--muted); font-size: 12px; }
+.agency-link-creators-result input { margin: 0; }
+
 .creator-merge-search-result { display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); text-align: left; }
 .creator-merge-search-result strong, .creator-merge-search-result span { display: block; }
 .creator-merge-search-result span { margin-top: 3px; color: var(--muted); font-size: 12px; }

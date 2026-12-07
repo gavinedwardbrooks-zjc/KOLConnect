@@ -126,6 +126,7 @@ async function run() {
   assert.equal(success.messages.filter(message => message.type === LOAD_AGENCIES).length, 1);
   assert.deepEqual(select.children.map(item => item.textContent), ["未选择 Agency", "North Studio", "South Studio"]);
   assert.deepEqual(select.children.map(item => item.value), ["", "agency_one", "agency_two"]);
+  assert.match(success.assistant.agencyStatus.textContent, /未选择 Agency/);
 
   success.assistant.state.profile = {
     platform: "Instagram",
@@ -144,6 +145,7 @@ async function run() {
   select.value = "";
   select.listeners.change();
   assert.equal(success.assistant.profileForMutation().agency_id, "");
+  assert.match(success.assistant.agencyStatus.textContent, /未选择 Agency：添加后仍可在达人编辑或 Agency 详情中关联/);
 
   const failed = createAssistant({ ok: false, error: "Agency unavailable" });
   await flushPromises();
@@ -168,6 +170,7 @@ async function run() {
   ].map(relative => fs.readFileSync(path.join(ROOT, relative), "utf8")).join("\n");
   assert.doesNotMatch(sources, /\/api\/agencies/);
   assert.doesNotMatch(sources, /agency_name\s*:/);
+  assert.match(sources, /未选择 Agency：添加后仍可在达人编辑或 Agency 详情中关联/);
   console.log("M4.5 Extension Agency dropdown: OK");
 }
 

@@ -36,11 +36,17 @@ class FakeElement {
     this.type = "";
     this.value = "";
     this.open = false;
+    this.disabled = false;
+    this.className = "";
   }
+  focus() {}
   appendChild(child) {
     child.parentNode = this;
     this.children.push(child);
     return child;
+  }
+  append(...children) {
+    children.forEach(child => this.appendChild(child));
   }
   replaceChildren(...children) {
     this.children = [];
@@ -93,12 +99,12 @@ function createEnvironment() {
     "agency-detail-name", "agency-detail-country", "agency-detail-website", "agency-detail-email",
     "agency-detail-whatsapp", "agency-detail-stage", "agency-detail-tags", "agency-detail-owner", "agency-detail-note", "agency-contact-count",
     "agency-contacts-card", "agency-contacts-heading", "agency-contact-add-open", "agency-contacts-empty", "agency-contacts-table-wrap", "agency-contacts-body", "agency-creator-count",
-    "agency-creators-empty", "agency-creators-table-wrap", "agency-creators-body", "agency-campaign-count",
+    "agency-creators-empty", "agency-creators-table-wrap", "agency-creators-body", "agency-creator-link-open", "agency-creator-count", "agency-campaign-count",
     "agency-creators-card", "agency-campaigns-card",
     "agency-campaigns-unavailable", "agency-campaigns-empty", "agency-campaigns-table-wrap",
     "agency-campaigns-body", "agency-contact-edit-form", "agency-contact-edit-name",
     "agency-contact-edit-position", "agency-contact-edit-email", "agency-contact-edit-whatsapp",
-    "agency-contact-edit-cancel",
+    "agency-contact-edit-cancel", "agency-link-creators-modal", "agency-link-creators-title", "agency-link-creators-hint", "agency-link-creators-search", "agency-link-creators-results", "agency-link-creators-selection", "agency-link-creators-message", "agency-link-creators-close", "agency-link-creators-cancel", "agency-link-creators-submit",
   ];
   const elements = new Map(ids.map(id => [id, new FakeElement(id)]));
   const buttons = ["agencies", "agency-detail"].map(page => {
@@ -163,6 +169,12 @@ function createEnvironment() {
     confirmResult: true,
     deleteError: false,
     contactDeleteError: false,
+    libraryCreators: [
+      { creator_id: "creator_one", creator_name: "Creator One", platform: "TikTok", country: "US", agency_id: "agency_one", agency_name: "North Studio" },
+      { creator_id: "creator_two", creator_name: "Creator Two", platform: "YouTube", country: "CA", agency_id: "agency_one", agency_name: "North Studio" },
+      { creator_id: "creator_three", creator_name: "Creator Three", platform: "Instagram", country: "BR", agency_id: "", agency_name: "" },
+      { creator_id: "creator_four", creator_name: "Creator Four", platform: "TikTok", country: "US", agency_id: "agency_other", agency_name: "Other Studio" },
+    ],
   };
   const api = {
     async get(url, options = {}) {
@@ -178,6 +190,9 @@ function createEnvironment() {
       if (url.startsWith("/api/campaigns?creator_id=")) {
         const creatorId = decodeURIComponent(url.split("=")[1]);
         return { campaigns: structuredClone(state.campaigns[creatorId] || []) };
+      }
+      if (url.startsWith("/api/creator-library?")) {
+        return { creators: structuredClone(state.libraryCreators), records: structuredClone(state.libraryCreators) };
       }
       throw new Error(`Unexpected GET ${url}`);
     },
@@ -229,8 +244,38 @@ function createEnvironment() {
         return { contact: structuredClone(payload) };
       }
       if (url === "/api/creator-library/creator_one/relations") {
-        state.detail.creators = state.detail.creators.filter(creator => creator.creator_id !== "creator_one");
+        if (payload.agency_id === "") {
+          state.detail.creators = state.detail.creators.filter(creator => creator.creator_id !== "creator_one");
+        } else {
+          const existing = state.detail.creators.some(creator => creator.creator_id === "creator_one");
+          if (!existing) {
+            state.detail.creators.push({
+              creator_id: "creator_one", name: "Creator One", platform: "TikTok", country: "US", status: "active",
+            });
+          }
+        }
         return { creator_id: "creator_one", ...payload };
+      }
+      if (url.startsWith("/api/creator-library/") && url.endsWith("/relations")) {
+        const creatorId = decodeURIComponent(url.split("/")[3]);
+        if (payload.agency_id) {
+          const library = state.libraryCreators.find(item => item.creator_id === creatorId) || {};
+          if (!state.detail.creators.some(item => item.creator_id === creatorId)) {
+            state.detail.creators.push({
+              creator_id: creatorId,
+              name: library.creator_name || creatorId,
+              platform: library.platform || "",
+              country: library.country || "",
+              status: "active",
+            });
+          }
+          state.libraryCreators = state.libraryCreators.map(item => item.creator_id === creatorId
+            ? { ...item, agency_id: payload.agency_id, agency_name: "North Studio" }
+            : item);
+          const agency = state.agencies.find(item => item.agency_id === "agency_one");
+          if (agency) agency.creator_count = state.detail.creators.length;
+        }
+        return { creator_id: creatorId, ...payload };
       }
       throw new Error(`Unexpected POST ${url}`);
     },
@@ -245,7 +290,7 @@ function createEnvironment() {
       showSaved(message) { notifications.saved.push(message); },
       showError(error) { notifications.errors.push(error.message); },
       t(key, values = {}) {
-        const templates = { agencyCount: "{count} 个 Agency", agencyContacts: "{count} 位联系人", agencyCreators: "{count} 位达人", agencyMore: "更多", agencyDelete: "删除 Agency", agencyListLoadFailed: "Agency 列表加载失败，请稍后重试。", agencyEyebrow: "合作机构", agencyProfileEyebrow: "AGENCY PROFILE", agencyProfileSave: "保存 Agency", agencyProfileSaved: "Agency 资料已保存。", agencyCreateEyebrow: "CREATE AGENCY", agencyCreateTitle: "新增 Agency", agencyCreateFormTitle: "创建 Agency", agencyCreateSubtitle: "创建合作机构后，可继续添加联系人并关联达人。", agencyCreateSave: "创建 Agency", agencyEditEyebrow: "EDIT AGENCY", agencyEditTitle: "编辑 Agency", agencyNameRequired: "请输入 Agency 名称。", agencyCreateFailed: "Agency 创建失败，请稍后重试。", agencyCreated: "Agency 已创建。", agencyDeleteConfirm: "删除 Agency？\n删除后无法恢复。", agencyDeleted: "Agency 已删除。", agencyContactSaved: "联系人资料已保存。", agencyContactDeleted: "联系人已删除。", agencyUnlinked: "已解除达人与 Agency 的关联。" };
+        const templates = { agencyCount: "{count} 个 Agency", agencyContacts: "{count} 位联系人", agencyCreators: "{count} 位达人", agencyMore: "更多", agencyDelete: "删除 Agency", agencyListLoadFailed: "Agency 列表加载失败，请稍后重试。", agencyEyebrow: "合作机构", agencyProfileEyebrow: "AGENCY PROFILE", agencyProfileSave: "保存 Agency", agencyProfileSaved: "Agency 资料已保存。", agencyCreateEyebrow: "CREATE AGENCY", agencyCreateTitle: "新增 Agency", agencyCreateFormTitle: "创建 Agency", agencyCreateSubtitle: "创建合作机构后，可继续添加联系人并关联达人。", agencyCreateSave: "创建 Agency", agencyEditEyebrow: "EDIT AGENCY", agencyEditTitle: "编辑 Agency", agencyNameRequired: "请输入 Agency 名称。", agencyCreateFailed: "Agency 创建失败，请稍后重试。", agencyCreated: "Agency 已创建。", agencyDeleteConfirm: "删除 Agency？\n删除后无法恢复。", agencyDeleted: "Agency 已删除。", agencyContactSaved: "联系人资料已保存。", agencyContactDeleted: "联系人已删除。", agencyUnlinked: "已解除达人与 Agency 的关联。", agencyCreatorLink: "关联已有达人", agencyCreatorLinkTitle: "关联已有达人", agencyCreatorLinkHint: "搜索达人库并勾选要关联到此 Agency 的达人。已关联到本 Agency 的达人不会出现在结果中。", agencyCreatorLinkSearch: "搜索达人", agencyCreatorLinkSearchPlaceholder: "名称、邮箱、主页链接或标签", agencyCreatorLinkSelected: "已选 {count} 位", agencyCreatorLinkConfirm: "确认关联", agencyCreatorLinkEmpty: "没有可关联的达人。可先从达人库或插件添加达人。", agencyCreatorLinkNoneSelected: "请至少选择一位达人。", agencyCreatorLinked: "已关联 {count} 位达人。", agencyCreatorLinkPartial: "成功关联 {linked} 位，失败 {failed} 位。", agencyCreatorLinkFailed: "关联达人失败，请稍后重试。" };
         return String(templates[key] || key).replace(/\{(\w+)\}/g, (_, name) => String(values[name] ?? ""));
       },
     },
@@ -424,6 +469,24 @@ async function run() {
   await elements.get("agency-creators-body").dispatch("click", { target: unlinkButton });
   assert.ok(calls.some(call => call.method === "POST" && call.url === "/api/creator-library/creator_one/relations" && call.payload.agency_id === ""));
   assert.equal(elements.get("agency-creator-count").textContent, "1 位", "unlinking refreshes creator count");
+
+  assert.ok(elements.get("agency-creator-link-open"), "Agency detail must provide link-existing-creators action");
+  await elements.get("agency-creator-link-open").dispatch("click");
+  assert.equal(elements.get("agency-link-creators-modal").hidden, false, "link modal opens from Agency detail");
+  assert.ok(calls.some(call => call.method === "GET" && String(call.url).startsWith("/api/creator-library?")), "link modal searches creator library");
+  const linkResults = elements.get("agency-link-creators-results");
+  assert.equal(linkResults.children.length, 2, "already-linked creators are hidden from link results");
+  const firstChoice = linkResults.children[0];
+  const checkbox = firstChoice.children.find(child => child.type === "checkbox") || firstChoice.children[0];
+  checkbox.checked = true;
+  await checkbox.dispatch("change");
+  assert.match(elements.get("agency-link-creators-selection").textContent, /已选 1 位/);
+  assert.equal(elements.get("agency-link-creators-submit").disabled, false);
+  await elements.get("agency-link-creators-submit").dispatch("click");
+  assert.ok(calls.some(call => call.method === "POST" && call.url === "/api/creator-library/creator_three/relations" && call.payload.agency_id === "agency_one"));
+  assert.equal(elements.get("agency-link-creators-modal").hidden, true, "successful link closes the modal");
+  assert.equal(elements.get("agency-creator-count").textContent, "2 位", "linking refreshes Agency creator count");
+  assert.match(notifications.saved.at(-1), /已关联 1 位达人/);
 
   state.confirmResult = false;
   await elements.get("agency-contacts-body").dispatch("click", { target: contactDeleteButton });

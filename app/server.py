@@ -2516,6 +2516,48 @@ def _assistant_campaign_detail(campaign_id: str) -> dict:
     return {"campaign": campaign, "campaign_creators": relations}
 
 
+def queue_profile_rescrape(
+    *,
+    profile_url: str,
+    platform: str = "",
+    name: str = "",
+    auto_start: bool = True,
+) -> dict:
+    """Create a one-link homepage rescrape task; start it when the runner is idle."""
+    url = str(profile_url or "").strip()
+    if not url:
+        raise ValueError("缺少主页链接。")
+    prepared = prepare_task_links([url], platform or None)
+    if not prepared["normalized_links"]:
+        raise ValueError("没有符合目标平台的有效链接。")
+    label = str(name or "").strip() or prepared["normalized_links"][0]
+    task = get_task_service().create_scrape_task(
+        normalized_links=prepared["normalized_links"],
+        invalid_links=prepared["invalid_links"],
+        input_count=1,
+        name=f"补采主页 · {label}",
+        target_platform=prepared["target_platform"],
+        platforms=prepared["platforms"],
+        platform_summary=prepared["platform_summary"],
+        filtered_links=prepared["filtered_links"],
+    )
+    started = False
+    start_error = ""
+    if auto_start and not SCRAPE_JOB.running:
+        try:
+            start_scrape({"taskId": task.get("id") or task.get("task_id")})
+            started = True
+        except Exception as exc:  # noqa: BLE001 - surface soft failure to callers
+            start_error = str(exc)
+    return {
+        "task": task,
+        "queued": True,
+        "started": started,
+        "start_error": start_error,
+        "invalid_links": prepared["invalid_links"],
+    }
+
+
 def _assistant_create_capture_task(arguments: dict) -> dict:
     url = str(arguments.get("url") or "").strip()
     prepared = prepare_task_links([url], arguments.get("platform"))
@@ -3247,6 +3289,7 @@ class Handler(BaseHTTPRequestHandler):
                 "create_manual_task": create_manual_task,
                 "pause_scrape": pause_scrape,
                 "prepare_task_links": prepare_task_links,
+                "queue_profile_rescrape": queue_profile_rescrape,
                 "request_stop_scrape": request_stop_scrape,
                 "resume_scrape": resume_scrape,
                 "resume_task": resume_task,

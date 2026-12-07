@@ -27,7 +27,7 @@ assert.match(i18n, /campaignDetailEditViewsHint/);
 assert.match(i18n, /campaignDetailOpenAttachment/);
 assert.match(library, /formatCompactCount\(record.followers\)/);
 assert.match(library, /formatCompactCount\(record.average_views\)/);
-assert.match(detail, /formatCompactCount\(account\?\.followers\)/);
+assert.match(detail, /formatCompactCount\(presentMetric\(account\?\.followers\) \?\? ""\)/);
 assert.match(dashboard, /formatCompactCount\(cooperation.total_views\)/);
 assert.match(dashboard, /formatExactCount\(row.likes_total\)/);
 assert.doesNotMatch(dashboard, /formatCompactCount\(row.cpm/);

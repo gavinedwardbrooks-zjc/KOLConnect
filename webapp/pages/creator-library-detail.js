@@ -216,6 +216,20 @@
     return accounts.length <= 1 ? legacy : {};
   }
 
+
+  function presentMetric(value) {
+    if (value === 0 || value === "0") return value;
+    if (value === null || value === undefined || value === "") return null;
+    return value;
+  }
+
+  function accountNeedsProfileScrape(account) {
+    if (!account) return false;
+    // Missing followers means this homepage was never successfully mined.
+    // Zero is a real observed value and must stay visible as "0".
+    return presentMetric(account.followers) === null;
+  }
+
   function finiteMetric(value) {
     if (value === null || value === undefined || value === "") return null;
     const number = Number(value);
@@ -267,6 +281,51 @@
     };
   }
 
+
+  function renderAccountRescrapeAction(data) {
+    const host = element("creator-account-rescrape-wrap");
+    if (!host) return;
+    host.replaceChildren();
+    const account = selectedAccount(data);
+    if (!account || !accountNeedsProfileScrape(account)) {
+      host.hidden = true;
+      return;
+    }
+    host.hidden = false;
+    const note = document.createElement("p");
+    note.className = "hint";
+    note.textContent = t("creatorAccountRescrapeHint");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "soft-btn compact-btn";
+    button.id = "creator-account-rescrape";
+    button.textContent = t("creatorAccountRescrape");
+    button.dataset.accountUid = String(account.account_uid || "");
+    host.append(note, button);
+  }
+
+  async function rescrapeSelectedAccount() {
+    if (!detail) return;
+    const account = selectedAccount(detail);
+    const creatorId = String(detail?.record?.creator_id || detail?.record?.analysis_id || pageContext?.params?.creatorId || "").trim();
+    const accountUid = String(account?.account_uid || "").trim();
+    if (!creatorId || !accountUid) return;
+    const button = element("creator-account-rescrape");
+    if (button) button.disabled = true;
+    try {
+      const result = await global.KOLConnectAPI.post(
+        `/api/creator-library/${encodeURIComponent(creatorId)}/accounts/${encodeURIComponent(accountUid)}/rescrape-profile`,
+        {},
+      );
+      const started = Boolean(result?.started);
+      app().showSaved(started ? t("creatorAccountRescrapeStarted") : t("creatorAccountRescrapeQueued"));
+    } catch (error) {
+      app().showError(error);
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
   function renderAccountSwitcher(data) {
     const container = element("creator-account-options");
     const empty = element("creator-account-empty");
@@ -288,7 +347,10 @@
       const identity = document.createElement("strong");
       identity.textContent = accountIdentity(account);
       const followers = document.createElement("small");
-      followers.textContent = t("creatorFollowers", { count: formatCompactCount(account?.followers) });
+      const needsScrape = accountNeedsProfileScrape(account);
+      followers.textContent = needsScrape
+        ? t("creatorAccountNotScraped")
+        : t("creatorFollowers", { count: formatCompactCount(presentMetric(account?.followers) ?? "") });
       button.append(platform, identity, followers);
       return button;
     }));
@@ -750,8 +812,8 @@
     const snapshot = accountSnapshot(data, account);
     const hasAccount = Boolean(account);
     const accountFollowers = hasAccount
-      ? (account.followers || snapshot?.followers || "")
-      : (record.followers || creator.followers || "");
+      ? (presentMetric(account.followers) ?? presentMetric(snapshot?.followers) ?? "")
+      : (presentMetric(record.followers) ?? presentMetric(creator.followers) ?? "");
     const accountAverageViews = hasAccount
       ? (finiteMetric(snapshot?.average_views) ?? finiteMetric(videoAnalysis.average_views))
       : videoAnalysis.average_views;
@@ -779,6 +841,7 @@
       || (account ? accountIdentity(account) : t("dashboardUnnamedCreator"));
 
     renderAccountSwitcher(data);
+    renderAccountRescrapeAction(data);
 
     setText(
       "creator-library-detail-summary",
@@ -792,18 +855,30 @@
       "creator-library-freshness",
       formatFreshness(hasAccount && accountAnalyzedAt ? accountFreshness(accountAnalyzedAt) : trend.freshness),
     );
+    const platformSource = String(displayedPlatform || "").trim();
+    const accountScraped = hasAccount && !accountNeedsProfileScrape(account);
+    const accountBio = accountScraped
+      ? (record.bio || creator.bio || "")
+      : (hasAccount ? "" : (record.bio || creator.bio || ""));
+    const followersLabel = platformSource
+      ? t("creatorFieldFollowersWithPlatform", { platform: platformSource })
+      : t("creatorFieldFollowers");
+    const bioLabel = platformSource
+      ? t("creatorFieldBioWithPlatform", { platform: platformSource })
+      : t("creatorFieldBio");
     renderDefinitionList(element("creator-library-basic"), [
       [t("creatorFieldName"), displayName],
       [t("creatorFieldPlatform"), displayedPlatform],
       [t("creatorAccount"), account ? accountIdentity(account) : ""],
       [t("creatorFieldProfileUrl"), displayedProfileUrl],
       [t("creatorFieldEmail"), account?.account_email || record.account_email || ""],
-      [t("creatorFieldFollowers"), formatCompactCount(accountFollowers)],
+      [followersLabel, formatCompactCount(accountFollowers)],
       [t("creatorFieldCountry"), record.country],
       [t("creatorFieldLanguage"), formatLanguage(record.language)],
       [t("creatorFieldContentType"), record.content_category || analysis.content_category],
+      [t("creatorFieldAgency"), record.agency_name || "--"],
       [t("creatorFieldQuote"), displayedQuote(record)],
-      [t("creatorFieldBio"), record.bio || creator.bio],
+      [bioLabel, accountBio || "--"],
     ]);
     // Sample/max/min come only from the selected account's recorded summary.
     // They are not recomputed from a (possibly truncated) recent-video list.
@@ -1262,6 +1337,10 @@
       listen("creator-library-detail-archive", "click", () => changeArchiveState().catch(showError));
       listen("creator-library-detail-add-campaign", "click", () => openCampaignModal().catch(showError));
       listen("creator-library-detail-similar", "click", () => loadSimilarCandidates());
+    listen("creator-account-rescrape-wrap", "click", event => {
+      if (!event.target.closest("#creator-account-rescrape")) return;
+      rescrapeSelectedAccount().catch(error => app().showError(error));
+    });
       listen("creator-library-detail-mail", "click", () => global.KOLConnectMailWorkspace.open({
         creatorId,
         creatorName: detail?.record?.name || detail?.creator?.name || "",

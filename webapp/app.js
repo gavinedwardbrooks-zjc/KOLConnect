@@ -1461,6 +1461,15 @@ function isRetryableReviewStatus(status) {
   return ["missing_data", "failed", "login_required", "platform_error"].includes(String(status || "").trim());
 }
 
+function reviewNeedsProfileRescrape(record) {
+  const status = String(reviewField(record, "scrape_status") || "").trim();
+  if (isRetryableReviewStatus(status)) return true;
+  if (status !== "partial_success") return false;
+  const followers = String(reviewField(record, "粉丝数") || reviewField(record, "followers") || "").trim();
+  const bio = String(reviewField(record, "简介") || reviewField(record, "bio") || "").trim();
+  return !followers || !bio;
+}
+
 function reviewPrimaryResultLabel(status) {
   const normalized = String(status || "").trim();
   if (normalized === "success") return t("reviewResultCaptured");
@@ -1862,7 +1871,14 @@ function renderReviewResults() {
     const labels = { tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube" };
     const platforms = (state.review.platforms || []).map(item => labels[item] || item).join("、") || t("reviewPlatformAll");
     const counts = state.review.platformResults || {};
+    let followerHits = 0;
+    let bioHits = 0;
+    state.review.records.forEach(record => {
+      if (String(reviewField(record, "粉丝数") || reviewField(record, "followers") || "").trim()) followerHits += 1;
+      if (String(reviewField(record, "简介") || reviewField(record, "bio") || "").trim()) bioHits += 1;
+    });
     summary.textContent += `\n${t("reviewStatusSummary", { success: statusCounts.success, partial: statusCounts.partial_success, missing: statusCounts.missing_data, failed: statusCounts.failed + statusCounts.login_required + statusCounts.platform_error })}`;
+    summary.textContent += `\n${t("reviewInsightHits", { followers: followerHits, bios: bioHits, total: state.review.records.length })}`;
     summary.textContent += `\n${t("reviewRunSummary", { platforms, tiktok: counts.TikTok || 0, instagram: counts.Instagram || 0, youtube: counts.YouTube || 0 })}`;
   }
 
@@ -1930,11 +1946,12 @@ function renderReviewResults() {
       }
     });
     actionCell.appendChild(saveButton);
-    if (isRetryableReviewStatus(reviewField(record, "scrape_status"))) {
+    if (reviewNeedsProfileRescrape(record)) {
       const retryButton = document.createElement("button");
       retryButton.type = "button";
       retryButton.className = "mini-btn";
-      retryButton.textContent = t("reviewRetry");
+      const status = String(reviewField(record, "scrape_status") || "").trim();
+      retryButton.textContent = isRetryableReviewStatus(status) ? t("reviewRetry") : t("reviewRescrapeProfile");
       retryButton.addEventListener("click", async () => {
         retryButton.disabled = true;
         try {

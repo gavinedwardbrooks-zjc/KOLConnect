@@ -638,6 +638,7 @@
           </div>
           <div class="creator-account-options" id="creator-account-options" role="tablist" aria-label="达人社媒账号" data-i18n-aria-label="creatorSocialAccountsAria"></div>
           <p class="hint" id="creator-account-empty" hidden data-i18n="creatorNoSocialAccounts">暂无可用社媒账号。</p>
+            <div class="creator-account-rescrape-wrap" id="creator-account-rescrape-wrap" hidden></div>
         </section>
 
         <div class="detail-tabs" role="tablist" aria-label="达人详情" data-i18n-aria-label="creatorDetailTabs">
@@ -869,6 +870,30 @@
               <button class="primary-btn" id="creator-library-batch-campaign-submit" type="submit" data-i18n="creatorConfirmAdd">确认加入</button>
             </div>
           </form>
+        </div>
+      </div>
+
+
+      <div class="creator-campaign-modal" id="agency-link-creators-modal" hidden>
+        <div class="creator-campaign-modal-card" role="dialog" aria-modal="true" aria-labelledby="agency-link-creators-title">
+          <div class="creator-campaign-modal-heading">
+            <div>
+              <h2 id="agency-link-creators-title" data-i18n="agencyCreatorLinkTitle">关联已有达人</h2>
+              <p class="hint" id="agency-link-creators-hint" data-i18n="agencyCreatorLinkHint">搜索达人库并勾选要关联到此 Agency 的达人。已关联到本 Agency 的达人不会出现在结果中。</p>
+            </div>
+            <button class="icon-btn" id="agency-link-creators-close" type="button" aria-label="关闭">×</button>
+          </div>
+          <label class="field">
+            <span data-i18n="agencyCreatorLinkSearch">搜索达人</span>
+            <input id="agency-link-creators-search" type="search" data-i18n-placeholder="agencyCreatorLinkSearchPlaceholder" placeholder="名称、邮箱、主页链接或标签">
+          </label>
+          <div class="agency-link-creators-results" id="agency-link-creators-results"></div>
+          <p class="hint" id="agency-link-creators-selection">已选 0 位</p>
+          <p class="form-message" id="agency-link-creators-message" hidden></p>
+          <div class="action-row creator-campaign-modal-actions">
+            <button class="soft-btn" id="agency-link-creators-cancel" type="button">取消</button>
+            <button class="primary-btn" id="agency-link-creators-submit" type="button" disabled data-i18n="agencyCreatorLinkConfirm">确认关联</button>
+          </div>
         </div>
       </div>
 
@@ -1364,7 +1389,7 @@
           </section>
 
           <section class="section-card agency-related-card" id="agency-creators-card">
-            <div class="agency-detail-section-heading"><h2>关联达人</h2><span id="agency-creator-count">0 位</span></div>
+            <div class="agency-detail-section-heading" id="agency-creators-heading"><h2>关联达人</h2><div class="action-row"><span id="agency-creator-count">0 位</span><button class="soft-btn compact-btn" id="agency-creator-link-open" type="button" data-i18n="agencyCreatorLink">关联已有达人</button></div></div>
             <div class="empty-note" id="agency-creators-empty" hidden>暂无关联达人。</div>
             <div class="review-table-wrap" id="agency-creators-table-wrap" hidden>
               <table class="review-table agency-related-table"><thead><tr><th>达人</th><th>平台</th><th>国家/地区</th><th>状态</th><th>操作</th></tr></thead><tbody id="agency-creators-body"></tbody></table>

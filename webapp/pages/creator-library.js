@@ -766,6 +766,7 @@
         createCardMetadata(t("creatorLibraryCountry"), record.country, "country"),
         createCardMetadata(t("creatorLibraryLanguage"), formatLanguage(record.language), "language"),
         createCardMetadata(t("creatorLibraryCategory"), record.content_category, "content-category"),
+        createCardMetadata("Agency", record.agency_name || "--", "agency"),
       ].filter(Boolean).forEach(item => metadata.appendChild(item));
 
       const tags = document.createElement("div");

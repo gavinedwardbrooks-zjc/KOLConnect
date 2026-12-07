@@ -602,7 +602,21 @@ class TaskManagerAdapter:
             source_status = str(
                 row.get(scraper_module.FIELD_SCRAPE_STATUS) or ""
             ).strip()
-            if source_status not in _RETRYABLE_SCRAPE_STATUSES:
+            followers = str(
+                result.get("follower_count")
+                or row.get(scraper_module.FIELD_FOLLOWER_COUNT)
+                or ""
+            ).strip()
+            bio = str(
+                result.get("bio") or row.get(scraper_module.FIELD_BIO) or ""
+            ).strip()
+            needs_profile_rescrape = source_status == "partial_success" and (
+                not followers or not bio
+            )
+            if (
+                source_status not in _RETRYABLE_SCRAPE_STATUSES
+                and not needs_profile_rescrape
+            ):
                 continue
             account_uid = scraper_module.build_creator_uid(result)
             if requested and account_uid not in requested:

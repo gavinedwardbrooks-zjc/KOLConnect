@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 APP_VERSION = "2.0.2"
-EXTENSION_VERSION = "2.0.1"
+EXTENSION_VERSION = "2.0.2"
 
 
 class VersionConsistencyTests(unittest.TestCase):

@@ -15,6 +15,7 @@ CREATOR_EXPORT_HEADERS = (
     "country",
     "language",
     "content_category",
+    "email",
     "agency_id",
     "followers",
 )
@@ -34,6 +35,7 @@ def build_creator_export_workbook(records: list[dict[str, Any]]) -> bytes:
             str(record.get("country") or ""),
             str(record.get("language") or ""),
             str(record.get("content_category") or ""),
+            str(record.get("email") or record.get("account_email") or ""),
             str(record.get("agency_id") or ""),
             str(record.get("followers") or ""),
         ])

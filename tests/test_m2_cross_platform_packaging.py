@@ -558,7 +558,7 @@ class PackagingConfigurationTests(unittest.TestCase):
         version_check = steps_by_name["Assert v2.0.2 application version metadata"]["run"]
         self.assertIn("from app.version import APP_VERSION", version_check)
         self.assertIn('expected = "2.0.2"', version_check)
-        self.assertIn('expected_extension = "2.0.1"', version_check)
+        self.assertIn('expected_extension = "2.0.2"', version_check)
         self.assertIn('manifest["version"] == expected_extension', version_check)
         self.assertIn("CFBundleShortVersionString", version_check)
         self.assertIn("CFBundleVersion", version_check)

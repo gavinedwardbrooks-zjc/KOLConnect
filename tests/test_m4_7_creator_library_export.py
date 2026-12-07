@@ -90,19 +90,19 @@ class CreatorLibraryExportTests(unittest.TestCase):
         finally:
             workbook.close()
 
-    def test_single_creator_export_has_frozen_headers_and_no_private_fields(self) -> None:
+    def test_single_creator_export_has_frozen_headers_and_includes_email(self) -> None:
         rows = self._rows(["creator_one"])
         self.assertEqual(
             (
                 "platform", "profile_url", "name", "country", "language", "content_category",
-                "agency_id", "followers",
+                "email", "agency_id", "followers",
             ),
             rows[0],
         )
         self.assertEqual(
             (
                 "TikTok", "https://www.tiktok.com/@one", "Creator One", "US", "English", "Gaming",
-                "agency_one", "1200",
+                "private@example.com", "agency_one", "1200",
             ),
             rows[1],
         )
@@ -112,7 +112,6 @@ class CreatorLibraryExportTests(unittest.TestCase):
         self.assertNotIn("A", rows[1])
         self.assertNotIn("contacted", rows[1])
         self.assertNotIn("2026-08-20T00:00:00Z", rows[1])
-        self.assertNotIn("private@example.com", rows[1])
         self.assertNotIn("+15551234567", rows[1])
         self.assertNotIn("private note", rows[1])
 
@@ -146,10 +145,11 @@ class CreatorLibraryExportTests(unittest.TestCase):
                 "country": "US",
                 "language": "English",
                 "content_category": "Gaming",
+                "email": "private@example.com",
                 "agency_id": "agency_one",
             },
             {key: parsed[0].values[key] for key in (
-                "platform", "profile_url", "name", "country", "language", "content_category", "agency_id",
+                "platform", "profile_url", "name", "country", "language", "content_category", "email", "agency_id",
             )},
         )
         self.assertNotIn("followers", parsed[0].values)

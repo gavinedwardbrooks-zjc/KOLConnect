@@ -14,6 +14,10 @@
   let detailLifecycle = 0;
   let detailMode = "view";
   let requestedDetailMode = "view";
+  let linkModalSelected = new Set();
+  let linkModalResults = [];
+  let linkSearchRequest = 0;
+  let linkSubmitting = false;
 
   function element(id) {
     return document.getElementById(id);
@@ -484,6 +488,175 @@
     }
   }
 
+
+  function closeAgencyLinkModal() {
+    const modal = element("agency-link-creators-modal");
+    if (modal) modal.hidden = true;
+    linkModalSelected = new Set();
+    linkModalResults = [];
+    linkSearchRequest += 1;
+    linkSubmitting = false;
+    const search = element("agency-link-creators-search");
+    if (search) search.value = "";
+    element("agency-link-creators-results")?.replaceChildren();
+    const message = element("agency-link-creators-message");
+    if (message) {
+      message.hidden = true;
+      message.textContent = "";
+    }
+    updateAgencyLinkSelection();
+  }
+
+  function updateAgencyLinkSelection() {
+    const count = linkModalSelected.size;
+    const selection = element("agency-link-creators-selection");
+    if (selection) selection.textContent = t("agencyCreatorLinkSelected", { count });
+    const submit = element("agency-link-creators-submit");
+    if (submit) submit.disabled = linkSubmitting || count === 0;
+  }
+
+  function showAgencyLinkMessage(message, isError = false) {
+    const target = element("agency-link-creators-message");
+    if (!target) return;
+    target.hidden = !message;
+    target.textContent = message || "";
+    target.classList.toggle("error", Boolean(isError));
+  }
+
+  function linkedCreatorIds() {
+    return new Set(activeCreators.map(item => String(item.creator_id || "").trim()).filter(Boolean));
+  }
+
+  function renderAgencyLinkResults(records) {
+    const body = element("agency-link-creators-results");
+    if (!body) return;
+    body.replaceChildren();
+    linkModalResults = Array.isArray(records) ? records : [];
+    if (!linkModalResults.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty-note";
+      empty.textContent = t("agencyCreatorLinkEmpty");
+      body.appendChild(empty);
+      return;
+    }
+    linkModalResults.forEach(record => {
+      const creatorId = String(record.creator_id || record.analysis_id || "").trim();
+      if (!creatorId) return;
+      const label = document.createElement("label");
+      label.className = "agency-link-creators-result";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.value = creatorId;
+      checkbox.checked = linkModalSelected.has(creatorId);
+      checkbox.addEventListener("change", () => {
+        if (checkbox.checked) linkModalSelected.add(creatorId);
+        else linkModalSelected.delete(creatorId);
+        updateAgencyLinkSelection();
+      });
+      const textWrap = document.createElement("div");
+      const title = document.createElement("strong");
+      title.textContent = String(record.creator_name || record.name || creatorId).trim() || creatorId;
+      const meta = document.createElement("span");
+      const bits = [
+        record.platform || "",
+        record.country || "",
+        record.agency_name ? `Agency ${record.agency_name}` : "",
+      ].filter(Boolean);
+      meta.textContent = bits.join(" · ") || "--";
+      textWrap.appendChild(title);
+      textWrap.appendChild(meta);
+      label.appendChild(checkbox);
+      label.appendChild(textWrap);
+      body.appendChild(label);
+    });
+  }
+
+  async function searchAgencyLinkCreators() {
+    if (!activeAgencyId || !detailResources) return;
+    const query = String(element("agency-link-creators-search")?.value || "").trim();
+    const requestId = ++linkSearchRequest;
+    const linked = linkedCreatorIds();
+    try {
+      const data = await global.KOLConnectAPI.get(
+        `/api/creator-library?page=1&page_size=100&search=${encodeURIComponent(query)}&include_archived=false`,
+        { signal: detailResources.signal },
+      );
+      if (requestId !== linkSearchRequest) return;
+      const creators = Array.isArray(data.creators) ? data.creators : (Array.isArray(data.records) ? data.records : []);
+      const available = creators.filter(record => {
+        const creatorId = String(record.creator_id || record.analysis_id || "").trim();
+        if (!creatorId || linked.has(creatorId)) return false;
+        return String(record.agency_id || "").trim() !== activeAgencyId;
+      });
+      renderAgencyLinkResults(available);
+      showAgencyLinkMessage("");
+    } catch (error) {
+      if (error?.name === "AbortError" || requestId !== linkSearchRequest) return;
+      renderAgencyLinkResults([]);
+      showAgencyLinkMessage(error.message || t("agencyCreatorLinkFailed"), true);
+    }
+  }
+
+  async function openAgencyLinkModal() {
+    if (!activeAgencyId) return;
+    const modal = element("agency-link-creators-modal");
+    if (!modal) return;
+    linkModalSelected = new Set();
+    linkSubmitting = false;
+    const search = element("agency-link-creators-search");
+    if (search) search.value = "";
+    updateAgencyLinkSelection();
+    showAgencyLinkMessage("");
+    modal.hidden = false;
+    await searchAgencyLinkCreators();
+    search?.focus();
+  }
+
+  async function submitAgencyLinkCreators() {
+    if (!activeAgencyId || linkSubmitting) return;
+    const creatorIds = [...linkModalSelected];
+    if (!creatorIds.length) {
+      showAgencyLinkMessage(t("agencyCreatorLinkNoneSelected"), true);
+      return;
+    }
+    linkSubmitting = true;
+    updateAgencyLinkSelection();
+    showAgencyLinkMessage("");
+    let linked = 0;
+    let failed = 0;
+    for (const creatorId of creatorIds) {
+      try {
+        await global.KOLConnectAPI.post(
+          `/api/creator-library/${encodeURIComponent(creatorId)}/relations`,
+          { agency_id: activeAgencyId },
+          { signal: detailResources?.signal },
+        );
+        linked += 1;
+      } catch (error) {
+        failed += 1;
+      }
+    }
+    linkSubmitting = false;
+    updateAgencyLinkSelection();
+    if (linked && !failed) {
+      closeAgencyLinkModal();
+      await loadAgencyDetail();
+      await loadAgencies().catch(() => {});
+      app().showSaved(t("agencyCreatorLinked", { count: linked }));
+      return;
+    }
+    if (linked) {
+      await loadAgencyDetail();
+      await loadAgencies().catch(() => {});
+      showAgencyLinkMessage(t("agencyCreatorLinkPartial", { linked, failed }), true);
+      linkModalSelected = new Set();
+      await searchAgencyLinkCreators();
+      updateAgencyLinkSelection();
+      return;
+    }
+    showAgencyLinkMessage(t("agencyCreatorLinkFailed"), true);
+  }
+
   async function unlinkAgencyCreator(creator) {
     const creatorId = String(creator?.creator_id || "").trim();
     if (!creatorId) return;
@@ -613,6 +786,16 @@
       listen(detailResources, "agency-contact-add-open", "click", () => setContactEditFormVisible(true));
       listen(detailResources, "agency-contact-edit-cancel", "click", () => setContactEditFormVisible(false));
       listen(detailResources, "agency-contact-edit-form", "submit", saveAgencyContact);
+      listen(detailResources, "agency-creator-link-open", "click", () => openAgencyLinkModal().catch(error => app().showError(error)));
+      listen(detailResources, "agency-link-creators-close", "click", closeAgencyLinkModal);
+      listen(detailResources, "agency-link-creators-cancel", "click", closeAgencyLinkModal);
+      listen(detailResources, "agency-link-creators-submit", "click", () => submitAgencyLinkCreators().catch(error => app().showError(error)));
+      listen(detailResources, "agency-link-creators-search", "input", () => {
+        detailResources.setTimeout(() => searchAgencyLinkCreators().catch(error => app().showError(error)), 200);
+      });
+      listen(detailResources, "agency-link-creators-modal", "click", event => {
+        if (event.target === element("agency-link-creators-modal") && !linkSubmitting) closeAgencyLinkModal();
+      });
       listen(detailResources, "agency-contacts-body", "click", event => {
         const contactId = event.target.closest("[data-agency-contact-edit-id]")?.dataset.agencyContactEditId
           || event.target.closest("[data-agency-contact-delete-id]")?.dataset.agencyContactDeleteId;
@@ -641,6 +824,7 @@
     },
     unbind() {
       detailLifecycle += 1;
+      closeAgencyLinkModal();
       detailResources?.cleanup();
       detailResources = null;
       detailController = null;

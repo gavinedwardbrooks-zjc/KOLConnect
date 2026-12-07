@@ -155,7 +155,7 @@ jobs:
           from pathlib import Path
           from app.version import APP_VERSION
           expected = "2.0.2"
-          expected_extension = "2.0.1"
+          expected_extension = "2.0.2"
           root = Path.cwd()
           manifest = json.loads((root / "chrome_extension" / "manifest.json").read_text(encoding="utf-8"))
           mac_specs = [

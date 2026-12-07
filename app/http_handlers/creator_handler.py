@@ -347,6 +347,22 @@ def handle(handler, request: dict, context: dict) -> bool:
     if method == "POST" and path == "/api/extension/accounts/link-existing-creator":
         try:
             result = creator_service.link_existing_creator_account(request["get_payload"]())
+            if result.get("changed"):
+                queue = services.get("queue_profile_rescrape")
+                if callable(queue):
+                    try:
+                        result["profile_rescrape"] = queue(
+                            profile_url=result.get("profile_url") or "",
+                            platform=result.get("platform") or "",
+                            name=str(result.get("profile_url") or "").rstrip("/").rsplit("/", 1)[-1],
+                            auto_start=True,
+                        )
+                    except Exception as exc:  # noqa: BLE001 - linking already succeeded
+                        result["profile_rescrape"] = {
+                            "queued": False,
+                            "started": False,
+                            "start_error": str(exc),
+                        }
             handler._json({"ok": True, **result})
         except ExtensionMutationError as exc:
             handler._json(error_payload(exc.code, str(exc)), status=exc.status)
@@ -433,6 +449,42 @@ def handle(handler, request: dict, context: dict) -> bool:
                 account_delete_match.group(1), account_delete_match.group(2)
             ))
         except ValueError as exc:
+            handler._error(str(exc), status=409)
+        return True
+
+    account_rescrape_match = re.fullmatch(
+        r"/api/creator-library/([^/]+)/accounts/([^/]+)/rescrape-profile", path
+    )
+    if method == "POST" and account_rescrape_match:
+        creator_id = account_rescrape_match.group(1)
+        account_uid = account_rescrape_match.group(2)
+        try:
+            detail = creator_service.get_creator_detail(creator_id)
+            accounts = detail.get("accounts") if isinstance(detail, dict) else []
+            account = next(
+                (
+                    item for item in (accounts or [])
+                    if str(item.get("account_uid") or "") == account_uid
+                ),
+                None,
+            )
+            if not account:
+                handler._error("未找到该社媒账号。", status=404)
+                return True
+            queue = services.get("queue_profile_rescrape")
+            if not callable(queue):
+                handler._error("补采主页暂不可用。", status=503)
+                return True
+            result = queue(
+                profile_url=str(account.get("profile_url") or ""),
+                platform=str(account.get("platform") or ""),
+                name=str(account.get("username") or account.get("profile_url") or ""),
+                auto_start=True,
+            )
+            handler._ok(**result)
+        except ValueError as exc:
+            handler._error(str(exc), status=400)
+        except RuntimeError as exc:
             handler._error(str(exc), status=409)
         return True
 

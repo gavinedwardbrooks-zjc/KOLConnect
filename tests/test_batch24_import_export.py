@@ -132,6 +132,7 @@ class Batch24ImportExportTests(unittest.TestCase):
                     "country",
                     "language",
                     "content_category",
+                    "email",
                     "agency_id",
                     "followers",
                 ),
@@ -149,7 +150,8 @@ class Batch24ImportExportTests(unittest.TestCase):
                 rows[1][:6],
             )
             self.assertIn(rows[1][6], ("", None))
-            self.assertEqual("1000", rows[1][7])
+            self.assertIn(rows[1][7], ("", None))
+            self.assertEqual("1000", rows[1][8])
             self.assertNotIn("insight_level", rows[0])
             self.assertNotIn("status", rows[0])
             self.assertNotIn("created_at", rows[0])
@@ -269,6 +271,33 @@ class Batch24ImportExportTests(unittest.TestCase):
         self.assertEqual("insufficient", record["insight_level"])
         self.assertNotEqual("2020-01-01T00:00:00Z", record["created_at"])
         self.assertNotEqual("8888", str(record.get("followers") or ""))
+
+
+    def test_export_includes_email_for_reimport(self) -> None:
+        self.assertIn("email", CREATOR_EXPORT_HEADERS)
+        self.assertIn("email", TEMPLATE_HEADERS)
+        exported = build_creator_export_workbook([{
+            "platform": "TikTok",
+            "profile_url": "https://www.tiktok.com/@email_export",
+            "creator_name": "Email Export",
+            "country": "US",
+            "language": "en",
+            "content_category": "Gaming",
+            "email": "roundtrip@example.com",
+            "agency_id": "agency_one",
+            "followers": "1200",
+        }])
+        workbook = load_workbook(io.BytesIO(exported), read_only=True, data_only=True)
+        try:
+            headers = [cell.value for cell in workbook.active[1]]
+            values = [cell.value for cell in workbook.active[2]]
+        finally:
+            workbook.close()
+        self.assertEqual(list(CREATOR_EXPORT_HEADERS), headers)
+        self.assertEqual("roundtrip@example.com", values[headers.index("email")])
+        parsed = parse_creator_import_workbook(exported)
+        self.assertEqual("roundtrip@example.com", parsed[0].values.get("email"))
+        self.assertEqual("agency_one", parsed[0].values.get("agency_id"))
 
 
 if __name__ == "__main__":

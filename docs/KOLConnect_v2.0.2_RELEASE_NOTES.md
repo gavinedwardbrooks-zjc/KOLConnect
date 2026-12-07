@@ -18,6 +18,6 @@ KOLConnect v2.0.2 completes the M9.1 and M9.2 desktop application release scope.
 - SMTP server acceptance does not guarantee final delivery to the recipient.
 - API usage fees are charged by the AI provider selected by the user.
 - Provider, model, mailbox, and operating-system compatibility varies; unverified combinations are not claimed as supported.
-- The enhanced Chrome Extension workstream is not part of this release. The stable extension remains version 2.0.1.
+- The Chrome Extension packaged with this release is version 2.0.2.
 
 KOLConnect v2.0.2 macOS packages follow the repository's existing ad-hoc signing contract and are not Apple-notarized.

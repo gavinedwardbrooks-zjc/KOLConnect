@@ -80,9 +80,13 @@ const renderCardsFn = library.slice(
 assert.match(renderCardsFn, /insight_level/);
 assert.match(renderCardsFn, /record\.status/);
 assert.match(renderCardsFn, /insightLabel/);
+assert.match(renderCardsFn, /agency_name/);
+assert.match(renderCardsFn, /createCardMetadata\("Agency"/);
 
 assert.match(detail, /creator-library-basic/);
 assert.match(detail, /analyzedAt/);
+assert.match(detail, /creatorFieldAgency/);
+assert.match(detail, /agency_name/);
 assert.doesNotMatch(library, /function handleStatusChange/);
 assert.match(styles, /\.creator-library-table\s*\{\s*min-width:\s*1180px;/);
 assert.doesNotMatch(styles, /min-width:\s*1450px/);

@@ -706,6 +706,45 @@ def _status_reason(code: str, detail: object = "") -> str:
     return f"{normalized_code}:{normalized_detail}"[:500] if normalized_detail else normalized_code
 
 
+def _page_has_profile_signal(platform: str, page: str) -> bool:
+    """True when the HTML still looks like a creator profile worth parsing."""
+    raw = str(page or "")
+    if not raw.strip():
+        return False
+    lowered = raw.lower()
+    platform_key = str(platform or "").strip()
+    if platform_key == "TikTok":
+        markers = (
+            "uniqueid",
+            "followercount",
+            '"stats"',
+            "sigi_state",
+            "__universal_data_for_rehydration",
+            "og:url",
+        )
+    elif platform_key == "Instagram":
+        markers = (
+            '"profilepage_',
+            '"user":',
+            "edge_followed_by",
+            '"biography"',
+            "og:url",
+            "instagram.com/",
+        )
+    elif platform_key == "YouTube":
+        markers = (
+            "subscribercount",
+            "subscribercounttext",
+            "channelmetadata",
+            '"followercount"',
+            "og:url",
+            "youtube.com/",
+        )
+    else:
+        markers = ("og:url", "og:title")
+    return any(marker in lowered for marker in markers)
+
+
 def detect_scrape_access(platform: str, page: str, source: str) -> tuple[str, str]:
     """Return the page access outcome without deciding whether extracted data is usable."""
     text = _page_text(page)
@@ -725,6 +764,8 @@ def detect_scrape_access(platform: str, page: str, source: str) -> tuple[str, st
             return "login_required", _status_reason(
                 "INSTAGRAM_SESSION_LOGGED_OUT", matched_login_marker
             )
+    # Keep markers short, but ignore incidental copies inside otherwise-valid
+    # profile HTML (TikTok pages can embed "出错了" while still exposing stats).
     warning_markers = (
         "出错了",
         "请稍后重试",
@@ -736,6 +777,8 @@ def detect_scrape_access(platform: str, page: str, source: str) -> tuple[str, st
     )
     matched_warning = next((marker for marker in warning_markers if marker in text), "")
     if matched_warning:
+        if _page_has_profile_signal(platform, page):
+            return "partial_success", _status_reason("warning_text_detected", matched_warning)
         return "platform_error", _status_reason("warning_text_detected", matched_warning)
     if source == "fallback":
         return "partial_success", "fallback_channel"
@@ -1509,9 +1552,32 @@ def scrape_instagram(
         ),
         last_scrape_time=datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
     )
-    if profile_confirmed:
+    # Followers/bio/language are safe to mine from page HTML even when access is
+    # degraded, as long as the response is non-empty. Email collection above
+    # stays gated by profile_confirmed.
+    if str(page or "").strip() and access_status != "failed":
         _with_profile_insights(result, "Instagram", page)
-    if not profile_confirmed:
+        result["scrape_status"] = finalize_scrape_status(
+            access_status,
+            platform="Instagram",
+            profile_url=url,
+            name=name,
+            account_name=account_name,
+            emails=emails,
+            follower_count=result.get("follower_count", ""),
+            latest_publish_date=latest_publish_date,
+        )
+        result["status_reason"] = finalize_status_reason(
+            access_status,
+            access_reason,
+            platform="Instagram",
+            profile_url=url,
+            name=name,
+            account_name=account_name,
+            emails=emails,
+            follower_count=result.get("follower_count", ""),
+        )
+    if not profile_confirmed and access_status in {"failed", "login_required", "platform_error"}:
         result["scrape_status"] = access_status
     return result
 
@@ -1561,8 +1627,28 @@ def scrape_tiktok(
         ),
         last_scrape_time=datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
     )
-    if access_status not in {"failed", "login_required", "platform_error"}:
+    if str(page or "").strip() and access_status != "failed":
         _with_profile_insights(result, "TikTok", page)
+        result["scrape_status"] = finalize_scrape_status(
+            access_status,
+            platform="TikTok",
+            profile_url=url,
+            name=name,
+            account_name=account_name_from_url(url, "TikTok"),
+            emails=emails,
+            follower_count=result.get("follower_count", ""),
+            latest_publish_date=latest_publish_date,
+        )
+        result["status_reason"] = finalize_status_reason(
+            access_status,
+            access_reason,
+            platform="TikTok",
+            profile_url=url,
+            name=name,
+            account_name=account_name_from_url(url, "TikTok"),
+            emails=emails,
+            follower_count=result.get("follower_count", ""),
+        )
     return result
 
 
@@ -1613,7 +1699,7 @@ def scrape_youtube(
         last_scrape_time=datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
     )
     extra_pages: list[str] = []
-    if access_status not in {"failed", "login_required", "platform_error"}:
+    if str(page or "").strip() and access_status != "failed":
         if not extract_profile_followers("YouTube", page):
             # Light homepage fallback used by the extension when /about hides
             # the subscriber count. Do not add heavier navigation.
@@ -1621,6 +1707,26 @@ def scrape_youtube(
             if home_page:
                 extra_pages.append(home_page)
         _with_profile_insights(result, "YouTube", page, extra_pages)
+        result["scrape_status"] = finalize_scrape_status(
+            access_status,
+            platform="YouTube",
+            profile_url=url,
+            name=name,
+            account_name=account_name_from_url(url, "YouTube"),
+            emails=emails,
+            follower_count=result.get("follower_count", ""),
+            latest_publish_date=latest_publish_date,
+        )
+        result["status_reason"] = finalize_status_reason(
+            access_status,
+            access_reason,
+            platform="YouTube",
+            profile_url=url,
+            name=name,
+            account_name=account_name_from_url(url, "YouTube"),
+            emails=emails,
+            follower_count=result.get("follower_count", ""),
+        )
     return result
 
 

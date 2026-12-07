@@ -150,7 +150,7 @@
   root.style.display = "none";
   const panel = create("section", "kol-panel");
   const head = create("header", "kol-head");
-  const brand = create("span", "kol-brand", "KOLConnect v2.0.1");
+  const brand = create("span", "kol-brand", "KOLConnect v2.0.2");
   const minimizeButton = create("button", "kol-icon-button", "−");
   const closeButton = create("button", "kol-icon-button", "×");
   minimizeButton.type = "button";
@@ -521,6 +521,19 @@
     });
   });
 
+  const refreshAgencyHint = () => {
+    if (agencySelect.disabled) return;
+    const hasOptions = agencySelect.children.length > 1;
+    if (!hasOptions) {
+      agencyStatus.textContent = "暂无可选 Agency";
+      return;
+    }
+    const selected = String(agencySelect.value || "").trim();
+    agencyStatus.textContent = selected
+      ? ""
+      : "未选择 Agency：添加后仍可在达人编辑或 Agency 详情中关联";
+  };
+
   const loadAgencyOptions = async () => {
     agencySelect.disabled = true;
     agencyStatus.textContent = "正在加载 Agency…";
@@ -544,7 +557,7 @@
         ? selectedAgencyId
         : "";
       agencySelect.disabled = false;
-      agencyStatus.textContent = options.length > 1 ? "" : "暂无可选 Agency";
+      refreshAgencyHint();
     } catch (error) {
       agencySelect.replaceChildren(emptyAgency);
       agencySelect.value = "";
@@ -718,6 +731,7 @@
         ? (window.KOLConnectCreatorLanguage?.normalize?.(value) || value)
         : value;
     }
+    if (!changedField || changedField === "agency_id") refreshAgencyHint();
     renderProfile();
   };
 
@@ -1726,6 +1740,10 @@
       renderProfile();
       return;
     }
+    if (action === "ADD" && !String(state.preview?.agency_id || "").trim()) {
+      refreshAgencyHint();
+      setStatus("未选择 Agency，将先添加到达人库；之后仍可在达人编辑或 Agency 详情中关联。", "warning");
+    }
     if (action === "ADD") resetCreatorSelector();
     const context = {
       sequence: state.mutationSequence + 1,
@@ -1846,7 +1864,10 @@
       setStatus("关联完成，正在刷新收录状态…");
       await refreshAccountLookup(state.profile, context.sessionId, { pageUrl: context.pageUrl });
       if (mutationContextCurrent(context) && state.accountLookup?.state === "ACCOUNT_EXISTS") {
-        setStatus("已关联到所选 Creator。");
+        const rescrape = response.result?.profile_rescrape;
+        if (rescrape?.started) setStatus("已关联到所选 Creator，并已开始补采该平台主页。");
+        else if (rescrape?.queued) setStatus("已关联到所选 Creator，补采主页任务已创建。");
+        else setStatus("已关联到所选 Creator。");
       }
     } catch (_) {
       if (!mutationContextCurrent(context)) return;
