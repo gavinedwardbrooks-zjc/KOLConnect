@@ -1,6 +1,6 @@
 # KOLConnect Chrome Extension
 
-This directory contains the Chrome extension for KOLConnect v2.0.1.
+This directory contains the Chrome extension for KOLConnect v2.0.2.
 
 Current scope:
 

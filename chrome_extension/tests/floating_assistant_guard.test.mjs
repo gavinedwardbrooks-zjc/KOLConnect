@@ -93,9 +93,9 @@ assert.notEqual(firstSessionId, secondSessionId);
 assert.notEqual(secondSessionId, thirdSessionId);
 assert.equal(assistant.state.lastUrl, "https://www.tiktok.com/@creator-c");
 assert.equal(assistant.state.profile, null);
-assert.equal(source.includes("分析最近30条"), true);
+assert.equal(source.includes("采集最近30条"), true);
 assert.equal(source.includes("内容分析超时，请稍后重试。"), true);
 assert.equal(source.includes("内容分析已停止或超时，请重试。"), true);
-assert.equal(source.includes("KOLConnect v2.0.1"), true);
+assert.equal(source.includes("KOLConnect v2.0.2"), true);
 
 console.log("Floating assistant duplicate-injection guard test passed.");
