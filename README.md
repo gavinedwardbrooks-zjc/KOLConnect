@@ -66,13 +66,14 @@ Chrome 扩展需要与正在运行的 KOLConnect 桌面应用配合使用。
 
 请前往 [KOLConnect v2.0.2 Releases](https://github.com/gavinedwardbrooks-zjc/KOLConnect/releases/tag/v2.0.2) 下载与你设备匹配的文件。
 
-> v2.0.2 Release 中的安装文件已于 2026-12-07 原地更新，版本号仍为 2.0.2。如果你之前下载过 v2.0.2，请重新下载，或用下方的 SHA256 校验文件确认手上的文件是否为更新后的版本。
+> v2.0.2 Release 中的安装文件已于 2026-12-08 原地更新，版本号仍为 2.0.2。如果你之前下载过 v2.0.2，请重新下载，或用下方的 SHA256 校验文件确认手上的文件是否为更新后的版本。
+>
+> **平台说明：** 以后正式发布只提供 Windows 版和 Mac Apple Silicon（M 系列芯片）版；**不再提供 Intel 芯片 Mac 安装包**。Windows 与 Mac（Apple Silicon）都会继续正常更新。
 
 | 文件 | 用途 |
 | --- | --- |
 | [`KOLConnect_v2.0.2_Windows_x64.zip`](https://github.com/gavinedwardbrooks-zjc/KOLConnect/releases/download/v2.0.2/KOLConnect_v2.0.2_Windows_x64.zip) | Windows x64 桌面应用 |
-| [`KOLConnect_v2.0.2_macOS_arm64.dmg`](https://github.com/gavinedwardbrooks-zjc/KOLConnect/releases/download/v2.0.2/KOLConnect_v2.0.2_macOS_arm64.dmg) | Apple Silicon Mac 桌面应用 |
-| [`KOLConnect_v2.0.2_macOS_x64.dmg`](https://github.com/gavinedwardbrooks-zjc/KOLConnect/releases/download/v2.0.2/KOLConnect_v2.0.2_macOS_x64.dmg) | Intel Mac 桌面应用 |
+| [`KOLConnect_v2.0.2_macOS_arm64.dmg`](https://github.com/gavinedwardbrooks-zjc/KOLConnect/releases/download/v2.0.2/KOLConnect_v2.0.2_macOS_arm64.dmg) | Apple Silicon Mac 桌面应用（M1/M2/M3/M4 等） |
 | [`KOLConnect_Chrome_Extension_v2.0.2.zip`](https://github.com/gavinedwardbrooks-zjc/KOLConnect/releases/download/v2.0.2/KOLConnect_Chrome_Extension_v2.0.2.zip) | Chrome 扩展（扩展版本为 2.0.2） |
 | [`KOLConnect_v2.0.2_SHA256SUMS.txt`](https://github.com/gavinedwardbrooks-zjc/KOLConnect/releases/download/v2.0.2/KOLConnect_v2.0.2_SHA256SUMS.txt) | 以上文件的 SHA256 校验值 |
 
@@ -98,7 +99,7 @@ KOLConnect 的业务数据和设置保存在当前用户的数据目录中：
 - SQLite 成为当前数据源后，请继续使用当前或更高版本。降级到不支持 SQLite 的旧版本不受支持；旧版无法读取当前数据库，并可能继续修改历史 Excel 副本。
 - 遇到迁移中断时不要删除数据目录。重新打开当前版本，在迁移卡中执行恢复或重新检查；原 Excel 和迁移备份会保留。
 
-### macOS Apple Silicon
+### macOS Apple Silicon（M 系列）
 
 适用于 M1、M2、M3、M4 等 Apple Silicon Mac，系统要求为 **macOS 14 或更高版本**。
 
@@ -106,13 +107,9 @@ KOLConnect 的业务数据和设置保存在当前用户的数据目录中：
 
 打开 DMG，将 `KOLConnect.app` 拖入 `/Applications` 后再启动。
 
-### macOS Intel
+### 不再提供 Intel Mac 安装包
 
-适用于 Intel 处理器 Mac，系统要求为 **macOS 14 或更高版本**。
-
-下载：[`KOLConnect_v2.0.2_macOS_x64.dmg`](https://github.com/gavinedwardbrooks-zjc/KOLConnect/releases/download/v2.0.2/KOLConnect_v2.0.2_macOS_x64.dmg)
-
-打开 DMG，将 `KOLConnect.app` 拖入 `/Applications` 后再启动。
+自本次 v2.0.2 原地更新起，正式 Release **不再提供** Intel 芯片 Mac（`macOS_x64`）安装包。请使用 Apple Silicon（M 系列）Mac，或继续使用 Windows 版。Windows 与 Mac Apple Silicon 都会继续更新。
 
 ### macOS 首次启动
 

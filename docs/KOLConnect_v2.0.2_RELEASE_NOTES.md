@@ -12,12 +12,18 @@ KOLConnect v2.0.2 completes the M9.1 and M9.2 desktop application release scope.
 - Read IMAP message bodies on demand, with Sent observation and reconciliation support.
 - Upgrade existing SQLite databases through schema version 8 while preserving existing business data.
 
+
+## Official packages
+
+- Official desktop packages for this release are Windows x64 and macOS Apple Silicon (arm64) only.
+- Intel Mac (x64) installers are no longer published as official Release assets. Windows and Mac Apple Silicon continue to receive updates.
+- The Chrome Extension packaged with this release is version 2.0.2.
+
 ## Important limitations
 
 - AI never sends mail automatically. Every send requires explicit human confirmation.
 - SMTP server acceptance does not guarantee final delivery to the recipient.
 - API usage fees are charged by the AI provider selected by the user.
 - Provider, model, mailbox, and operating-system compatibility varies; unverified combinations are not claimed as supported.
-- The Chrome Extension packaged with this release is version 2.0.2.
 
 KOLConnect v2.0.2 macOS packages follow the repository's existing ad-hoc signing contract and are not Apple-notarized.

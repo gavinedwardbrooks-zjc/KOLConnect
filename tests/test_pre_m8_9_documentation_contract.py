@@ -21,6 +21,9 @@ class PreM89DocumentationContractTests(unittest.TestCase):
         self.assertIn("KOLConnect_v2.0.2_Windows_x64.zip", readme)
         self.assertIn("KOLConnect_v2.0.2_macOS_arm64.dmg", readme)
         self.assertIn("KOLConnect_Chrome_Extension_v2.0.2.zip", readme)
+        self.assertIn("不再提供 Intel 芯片 Mac 安装包", readme)
+        self.assertIn("Windows 与 Mac（Apple Silicon）都会继续正常更新", readme)
+        self.assertNotIn("| [`KOLConnect_v2.0.2_macOS_x64.dmg`]", readme)
 
     def test_readme_does_not_advertise_retired_or_unsupported_contracts(self) -> None:
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -28,6 +31,7 @@ class PreM89DocumentationContractTests(unittest.TestCase):
         self.assertIn("尚不是正式生产功能", readme)
         self.assertIn("不支持 Outlook / Microsoft 365 邮箱", readme)
         self.assertIn("不会猜测或伪造缺失数据", readme)
+        self.assertNotIn("### macOS Intel", readme)
 
     def test_canonical_feishu_setup_matches_current_chat_contract(self) -> None:
         setup = (ROOT / "docs" / "feishu_setup.md").read_text(encoding="utf-8")
