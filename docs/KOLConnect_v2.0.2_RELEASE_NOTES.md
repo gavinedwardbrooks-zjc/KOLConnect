@@ -15,8 +15,8 @@ KOLConnect v2.0.2 completes the M9.1 and M9.2 desktop application release scope.
 
 ## Official packages
 
-- Official desktop packages for this release are Windows x64 and macOS Apple Silicon (arm64) only.
-- Intel Mac (x64) installers are no longer published as official Release assets. Windows and Mac Apple Silicon continue to receive updates.
+- Official desktop packages for this v2.0.2 replacement include Windows x64, macOS Apple Silicon (arm64), and macOS Intel (x64).
+- Future official releases will keep Windows and Mac Apple Silicon only; new Intel Mac installers will not be published after this release. Windows and Mac Apple Silicon continue to receive updates.
 - The Chrome Extension packaged with this release is version 2.0.2.
 
 ## Important limitations

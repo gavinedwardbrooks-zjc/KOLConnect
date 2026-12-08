@@ -68,12 +68,13 @@ Chrome 扩展需要与正在运行的 KOLConnect 桌面应用配合使用。
 
 > v2.0.2 Release 中的安装文件已于 2026-12-08 原地更新，版本号仍为 2.0.2。如果你之前下载过 v2.0.2，请重新下载，或用下方的 SHA256 校验文件确认手上的文件是否为更新后的版本。
 >
-> **平台说明：** 以后正式发布只提供 Windows 版和 Mac Apple Silicon（M 系列芯片）版；**不再提供 Intel 芯片 Mac 安装包**。Windows 与 Mac（Apple Silicon）都会继续正常更新。
+> **平台说明：** 本次 v2.0.2 仍提供 Intel Mac 安装包。**以后**正式发布将只保留 Windows 版和 Mac Apple Silicon（M 系列芯片）版，不再出新的 Intel 包；Windows 与 Mac（Apple Silicon）都会继续正常更新。
 
 | 文件 | 用途 |
 | --- | --- |
 | [`KOLConnect_v2.0.2_Windows_x64.zip`](https://github.com/gavinedwardbrooks-zjc/KOLConnect/releases/download/v2.0.2/KOLConnect_v2.0.2_Windows_x64.zip) | Windows x64 桌面应用 |
 | [`KOLConnect_v2.0.2_macOS_arm64.dmg`](https://github.com/gavinedwardbrooks-zjc/KOLConnect/releases/download/v2.0.2/KOLConnect_v2.0.2_macOS_arm64.dmg) | Apple Silicon Mac 桌面应用（M1/M2/M3/M4 等） |
+| [`KOLConnect_v2.0.2_macOS_x64.dmg`](https://github.com/gavinedwardbrooks-zjc/KOLConnect/releases/download/v2.0.2/KOLConnect_v2.0.2_macOS_x64.dmg) | Intel Mac 桌面应用 |
 | [`KOLConnect_Chrome_Extension_v2.0.2.zip`](https://github.com/gavinedwardbrooks-zjc/KOLConnect/releases/download/v2.0.2/KOLConnect_Chrome_Extension_v2.0.2.zip) | Chrome 扩展（扩展版本为 2.0.2） |
 | [`KOLConnect_v2.0.2_SHA256SUMS.txt`](https://github.com/gavinedwardbrooks-zjc/KOLConnect/releases/download/v2.0.2/KOLConnect_v2.0.2_SHA256SUMS.txt) | 以上文件的 SHA256 校验值 |
 
@@ -107,9 +108,15 @@ KOLConnect 的业务数据和设置保存在当前用户的数据目录中：
 
 打开 DMG，将 `KOLConnect.app` 拖入 `/Applications` 后再启动。
 
-### 不再提供 Intel Mac 安装包
+### macOS Intel
 
-自本次 v2.0.2 原地更新起，正式 Release **不再提供** Intel 芯片 Mac（`macOS_x64`）安装包。请使用 Apple Silicon（M 系列）Mac，或继续使用 Windows 版。Windows 与 Mac Apple Silicon 都会继续更新。
+适用于 Intel 处理器 Mac，系统要求为 **macOS 14 或更高版本**。
+
+下载：[`KOLConnect_v2.0.2_macOS_x64.dmg`](https://github.com/gavinedwardbrooks-zjc/KOLConnect/releases/download/v2.0.2/KOLConnect_v2.0.2_macOS_x64.dmg)
+
+打开 DMG，将 `KOLConnect.app` 拖入 `/Applications` 后再启动。
+
+> **以后说明：** 后续正式发布将不再提供新的 Intel Mac 安装包；本次 v2.0.2 仍可下载使用。Windows 与 Mac Apple Silicon 会继续更新。
 
 ### macOS 首次启动
 
