@@ -426,5 +426,111 @@ class EmailURLCapturePersistenceTests(unittest.TestCase):
         self.assertEqual(1, len(detail["analysis"]["videos"]))
 
 
+
+class OperatorEmailContaminationTests(unittest.TestCase):
+    def test_instagram_confirmed_profile_ignores_viewer_external_operator_email(self):
+        """og:url confirms mrbeast, but viewer external_url must not become SUCCESS."""
+        page = """
+        <html><head><meta property="og:url" content="https://www.instagram.com/mrbeast/"></head>
+        <body>
+        <script type="application/json">
+        {
+          "user": {
+            "username": "mrbeast",
+            "biography": "beast",
+            "edge_followed_by": {"count": 1000}
+          },
+          "viewer": {
+            "username": "gavinedwardbrooks",
+            "external_url": "https://cheng-travel.vercel.app",
+            "biography": "contact gavinedwardbrooks@gmail.com"
+          }
+        }
+        </script>
+        gavinedwardbrooks@gmail.com
+        </body></html>
+        """
+        session = object()
+        with patch.object(scraper, "load_page_source_with_context", return_value=(page, "browser")):
+            # email_recheck / scrape_all path disables external fallback
+            result = scraper.scrape_instagram(
+                "https://www.instagram.com/mrbeast/",
+                session=session,
+                allow_external_email_fallback=False,
+            )
+            # Even with external fallback on, Instagram links are target-scoped
+            result_with_fallback = scraper.scrape_instagram(
+                "https://www.instagram.com/mrbeast/",
+                session=session,
+                allow_external_email_fallback=True,
+            )
+
+        self.assertEqual([], result["emails"])
+        self.assertEqual([], result_with_fallback["emails"])
+        self.assertEqual("", result.get("email_source") or "")
+        self.assertEqual([], scraper.extract_instagram_external_links(
+            page, target_url="https://www.instagram.com/mrbeast/",
+        ))
+        # Viewer site is rejected even if somehow presented as a link.
+        self.assertTrue(scraper.is_operator_contaminated_host("https://cheng-travel.vercel.app"))
+        self.assertTrue(scraper.is_operator_contaminated_email("gavinedwardbrooks@gmail.com"))
+
+    def test_tiktok_page_mixed_with_operator_email_is_not_written_back(self):
+        page = "<html><body>合作请联系 gavinedwardbrooks@gmail.com</body></html>"
+        with patch.object(scraper, "load_page_source_with_context", return_value=(page, "browser")):
+            result = scraper.capture_profile_email("TikTok", "https://www.tiktok.com/@alice")
+        self.assertEqual([], result["emails"])
+        self.assertNotIn("gavinedwardbrooks@gmail.com", result.get("emails") or [])
+
+    def test_youtube_page_mixed_with_operator_email_is_not_written_back(self):
+        page = "<html><body>Business: zhengjuncheng0401@gmail.com</body></html>"
+        with patch.object(scraper, "load_page_source_with_context", return_value=(page, "browser")):
+            result = scraper.capture_profile_email("YouTube", "https://www.youtube.com/@alice")
+        self.assertEqual([], result["emails"])
+
+    def test_settings_mail_account_emails_join_operator_blocklist(self):
+        scraper.configure_operator_contact_blocklist(emails=["ops@company.test"], hosts=[])
+        try:
+            page = (
+                '<html><head><meta property="og:url" content="https://www.instagram.com/alice/"></head>'
+                "<body>ops@company.test</body></html>"
+            )
+            with patch.object(scraper, "load_page_source_with_context", return_value=(page, "browser")):
+                result = scraper.capture_profile_email("Instagram", "https://www.instagram.com/alice/")
+            self.assertEqual([], result["emails"])
+        finally:
+            scraper.configure_operator_contact_blocklist(emails=[], hosts=[])
+
+    def test_scrape_all_disables_external_email_fallback(self):
+        captured = {}
+
+        def fake_tiktok(url, driver=None, session=None, *, allow_external_email_fallback=True):
+            captured["allow_external_email_fallback"] = allow_external_email_fallback
+            return scraper.build_result(
+                url=url,
+                platform="TikTok",
+                scrape_status="failed",
+                status_reason="test",
+                emails=[],
+            )
+
+        with (
+            patch.object(scraper, "scrape_tiktok", side_effect=fake_tiktok),
+            patch.object(scraper, "wait_for_task_control", return_value=True),
+            patch.object(scraper, "ensure_progress_review_fields"),
+            patch.object(scraper, "load_progress", return_value={}),
+            patch.object(scraper, "load_existing_progress_by_uid", return_value={}),
+            patch.object(scraper, "load_manual_fields_by_uid", return_value={}),
+            patch.object(scraper, "_read_task_control", return_value={}),
+            patch.object(scraper, "_filter_urls_for_task_platforms", side_effect=lambda urls, _task: urls),
+            patch.object(scraper, "save_progress"),
+            patch.object(scraper, "merge_scrape_result_with_review", side_effect=lambda _old, fresh, _manual=None, **_k: fresh),
+            patch.object(scraper.time, "sleep"),
+        ):
+            scraper.scrape_all(["https://www.tiktok.com/@alice"])
+        self.assertIs(False, captured.get("allow_external_email_fallback"))
+
+
+
 if __name__ == "__main__":
     unittest.main()

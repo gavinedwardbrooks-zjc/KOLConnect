@@ -16,6 +16,7 @@ import smtplib
 from typing import Any, Callable, Mapping
 import uuid
 
+from services.mail_proxy_transport import build_smtp_client
 from services.mail_connection_service import (
     MAIL_CONNECTION_TIMEOUT_SECONDS,
     create_mail_ssl_context,
@@ -221,21 +222,20 @@ class SMTPExecutor:
         ]
         try:
             context = create_mail_ssl_context()
-            if mode == "implicit_tls":
-                constructor = self.smtp_ssl_factory or smtplib.SMTP_SSL
-                kwargs = {"timeout": self.timeout}
-                if self.smtp_ssl_factory is None:
-                    kwargs["context"] = context
-                client = constructor(host, port, **kwargs)
-                code, _response = client.ehlo()
-                if int(code) >= 400:
-                    return SMTPExecutionResult("failed", "connect", "MAIL_SMTP_EHLO_FAILED", tuple())
-            else:
-                constructor = self.smtp_factory or smtplib.SMTP
-                client = constructor(host, port, timeout=self.timeout)
-                code, _response = client.ehlo()
-                if int(code) >= 400:
-                    return SMTPExecutionResult("failed", "connect", "MAIL_SMTP_EHLO_FAILED", tuple())
+            client = build_smtp_client(
+                host,
+                port,
+                mode=mode,
+                timeout=self.timeout,
+                ssl_context=context,
+                account=account,
+                smtp_factory=self.smtp_factory,
+                smtp_ssl_factory=self.smtp_ssl_factory,
+            )
+            code, _response = client.ehlo()
+            if int(code) >= 400:
+                return SMTPExecutionResult("failed", "connect", "MAIL_SMTP_EHLO_FAILED", tuple())
+            if mode != "implicit_tls":
                 stage = "tls"
                 if not client.has_extn("starttls"):
                     return SMTPExecutionResult("failed", stage, "MAIL_SMTP_TLS_REQUIRED", tuple())

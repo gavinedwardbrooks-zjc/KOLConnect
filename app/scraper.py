@@ -85,6 +85,84 @@ LOW_VALUE_HOSTS = {
     "facebook.com", "www.facebook.com",
     "x.com", "twitter.com", "www.x.com", "www.twitter.com",
 }
+
+# Operator contact denylist: never treat the logged-in viewer's own email/site
+# as a creator contact, even when the target profile page itself is confirmed.
+KNOWN_OPERATOR_EMAILS = frozenset({
+    "gavinedwardbrooks@gmail.com",
+    "zhengjuncheng0401@gmail.com",
+})
+KNOWN_OPERATOR_HOSTS = frozenset({
+    "cheng-travel.vercel.app",
+})
+_runtime_rejected_emails: set[str] = set()
+_runtime_rejected_hosts: set[str] = set()
+
+
+def configure_operator_contact_blocklist(
+    *,
+    emails: list[str] | tuple[str, ...] | set[str] | None = None,
+    hosts: list[str] | tuple[str, ...] | set[str] | None = None,
+) -> None:
+    """Merge settings mail accounts / known personal sites into the denylist."""
+    global _runtime_rejected_emails, _runtime_rejected_hosts
+    if emails is not None:
+        _runtime_rejected_emails = {
+            str(item or "").strip().casefold()
+            for item in emails
+            if str(item or "").strip() and "@" in str(item)
+        }
+    if hosts is not None:
+        cleaned: set[str] = set()
+        for item in hosts:
+            host = str(item or "").strip().casefold().removeprefix("www.")
+            if "://" in host:
+                host = urlparse(host).netloc.casefold().removeprefix("www.")
+            if host:
+                cleaned.add(host)
+        _runtime_rejected_hosts = cleaned
+
+
+def operator_rejected_emails() -> set[str]:
+    return {item.casefold() for item in KNOWN_OPERATOR_EMAILS} | set(_runtime_rejected_emails)
+
+
+def operator_rejected_hosts() -> set[str]:
+    return set(KNOWN_OPERATOR_HOSTS) | set(_runtime_rejected_hosts)
+
+
+def is_operator_contaminated_email(email: str) -> bool:
+    value = str(email or "").strip().casefold()
+    return bool(value) and value in operator_rejected_emails()
+
+
+def is_operator_contaminated_host(url: str) -> bool:
+    host = urlparse(str(url or "")).netloc.casefold().removeprefix("www.")
+    if not host:
+        return False
+    blocked = operator_rejected_hosts()
+    if host in blocked:
+        return True
+    return any(host == item or host.endswith("." + item) for item in blocked)
+
+
+def filter_operator_contaminated_emails(emails: list[str]) -> list[str]:
+    return [email for email in emails if not is_operator_contaminated_email(email)]
+
+
+def refresh_operator_blocklist_from_mail_accounts(accounts: list | tuple | None) -> None:
+    """Include configured mail-account usernames/emails in the operator denylist."""
+    emails: list[str] = []
+    for account in accounts or []:
+        if not isinstance(account, dict):
+            continue
+        for key in ("email", "username", "address", "from_email"):
+            value = str(account.get(key) or "").strip()
+            if "@" in value:
+                emails.append(value)
+    configure_operator_contact_blocklist(emails=emails)
+
+
 EXTERNAL_PRIORITY_WORDS = ["contact", "contato", "about", "sobre", "business", "comercial", "parceria", "blog", "site"]
 REQUEST_TIMEOUT = 20
 PAGE_LOAD_TIMEOUT = 30
@@ -996,11 +1074,86 @@ def is_low_value_external_link(url: str) -> bool:
     return any(word in host for word in ["amazon.", "amzn."])
 
 
-def extract_instagram_external_links(page: str) -> list[str]:
-    matches = re.findall(r'"external_url"\s*:\s*"([^\"]+)"', page)
-    matches += re.findall(r'linktr\.ee/[^\"\s<]+', page)
-    return [unquote(item.replace("\\/", "/")) for item in matches]
+def _instagram_user_nodes(page: str) -> list[dict]:
+    """Return Instagram user-like JSON objects (must include username)."""
+    nodes: list[dict] = []
+    seen: set[int] = set()
 
+    def consider(item: object) -> None:
+        if not isinstance(item, dict):
+            return
+        username = str(item.get("username") or item.get("user_name") or "").strip()
+        if not username:
+            return
+        marker = id(item)
+        if marker in seen:
+            return
+        # Require at least one profile field so nested username-only refs are skipped.
+        if not any(key in item for key in (
+            "biography",
+            "biography_with_entities",
+            "external_url",
+            "edge_followed_by",
+            "follower_count",
+            "fan_count",
+            "full_name",
+        )):
+            return
+        seen.add(marker)
+        nodes.append(item)
+
+    raw_page = page or ""
+    stripped = raw_page.strip()
+    if stripped.startswith("{") or stripped.startswith("["):
+        try:
+            payload = json.loads(stripped)
+        except (TypeError, json.JSONDecodeError):
+            payload = None
+        if payload is not None:
+            for item in _iter_json_objects(payload):
+                consider(item)
+
+    soup = BeautifulSoup(raw_page, "html.parser")
+    for script in soup.find_all("script"):
+        raw = script.string or script.get_text() or ""
+        if not raw.strip():
+            continue
+        for payload in _script_json_payloads(raw):
+            for item in _iter_json_objects(payload):
+                consider(item)
+    return nodes
+
+
+def _instagram_select_user(page: str, target_url: str = "") -> dict | None:
+    """Pick the target Instagram user object; never fall back to a viewer node."""
+    target_username = _instagram_target_username(target_url)
+    if not target_username:
+        return None
+    for item in _instagram_user_nodes(page):
+        username = str(
+            item.get("username") or item.get("user_name") or ""
+        ).lstrip("@").casefold()
+        if username == target_username:
+            return item
+    return None
+
+
+def extract_instagram_external_links(page: str, target_url: str = "") -> list[str]:
+    """Return external links owned by the target Instagram user only."""
+    user = _instagram_select_user(page, target_url)
+    if user is None:
+        return []
+    matches: list[str] = []
+    external = user.get("external_url")
+    if external:
+        matches.append(str(external))
+    bio = str(user.get("biography") or "")
+    entities = user.get("biography_with_entities")
+    if not bio and isinstance(entities, dict):
+        bio = str(entities.get("raw_text") or "")
+    matches += re.findall(r'linktr\.ee/[^\"\s<]+', bio)
+    matches += re.findall(r'https?://[^\"\s<]+', bio)
+    return [unquote(str(item).replace("\\/", "/")) for item in matches if item]
 
 def extract_tiktok_external_links(page: str) -> list[str]:
     matches = re.findall(r'"bioLink"\s*:\s*\{.*?"link"\s*:\s*"([^\"]+)"', page)
@@ -1012,9 +1165,9 @@ def extract_youtube_external_links(page: str) -> list[str]:
     return [item for item in matches if detect_platform(item) == "Unknown"]
 
 
-def extract_external_links(platform: str, page: str) -> list[str]:
+def extract_external_links(platform: str, page: str, target_url: str = "") -> list[str]:
     if platform == "Instagram":
-        raw = extract_instagram_external_links(page)
+        raw = extract_instagram_external_links(page, target_url=target_url)
     elif platform == "TikTok":
         raw = extract_tiktok_external_links(page)
     elif platform == "YouTube":
@@ -1027,6 +1180,8 @@ def extract_external_links(platform: str, page: str) -> list[str]:
     for item in raw:
         normalized = normalize_external_link(item)
         if not normalized or is_low_value_external_link(normalized) or normalized in seen:
+            continue
+        if is_operator_contaminated_host(normalized):
             continue
         seen.add(normalized)
         result.append(normalized)
@@ -1083,8 +1238,8 @@ def choose_best_external_email(candidates: list[dict]) -> dict:
     }
 
 
-def scrape_external_link_emails(platform: str, page: str, session: requests.Session) -> dict:
-    links = extract_external_links(platform, page)
+def scrape_external_link_emails(platform: str, page: str, session: requests.Session, target_url: str = "") -> dict:
+    links = extract_external_links(platform, page, target_url=target_url)
     if not links:
         return {"email": "", "link": "", "source": "", "status": "未发现外链"}
 
@@ -1094,7 +1249,9 @@ def scrape_external_link_emails(platform: str, page: str, session: requests.Sess
         if not html:
             continue
 
-        emails = choose_best_email(extract_mailto_emails(html) + extract_emails_from_text(html))
+        emails = filter_operator_contaminated_emails(
+            choose_best_email(extract_mailto_emails(html) + extract_emails_from_text(html))
+        )
         if emails:
             candidates.extend({"email": email, "source": link, "confidence": classify_external_email(email, link, html)} for email in emails)
             continue
@@ -1103,7 +1260,9 @@ def scrape_external_link_emails(platform: str, page: str, session: requests.Sess
             child_html = fetch_html(child, session)
             if not child_html:
                 continue
-            emails = choose_best_email(extract_mailto_emails(child_html) + extract_emails_from_text(child_html))
+            emails = filter_operator_contaminated_emails(
+                choose_best_email(extract_mailto_emails(child_html) + extract_emails_from_text(child_html))
+            )
             if emails:
                 candidates.extend({"email": email, "source": child, "confidence": classify_external_email(email, child, child_html)} for email in emails)
 
@@ -1122,13 +1281,20 @@ def collect_page_emails(
     session: requests.Session | None,
     *,
     allow_external_fallback: bool = True,
+    target_url: str = "",
 ) -> tuple[list[str], dict]:
     """Extract profile-page emails, optionally preserving the legacy link fallback."""
-    emails = choose_best_email(extract_mailto_emails(page) + extract_emails_from_text(page))
+    emails = filter_operator_contaminated_emails(
+        choose_best_email(extract_mailto_emails(page) + extract_emails_from_text(page))
+    )
     external = {"email": "", "link": "", "source": "", "status": ""}
     if not emails and session and allow_external_fallback:
-        external = scrape_external_link_emails(platform, page, session)
-        if external["email"]:
+        external = scrape_external_link_emails(
+            platform, page, session, target_url=target_url,
+        )
+        if external["email"] and is_operator_contaminated_email(external["email"]):
+            external = {"email": "", "link": "", "source": "", "status": ""}
+        elif external["email"]:
             emails = [external["email"]]
     return emails, external
 
@@ -1397,14 +1563,21 @@ def _observed_follower_count(value: object) -> str:
     return compact
 
 
-def extract_profile_bio(platform: str, page: str) -> str:
+def extract_profile_bio(platform: str, page: str, target_url: str = "") -> str:
     """Parse a public profile bio/description from the already-loaded homepage."""
+    if platform == "Instagram":
+        user = _instagram_select_user(page, target_url)
+        if user is None:
+            return ""
+        bio = _unescape_json_text(str(user.get("biography") or "")).strip()
+        if not bio and isinstance(user.get("biography_with_entities"), dict):
+            bio = _unescape_json_text(
+                str(user.get("biography_with_entities", {}).get("raw_text") or "")
+            ).strip()
+        return bio[:2000] if bio else ""
+
     text = page or ""
     patterns = {
-        "Instagram": [
-            r'"biography"\s*:\s*"((?:\\.|[^"\\])*)"',
-            r'"biography_with_entities"\s*:\s*\{.*?"raw_text"\s*:\s*"((?:\\.|[^"\\])*)"',
-        ],
         "TikTok": [
             r'"signature"\s*:\s*"((?:\\.|[^"\\])*)"',
             r'"desc"\s*:\s*"((?:\\.|[^"\\])*)"',
@@ -1425,17 +1598,25 @@ def extract_profile_bio(platform: str, page: str) -> str:
     return ""
 
 
-def extract_profile_followers(platform: str, page: str) -> str:
+def extract_profile_followers(platform: str, page: str, target_url: str = "") -> str:
     """Parse follower/subscriber count from the already-loaded homepage."""
     text = page or ""
     if platform == "Instagram":
-        patterns = [
-            r'"edge_followed_by"\s*:\s*\{\s*"count"\s*:\s*([0-9]+)',
-            r'"follower_count"\s*:\s*([0-9]+)',
-            r'"fan_count"\s*:\s*([0-9]+)',
-            r'content="([0-9][0-9.,]*\s*[kKmM]?)\s+Followers?',
-        ]
-    elif platform == "TikTok":
+        user = _instagram_select_user(page, target_url)
+        if user is None:
+            return ""
+        edge = user.get("edge_followed_by")
+        if isinstance(edge, dict) and "count" in edge:
+            compact = _observed_follower_count(edge.get("count"))
+            if compact:
+                return compact
+        for key in ("follower_count", "fan_count"):
+            if key in user:
+                compact = _observed_follower_count(user.get(key))
+                if compact:
+                    return compact
+        return ""
+    if platform == "TikTok":
         patterns = [
             r'"followerCount"\s*:\s*([0-9]+)',
             r'"fans"\s*:\s*([0-9]+)',
@@ -1467,14 +1648,15 @@ def extract_profile_language(page: str, bio: str = "") -> str:
 
 def _with_profile_insights(result: dict, platform: str, page: str, extra_pages: list[str] | None = None) -> dict:
     pages = [page, *(extra_pages or [])]
+    target_url = str(result.get("url") or result.get("profile_url") or "")
     follower_count = ""
     bio = ""
     language = ""
     for item in pages:
         if not follower_count:
-            follower_count = extract_profile_followers(platform, item)
+            follower_count = extract_profile_followers(platform, item, target_url=target_url)
         if not bio:
-            bio = extract_profile_bio(platform, item)
+            bio = extract_profile_bio(platform, item, target_url=target_url)
         if not language:
             language = extract_profile_language(item, bio)
     if follower_count:
@@ -1511,6 +1693,7 @@ def scrape_instagram(
         emails, external = collect_page_emails(
             "Instagram", page, session,
             allow_external_fallback=allow_external_email_fallback,
+            target_url=url,
         )
     elif access_status == "success":
         access_status = "failed"
@@ -1593,6 +1776,7 @@ def scrape_tiktok(
     emails, external = collect_page_emails(
         "TikTok", page, session,
         allow_external_fallback=allow_external_email_fallback,
+        target_url=url,
     )
     name = ""
     latest_publish_date = extract_latest_publish_date(page)
@@ -1664,6 +1848,7 @@ def scrape_youtube(
     emails, external = collect_page_emails(
         "YouTube", page, session,
         allow_external_fallback=allow_external_email_fallback,
+        target_url=url,
     )
     name = ""
     latest_publish_date = extract_latest_publish_date(page)
@@ -2194,11 +2379,20 @@ def scrape_all(
         else:
             try:
                 if platform == "Instagram":
-                    result = scrape_instagram(url, driver=driver, session=session)
+                    result = scrape_instagram(
+                        url, driver=driver, session=session,
+                        allow_external_email_fallback=False,
+                    )
                 elif platform == "TikTok":
-                    result = scrape_tiktok(url, driver=driver, session=session)
+                    result = scrape_tiktok(
+                        url, driver=driver, session=session,
+                        allow_external_email_fallback=False,
+                    )
                 elif platform == "YouTube":
-                    result = scrape_youtube(url, driver=driver, session=session)
+                    result = scrape_youtube(
+                        url, driver=driver, session=session,
+                        allow_external_email_fallback=False,
+                    )
                 else:
                     result = build_result(
                         url=url,

@@ -16,6 +16,7 @@ if str(APP) not in sys.path:
 import server  # noqa: E402
 from http_handlers import settings_handler  # noqa: E402
 from services.mail_auth_service import MailAuthenticationError  # noqa: E402
+from services import mail_proxy_transport
 from services.mail_connection_service import (  # noqa: E402
     mail_tls_mode,
     normalize_gmail_app_password,
@@ -422,6 +423,122 @@ class MailConnectivityReliabilityTests(unittest.TestCase):
             any(isinstance(item, tuple) and item[0] == "command" for item in _GmailSyncImap.commands)
         )
 
+
+
+
+class MailProxyTransportTests(unittest.TestCase):
+    def test_resolve_prefers_account_proxy_over_system(self):
+        account = {"proxy_address": "127.0.0.1:7897"}
+        self.assertEqual(
+            ("127.0.0.1", 7897),
+            mail_proxy_transport.resolve_mail_http_proxy(
+                account,
+                system_proxy_resolver=lambda: ("10.0.0.1", 8080),
+            ),
+        )
+
+    def test_resolve_falls_back_to_system_proxy(self):
+        self.assertEqual(
+            ("127.0.0.1", 7897),
+            mail_proxy_transport.resolve_mail_http_proxy(
+                {},
+                system_proxy_resolver=lambda: ("127.0.0.1", 7897),
+            ),
+        )
+
+    def test_resolve_returns_none_without_proxy(self):
+        self.assertIsNone(
+            mail_proxy_transport.resolve_mail_http_proxy(
+                {},
+                system_proxy_resolver=lambda: None,
+            )
+        )
+
+    def test_http_connect_socket_sends_connect_and_requires_200(self):
+        class _Sock:
+            def __init__(self):
+                self.sent = b""
+                self._chunks = [b"HTTP/1.1 200 Connection Established\r\n\r\n"]
+                self.closed = False
+
+            def settimeout(self, _value):
+                return None
+
+            def sendall(self, data):
+                self.sent += data
+
+            def recv(self, _size):
+                return self._chunks.pop(0) if self._chunks else b""
+
+            def close(self):
+                self.closed = True
+
+        created = {}
+
+        def connector(address, timeout):
+            created["address"] = address
+            created["timeout"] = timeout
+            sock = _Sock()
+            created["sock"] = sock
+            return sock
+
+        sock = mail_proxy_transport.open_http_connect_socket(
+            ("127.0.0.1", 7897), "smtp.gmail.com", 587,
+            timeout=5, connector=connector,
+        )
+        self.assertEqual(("127.0.0.1", 7897), created["address"])
+        self.assertIn(b"CONNECT smtp.gmail.com:587 HTTP/1.1", created["sock"].sent)
+        self.assertIs(sock, created["sock"])
+
+    def test_smtp_builder_uses_proxy_tunnel_when_system_proxy_present(self):
+        seen = {}
+
+        class _Smtp:
+            def __init__(self, host, port, timeout=None):
+                seen["host"] = host
+                seen["port"] = port
+                seen["timeout"] = timeout
+                self.has_extn = lambda name: False
+
+            def ehlo(self):
+                return (250, b"ok")
+
+        def fake_builder(host, port, *, timeout, proxy, connector=None):
+            seen["proxy"] = proxy
+            return _Smtp(host, port, timeout=timeout)
+
+        with patch.object(mail_proxy_transport, "_smtp_factory", side_effect=fake_builder):
+            client = mail_proxy_transport.build_smtp_client(
+                "smtp.gmail.com",
+                587,
+                mode="starttls",
+                timeout=10,
+                ssl_context=object(),
+                account={},
+                system_proxy_resolver=lambda: ("127.0.0.1", 7897),
+            )
+        self.assertEqual(("127.0.0.1", 7897), seen["proxy"])
+        self.assertEqual("smtp.gmail.com", seen["host"])
+        self.assertIsInstance(client, _Smtp)
+
+    def test_smtp_builder_stays_direct_without_proxy(self):
+        class _Smtp:
+            def __init__(self, host, port, timeout=None):
+                self.host = host
+                self.port = port
+
+        with patch.object(mail_proxy_transport.smtplib, "SMTP", _Smtp):
+            client = mail_proxy_transport.build_smtp_client(
+                "smtp.gmail.com",
+                587,
+                mode="starttls",
+                timeout=10,
+                ssl_context=object(),
+                account={},
+                system_proxy_resolver=lambda: None,
+            )
+        self.assertEqual("smtp.gmail.com", client.host)
+        self.assertEqual(587, client.port)
 
 
 if __name__ == "__main__":

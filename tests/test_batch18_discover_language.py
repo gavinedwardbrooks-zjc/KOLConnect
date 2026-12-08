@@ -16,7 +16,7 @@ import scraper  # noqa: E402
 from app.domain.creator_language import normalize_creator_language  # noqa: E402
 
 
-INSTAGRAM_PAGE = '{"biography":"Coffee, travel and weekend markets.","edge_followed_by":{"count":12300}}'
+INSTAGRAM_PAGE = '{"username":"alice","biography":"Coffee, travel and weekend markets.","edge_followed_by":{"count":12300}}'
 TIKTOK_PAGE = '{"signature":"contato para parceria e colaboracao no meu negocio, voce pode falar comigo aqui sobre colab","followerCount":540000}'
 YOUTUBE_ABOUT = '{"description":{"simpleText":"Weekly cooking videos and recipes."},"hiddenSubscriberCount":false,"subscriberCountText":{"simpleText":"1.2M subscribers"}}'
 
@@ -27,13 +27,40 @@ class Batch18DiscoverLanguageTests(unittest.TestCase):
         self.assertLess(scraper.REQUEST_DELAY[0], scraper.REQUEST_DELAY[1])
 
     def test_extracts_followers_and_bio_and_leaves_zero_empty(self) -> None:
-        self.assertEqual("Coffee, travel and weekend markets.", scraper.extract_profile_bio("Instagram", INSTAGRAM_PAGE))
-        self.assertEqual("12.3K", scraper.extract_profile_followers("Instagram", INSTAGRAM_PAGE))
+        self.assertEqual(
+            "Coffee, travel and weekend markets.",
+            scraper.extract_profile_bio(
+                "Instagram", INSTAGRAM_PAGE,
+                target_url="https://www.instagram.com/alice/",
+            ),
+        )
+        self.assertEqual(
+            "12.3K",
+            scraper.extract_profile_followers(
+                "Instagram", INSTAGRAM_PAGE,
+                target_url="https://www.instagram.com/alice/",
+            ),
+        )
+        self.assertEqual(
+            "",
+            scraper.extract_profile_followers(
+                "Instagram",
+                '{"username":"alice","edge_followed_by":{"count":0}}',
+                target_url="https://www.instagram.com/alice/",
+            ),
+        )
         self.assertIn("colab", scraper.extract_profile_bio("TikTok", TIKTOK_PAGE))
         self.assertEqual("540K", scraper.extract_profile_followers("TikTok", TIKTOK_PAGE))
         self.assertEqual("Weekly cooking videos and recipes.", scraper.extract_profile_bio("YouTube", YOUTUBE_ABOUT))
         self.assertEqual("1.2M", scraper.extract_profile_followers("YouTube", YOUTUBE_ABOUT))
-        self.assertEqual("", scraper.extract_profile_followers("Instagram", '{"edge_followed_by":{"count":0}}'))
+        self.assertEqual(
+            "",
+            scraper.extract_profile_followers(
+                "Instagram",
+                '{"username":"bob","edge_followed_by":{"count":0}}',
+                target_url="https://www.instagram.com/bob/",
+            ),
+        )
         self.assertEqual("", scraper.extract_profile_followers("TikTok", '{"followerCount":0}'))
         self.assertEqual("", scraper.extract_profile_followers("YouTube", '{"hiddenSubscriberCount":true,"subscriberCount":"0"}'))
         self.assertEqual("", scraper.extract_profile_bio("Instagram", "<html></html>"))

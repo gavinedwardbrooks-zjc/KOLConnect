@@ -1925,7 +1925,12 @@ def list_usable_mail_accounts() -> list[dict]:
             continue
         decorated.append({**account, "mail_account_id": account_id})
     enabled = [item for item in decorated if item.get("enabled")]
-    return enabled or decorated
+    usable = enabled or decorated
+    try:
+        scraper_module.refresh_operator_blocklist_from_mail_accounts(usable)
+    except Exception:
+        pass
+    return usable
 
 
 def get_mail_account_for_send(mail_account_id: str) -> dict:

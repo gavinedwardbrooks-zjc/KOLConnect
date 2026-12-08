@@ -15,6 +15,7 @@ from services.mail_auth_service import (
     classify_smtp_error,
 )
 from services.mail_secret_storage import unprotect_mail_secret
+from services.mail_proxy_transport import build_imap_client, build_smtp_client
 from version import APP_VERSION
 
 
@@ -182,11 +183,15 @@ def open_imap_connection(
     mailbox = None
     stage = "connect"
     try:
-        constructor = imap_factory or (imaplib.IMAP4_SSL if mode == "implicit_tls" else imaplib.IMAP4)
-        kwargs = {"timeout": timeout}
-        if imap_factory is None and mode == "implicit_tls":
-            kwargs["ssl_context"] = create_mail_ssl_context()
-        mailbox = constructor(host, port, **kwargs)
+        mailbox = build_imap_client(
+            host,
+            port,
+            mode=mode,
+            timeout=timeout,
+            ssl_context=create_mail_ssl_context(),
+            account=account,
+            imap_factory=imap_factory,
+        )
         if mode == "starttls":
             stage = "tls"
             context = create_mail_ssl_context()
@@ -271,17 +276,18 @@ def test_smtp_connection(account: Mapping[str, object], *, smtp_factory: Callabl
             )
         stage = "connect"
         context = create_mail_ssl_context()
-        if mode == "implicit_tls":
-            constructor = smtp_ssl_factory or smtplib.SMTP_SSL
-            kwargs = {"timeout": MAIL_CONNECTION_TIMEOUT_SECONDS}
-            if smtp_ssl_factory is None:
-                kwargs["context"] = context
-            client = constructor(host, port, **kwargs)
-            client.ehlo()
-        else:
-            constructor = smtp_factory or smtplib.SMTP
-            client = constructor(host, port, timeout=MAIL_CONNECTION_TIMEOUT_SECONDS)
-            client.ehlo()
+        client = build_smtp_client(
+            host,
+            port,
+            mode=mode,
+            timeout=MAIL_CONNECTION_TIMEOUT_SECONDS,
+            ssl_context=context,
+            account=account,
+            smtp_factory=smtp_factory,
+            smtp_ssl_factory=smtp_ssl_factory,
+        )
+        client.ehlo()
+        if mode != "implicit_tls":
             stage = "tls"
             if not client.has_extn("starttls"):
                 raise MailAuthenticationError(
